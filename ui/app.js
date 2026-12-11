@@ -54,7 +54,7 @@ function bytes(b, unit) {
 const gb1 = (b) => (b == null ? "-" : `${(b / 1073741824).toFixed(1)} GB`);
 
 // -= Program name without .exe =-
-const prog = (name) => (name ? name.replace(/\.exe$/i, "").toUpperCase() : "-");
+const prog = (name) => (!name ? "-" : name.startsWith("svc:") ? (lastStats?.titles?.[name] || name.slice(4)).toUpperCase() : name.replace(/\.exe$/i, "").toUpperCase());
 const short = (name, n = 12) => { const p = prog(name); return p.length > n ? `${p.slice(0, n - 1)}…` : p; };
 
 // -= Set HTML only when it changed =-

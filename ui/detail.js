@@ -471,20 +471,23 @@ function renderDetailProcs(p) {
     return;
   }
   const head = `<div class="ph"><span class="sw"></span><span class="kd"></span><span class="n">PROGRAM</span><span class="bar" style="background:none"></span>${p.head.map((h) => `<span class="c">${h}</span>`).join("")}</div>`;
-  const fit = 80;
-  let list = p.list.slice(0, fit);
+  const fit = 80, isSvc = (x) => x.name.startsWith("svc:");
+  let list = p.list.filter((x) => !isSvc(x)).slice(0, fit).concat(p.list.filter(isSvc));
   if (procsIn || detailArmed) {
     const at = (n) => { const i = procsOrder.indexOf(n); return i < 0 ? 1e9 : i; };
     list = p.list.filter((x) => procsOrder.includes(x.name)).concat(list.filter((x) => !procsOrder.includes(x.name)));
-    list = list.slice(0, fit).sort((a, b) => at(a.name) - at(b.name));
+    list = list.slice(0, fit + 60).sort((a, b) => at(a.name) - at(b.name));
   }
+  list = list.filter((x) => !isSvc(x)).concat(list.filter(isSvc));
   procsOrder = list.map((x) => x.name);
+  const nSvc = list.filter(isSvc).length;
   const hungs = new Set((lastStats?.hung || []).map((h) => h.name));
   const rows = list.map((x) => {
     const armedRow = detailArmed === x.name;
     const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", hungs.has(x.name) ? "hung" : "", detailHover === x.name ? "hov" : ""].join(" ");
-    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="kd kd-${kindOf(x.name)}"></span><span class="n" title="${x.name.replace(/"/g, "")}">${title(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
+    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="kd kd-${kindOf(x.name)}"></span><span class="n">${title(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
   });
+  if (nSvc) rows.splice(list.length - nSvc, 0, `<div class="sec">&gt; WINDOWS SERVICES <em>(${nSvc})</em></div>`);
   if (!rows.length) rows.push(`<div class="dim">${p.empty || "NO DATA"}</div>`);
   if (box._html !== "list") {
     box.innerHTML = `<div class="ph"></div><div class="rows"></div><div class="kinds">${KINDS.map(([k, t]) => `<span><span class="kd kd-${k}"></span>${t}</span>`).join("")}</div><div class="hint"></div>`;
@@ -492,7 +495,7 @@ function renderDetailProcs(p) {
   }
   const [headEl, rowsEl, , hintEl] = box.children;
   if (headEl._html !== head) { headEl.outerHTML = head; box.children[0]._html = head; }
-  setText(hintEl, `${list.length} PROGRAMS // SCROLL // CLICK TWICE TO KILL`);
+  setText(hintEl, `${list.length - nSvc} PROGRAMS${nSvc ? ` + ${nSvc} SERVICES` : ""} // CLICK TWICE TO KILL`);
   patchRows(rowsEl, rows);
 }
 
@@ -636,5 +639,49 @@ $("#parsec-btn").addEventListener("click", () => openDetail("parsec"));
 $("#d-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b) parsecAct(b.dataset.act); });
 $("#alert").addEventListener("click", () => openDetail("alerts"));
 $("#d-procs").addEventListener("mouseover", (e) => { detailHover = e.target.closest("[data-kill]")?.dataset.kill || null; });
-$("#d-procs").addEventListener("mouseleave", () => { detailHover = null; procsIn = false; });
+$("#d-procs").addEventListener("mouseleave", () => { detailHover = null; procsIn = false; hideTip(); });
+$("#d-procs").addEventListener("mouseover", (e) => {
+  const row = e.target.closest("[data-kill]");
+  if (!row) return hideTip();
+  if (tipFor === row.dataset.kill) return;
+  tipFor = row.dataset.kill;
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => showTip(row, tipFor), 250);
+});
+
+// -= Hover card: what a program is, where it lives, what it is made of =-
+let tipFor = null, tipTimer, tipCache = {};
+const esc = (t) => String(t ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
+const ago = (t) => { const s = Math.max(0, Date.now() / 1000 - t); return s < 3600 ? `${Math.floor(s / 60)} M AGO` : s < 86400 ? `${Math.floor(s / 3600)} H ${Math.floor((s % 3600) / 60)} M AGO` : `${Math.floor(s / 86400)} D ${Math.floor((s % 86400) / 3600)} H AGO`; };
+
+function hideTip() {
+  clearTimeout(tipTimer);
+  tipFor = null;
+  $("#d-tip")?.classList.remove("on");
+}
+
+async function showTip(row, name) {
+  let hit = tipCache[name];
+  if (!hit || Date.now() - hit.t > 15000) {
+    try { hit = tipCache[name] = { t: Date.now(), d: await (await fetch(`/api/info?name=${encodeURIComponent(name)}`)).json() }; } catch { return; }
+  }
+  if (tipFor !== name) return;
+  row = [...document.querySelectorAll("#d-procs [data-kill]")].find((el) => el.dataset.kill === name);
+  if (!row) return;
+  const d = hit.d, kv = (k, v) => (v ? `<div class="kv"><span>${k}</span><b>${esc(v)}</b></div>` : "");
+  const path = d.path || "", cut = path.lastIndexOf("\\");
+  const parts = (d.parts || []).map(([n, c]) => `${n}${c > 1 ? ` x${c}` : ""}`).join(", ");
+  const svcs = (d.services || []).map((x) => `<div class="svc"><b>${esc(x.display)}</b> <em>${esc(x.name)}</em>${x.note ? `<p>${esc(x.note)}</p>` : ""}</div>`).join("") + (d.more ? `<div class="svc"><em>+${d.more} MORE</em></div>` : "");
+  const html = `<h3>&gt; ${esc(title(name))}</h3>` + (d.gone ? `<div class="kv"><span>STATUS</span><b>NO LONGER RUNNING</b></div>` :
+    kv("FILE", cut >= 0 ? path.slice(cut + 1) : name.startsWith("svc:") ? "svchost.exe" : name) + kv("PRODUCT", d.productname) + kv("COMPANY", d.companyname) + kv("VERSION", d.fileversion) +
+    kv("FOLDER", cut >= 0 ? path.slice(0, cut) : "") + kv("KIND", d.kind) + kv("RUNS AS", d.user) + kv("STARTED", d.started ? ago(d.started) : "") +
+    kv("PROCESSES", `${d.count}${parts && (d.parts.length > 1 || d.parts[0][0] !== name) ? ` // ${parts}` : ""}`) + kv("KILL", d.locked ? "LOCKED // WINDOWS NEEDS IT" : "CLICK TWICE") + svcs);
+  let tip = $("#d-tip");
+  if (!tip) { tip = document.createElement("div"); tip.id = "d-tip"; $("#d-procs").parentElement.appendChild(tip); }
+  tip.innerHTML = html;
+  const host = tip.parentElement.getBoundingClientRect(), r = row.getBoundingClientRect(), k = host.height / tip.parentElement.offsetHeight || 1;
+  tip.classList.add("on");
+  const top = (r.top - host.top) / k - 10, max = tip.parentElement.offsetHeight - tip.offsetHeight;
+  tip.style.top = `${Math.max(0, Math.min(top, max))}px`;
+}
 $("#d-procs").addEventListener("mouseenter", () => { procsIn = true; });
