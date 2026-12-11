@@ -947,9 +947,12 @@ class FpsReader:
 
     # -= Restart PresentMon if it exits =-
     def supervise(self, exe):
+        quick = 0
         while True:
+            t0 = time.time()
             self.run(exe)
-            time.sleep(15)
+            quick = quick + 1 if time.time() - t0 < 10 else 0
+            time.sleep(2 if 0 < quick <= 3 else 15)
 
     # -= Read PresentMon CSV from stdout =-
     def run(self, exe):
@@ -1191,6 +1194,7 @@ class Collector:
         self.disk_prev = None
         self.lhm_hw = []
         self.net_rate = (0.0, 0.0)
+        self.cpu_throt = False
         psutil.cpu_percent(None)
 
     # -= Choose network adapter =-
@@ -1317,7 +1321,9 @@ class Collector:
             tctl = pick(s, "temp", r"tctl")
             limit = cfg.get("cpu_limit") or (100 if "intel" in (cpu_hw["name"] or "").lower() else 95)
             edge = tctl if tctl is not None else pick(s, "temp", r"core max", r"package")
-            cpu.update({"tctl": tctl, "limit": limit, "throttle": edge is not None and edge >= limit - 1})
+            if edge is not None:
+                self.cpu_throt = edge >= limit - (4 if self.cpu_throt else 1)
+            cpu.update({"tctl": tctl, "limit": limit, "throttle": edge is not None and self.cpu_throt})
 
         board_temp = None
         if board_hw:
@@ -1564,6 +1570,7 @@ class History:
         self.tiers = {name: {"cur": None, "series": {}, "acc": {}} for name in self.TIERS}
         self.alerts = []
         self.open = {}
+        self.closing = {}
         self.saved = time.time()
         self.load()
 
@@ -1660,13 +1667,15 @@ class History:
             tests.append((f"DRIVE {d['mount'][:2]} FULL", d.get("pct"), a.get("disk_full", 97), "%"))
         for name, value, limit, unit in tests:
             ev = self.open.get(name)
-            hit = value is not None and value >= limit and (limit or value)
+            margin = (1 if unit == "%" and name.startswith("DRIVE") else 2) if ev is not None and limit else 0
+            hit = value is not None and value >= limit - margin and (limit or value)
             if hit:
                 if ev is None:
                     last = next((x for x in reversed(self.alerts) if x["name"] == name), None)
                     if last and last.get("end") and now - last["end"] < 30:
                         ev = last
                         ev["end"] = None
+                        self.closing.pop(name, None)
                     else:
                         ev = {"name": name, "start": now, "end": None, "peak": value, "unit": unit, "app": app}
                         log(f"ALERT START {name} {value}{unit} ({app or '-'})")
@@ -1680,6 +1689,10 @@ class History:
             elif ev is not None and now - ev.get("seen", now) > 5:
                 ev["end"] = ev.get("seen", now)
                 del self.open[name]
+                self.closing[name] = ev
+        for name, ev in list(self.closing.items()):
+            if now - ev["end"] >= 30:
+                del self.closing[name]
                 log(f"ALERT END {name} peak {ev['peak']}{ev['unit']} after {ev['end'] - ev['start']:.0f} s")
 
     # -= Newest first =-
