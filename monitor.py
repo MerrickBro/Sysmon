@@ -1140,14 +1140,15 @@ def shutdown():
     time.sleep(0.2)
     log("QUIT REQUESTED BY NEW INSTANCE")
     stop_tray()
+    threading.Timer(3, lambda: os._exit(0)).start()
     api = WINDOW_API.get("api")
     if api:
         try:
             api.close()
-            return
         except Exception:
-            pass
-    os._exit(0)
+            os._exit(0)
+    else:
+        os._exit(0)
 
 
 # -= Notification area icon =-
@@ -1326,6 +1327,28 @@ def is_sysmon(proc):
         return False
 
 
+# -= Wait until nothing listens on our port =-
+def wait_port_free(tries):
+    for _ in range(tries):
+        try:
+            with socket.create_connection(("127.0.0.1", CFG["port"]), timeout=0.2):
+                time.sleep(0.1)
+        except OSError:
+            return True
+    return False
+
+
+# -= Process listening on a port =-
+def port_owner(port):
+    try:
+        for c in psutil.net_connections("tcp"):
+            if c.laddr and c.laddr.port == port and c.status == psutil.CONN_LISTEN and c.pid:
+                return psutil.Process(c.pid)
+    except psutil.Error:
+        pass
+    return None
+
+
 # -= Close the copy that is already running, then claim the pid file =-
 def replace_running():
     try:
@@ -1351,11 +1374,19 @@ def replace_running():
                 proc.kill()
             except psutil.NoSuchProcess:
                 pass
-    for _ in range(30):
-        try:
-            with socket.create_connection(("127.0.0.1", CFG["port"]), timeout=0.2):
-                time.sleep(0.1)
-        except OSError:
+    for _ in range(2):
+        if wait_port_free(30):
+            break
+        holder = port_owner(CFG["port"])
+        if holder and holder.pid != os.getpid() and is_sysmon(holder):
+            log(f"PORT {CFG['port']} HELD BY STUCK SYSMON {holder.pid}, KILLING IT")
+            try:
+                holder.kill()
+                holder.wait(3)
+            except psutil.Error:
+                pass
+        else:
+            log(f"PORT {CFG['port']} BUSY ({holder.name() if holder else 'unknown'})")
             break
     try:
         PID_FILE.write_text(str(os.getpid()))
@@ -1418,4 +1449,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException:
+        import traceback
+        log("CRASH: " + traceback.format_exc().replace("\n", " | "))
+        raise
