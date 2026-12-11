@@ -17,6 +17,7 @@ const SETTINGS = [
     ["roll_numbers", "ROLLING NUMBERS (CPU COST)", "bool"],
     ["breathe", "BREATHING BORDERS", "bool"],
     ["spring_gauges", "SPRINGY GAUGES", "bool"],
+    ["typewriter", "TYPEWRITER NAMES", "bool"],
   ]],
   ["TEMPERATURES", [
     ["temp_warn.cpu", "CPU WARN °C", "num", 30, 110, 1],

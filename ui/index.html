@@ -69,7 +69,7 @@
       <div class="rows">
         <div class="row" data-k="temp"><div class="bar"><i></i></div><div class="kv"><span class="k">TEMPERATURE</span><span class="v">-</span></div></div>
         <div class="row" data-k="clock"><div class="bar"><i></i></div><div class="kv"><span class="k">CLOCK</span><span class="v">-</span></div></div>
-        <div class="row" data-k="fan"><div class="bar"><i></i></div><div class="kv"><span class="k">FAN</span><span class="v">-</span></div></div>
+        <div class="row" data-k="fan"><div class="bar"><i></i></div><div class="kv"><span class="k"><svg class="fan-ico" viewBox="-10 -10 20 20"><g><path d="M0 0 C-1 -4 1 -9 4 -8 C5 -5 3 -2 0 0Z"/><path d="M0 0 C-1 -4 1 -9 4 -8 C5 -5 3 -2 0 0Z" transform="rotate(90)"/><path d="M0 0 C-1 -4 1 -9 4 -8 C5 -5 3 -2 0 0Z" transform="rotate(180)"/><path d="M0 0 C-1 -4 1 -9 4 -8 C5 -5 3 -2 0 0Z" transform="rotate(270)"/><circle r="1.6"/></g></svg>FAN</span><span class="v">-</span></div></div>
       </div>
     </div>
     <div class="spark split-spark"><div class="threads" id="cpu-threads"></div><div class="spark-g"><canvas></canvas><span class="dim"><span class="hdr-top" id="cpu-top"></span><span class="pk"></span></span></div></div>
@@ -84,7 +84,7 @@
       <div class="rows">
         <div class="row" data-k="temp"><div class="bar"><i></i></div><div class="kv"><span class="k">TEMPERATURE</span><span class="v">-</span></div></div>
         <div class="row" data-k="clock"><div class="bar"><i></i></div><div class="kv"><span class="k">CLOCK</span><span class="v">-</span></div></div>
-        <div class="row" data-k="fan"><div class="bar"><i></i></div><div class="kv"><span class="k">FAN</span><span class="v">-</span></div></div>
+        <div class="row" data-k="fan"><div class="bar"><i></i></div><div class="kv"><span class="k"><svg class="fan-ico" viewBox="-10 -10 20 20"><g><path d="M0 0 C-1 -4 1 -9 4 -8 C5 -5 3 -2 0 0Z"/><path d="M0 0 C-1 -4 1 -9 4 -8 C5 -5 3 -2 0 0Z" transform="rotate(90)"/><path d="M0 0 C-1 -4 1 -9 4 -8 C5 -5 3 -2 0 0Z" transform="rotate(180)"/><path d="M0 0 C-1 -4 1 -9 4 -8 C5 -5 3 -2 0 0Z" transform="rotate(270)"/><circle r="1.6"/></g></svg>FAN</span><span class="v">-</span></div></div>
       </div>
     </div>
     <div class="spark"><canvas></canvas><span class="dim"><span class="hdr-top" id="gpu-top"></span><span class="pk"></span></span></div>
@@ -121,6 +121,7 @@
 <div id="detail"><div class="d-head"><span id="d-title"></span><span class="spacer"></span><span class="dim" id="d-range"></span></div><div class="d-body"><div class="d-main"><div id="d-grid"></div><div id="d-sens"></div></div><div id="d-procs"></div></div></div>
 <div id="settings"><div class="d-head"><span>&gt; SETTINGS</span><span class="spacer"></span><span class="dim">ESC TO CLOSE</span></div><div id="s-body"></div><div class="s-foot"><span id="s-status" class="dim"></span><span class="spacer"></span><button id="s-cancel">[ CANCEL ]</button><button id="s-save">[ SAVE ]</button><button id="s-restart">[ SAVE + RESTART ]</button></div></div>
 <div id="toast"></div>
+<div id="bg-grid"></div>
 <div id="scan"></div>
 <script src="app.js"></script>
 <script src="detail.js"></script>

@@ -49,6 +49,7 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 - Popout graphs can show the last 1, 10 or 30 minutes, 1, 6, 12 or 24 hours, or 7 days: press `R` or click the range in the header. Sysmon keeps 5-second averages for an hour, 30-second averages for a day and 5-minute averages for a week in `history.json` (saved every 5 minutes and on exit). After a restart the 1M and 10M graphs fill in from that history, and time when Sysmon was closed shows as a faint dotted line.
 - Press `A` or click `[ A ] ALERTS` (or the red alert tag) for the alert log: every time CPU/GPU temp, RAM, a full drive or throttling crossed its limit, with the peak, how long it lasted and what was running. Kept in `history.json`, last 300 events.
 - OBS: turn on OBS's WebSocket server (Tools > WebSocket Server Settings), then put its password in Settings > Sources. While OBS is open, the clock panel swaps BOARD/TEMP for LIVE/REC time, frames LAGGED from rendering (R) and encoding (E), and network DROPPED frames. Counts are since going live or recording, otherwise since OBS started; they turn amber at 0.5% and pink at 2%. Click them for graphs, bitrate, congestion and OBS CPU.
+- Motion: drive R/W labels flicker like HDD lights with real reads and writes, fan icons spin in step with their RPM (scaled so it reads), a soft cursor sweeps the main graphs, and a faint grid over the screen drifts faster and brightens with CPU/GPU load.
 - Parsec: press `P` or click `[ P ] PARSEC`, log in once (the password goes straight to Parsec and is not saved; only the session is kept in `parsec_session.json`, which is gitignored). Put the names to watch in Settings > Sources > PARSEC WATCH (`name` or `name#id`; saved only in your local `config.json`). Every 30 s Sysmon reads the computers shared with you; when a watched person's computer is online the header shows `[ P ] NAME ON` and a toast pops up. This uses Parsec's unofficial API, so it may break if Parsec changes it.
 - A panel pulses red and the title bar shows `[ ALERT ]` when it passes a limit in `alerts`: CPU 90°C, GPU 85°C, RAM 90%, a drive 97% full.
 
@@ -75,6 +76,7 @@ Settings live in `config.json`. Copy `config.example.json` to `config.json` and 
 | `roll_numbers` | Temps, clocks, fan speeds, RAM % and network rates count toward each new reading instead of jumping. Costs some CPU in the window (default off). |
 | `breathe` | Panel frames breathe amber past their warn level and pink past hot: CPU/GPU by `temp_warn`/`temp_hot`, RAM at 75/90%, storage at 90% / `alerts.disk_full` (default on). |
 | `spring_gauges` | CPU and GPU dials swing to the new load and settle with a little overshoot (default on). |
+| `typewriter` | TOP USER, FASTEST RISE and the FPS app name type themselves out when they change (default on). |
 | `cpu_limit` | CPU temperature limit for the THROTTLING label (default 0 = auto: 95°C Tctl on AMD, 100°C on Intel). The GPU label uses nvidia-smi throttle reasons (thermal or hardware slowdown; power limit only shows in the GPU popout). |
 | `tray` | `true` = tray icon only, no taskbar button. |
 | `ram_label` | Text beside RAM, like `DDR4-3800`. Blank shows the size. |
