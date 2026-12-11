@@ -470,7 +470,7 @@ function renderDetailProcs(p) {
     if (box._html !== html) { box.innerHTML = html; box._html = html; }
     return;
   }
-  const head = `<div class="ph"><span class="sw"></span><span class="kd"></span><span class="n">PROGRAM</span><span class="bar" style="background:none"></span>${p.head.map((h) => `<span class="c">${h}</span>`).join("")}</div>`;
+  const head = `<div class="ph"><span class="sw"></span><span class="kd"></span><span class="n">PROGRAM</span>${p.head.map((h) => `<span class="c">${h}</span>`).join("")}</div>`;
   const fit = 80, isSvc = (x) => x.name.startsWith("svc:");
   let list = p.list.filter((x) => !isSvc(x)).slice(0, fit).concat(p.list.filter(isSvc));
   if (procsIn || detailArmed) {
@@ -485,7 +485,7 @@ function renderDetailProcs(p) {
   const rows = list.map((x) => {
     const armedRow = detailArmed === x.name;
     const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", hungs.has(x.name) ? "hung" : "", detailHover === x.name ? "hov" : ""].join(" ");
-    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="kd kd-${kindOf(x.name)}"></span><span class="n">${title(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
+    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="kd kd-${kindOf(x.name)}"></span><span class="n">${title(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}</span>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
   });
   if (nSvc) rows.splice(list.length - nSvc, 0, `<div class="sec">&gt; WINDOWS SERVICES <em>(${nSvc})</em></div>`);
   if (!rows.length) rows.push(`<div class="dim">${p.empty || "NO DATA"}</div>`);
