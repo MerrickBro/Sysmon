@@ -483,7 +483,7 @@ function renderDetailProcs(p) {
   const rows = list.map((x) => {
     const armedRow = detailArmed === x.name;
     const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", hungs.has(x.name) ? "hung" : "", detailHover === x.name ? "hov" : ""].join(" ");
-    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="n">${prog(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
+    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="n" title="${x.name.replace(/"/g, "")}">${title(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
   });
   if (!rows.length) rows.push(`<div class="dim">${p.empty || "NO DATA"}</div>`);
   if (box._html !== "list") {
@@ -495,6 +495,9 @@ function renderDetailProcs(p) {
   setText(hintEl, `${list.length} PROGRAMS // SCROLL // CLICK TWICE TO KILL`);
   patchRows(rowsEl, rows);
 }
+
+// -= Windows description of a program when it has one, else its file name =-
+const title = (name) => (lastStats?.titles?.[name] || "").replace(/[<>&]/g, "").toUpperCase() || prog(name);
 
 // -= Update only the rows that changed, so the list never rebuilds under a scroll =-
 function patchRows(el, rows) {
