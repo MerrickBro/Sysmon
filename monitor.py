@@ -675,7 +675,7 @@ def file_description(path):
         langs = [struct.unpack_from("<HH", raw, i) for i in range(0, len(raw) - 3, 4)]
     for lang, page in langs + [(0x409, 1200), (0x409, 1252), (0, 1200)]:
         if ver.VerQueryValueW(buf, f"\\StringFileInfo\\{lang:04x}{page:04x}\\FileDescription", ctypes.byref(ptr), ctypes.byref(n)) and n.value:
-            text = ctypes.wstring_at(ptr.value, n.value).strip("\0 ")
+            text = "".join(ch for ch in ctypes.wstring_at(ptr.value, n.value).split("\0")[0] if ch.isprintable()).strip()
             if text:
                 return text
     return None
