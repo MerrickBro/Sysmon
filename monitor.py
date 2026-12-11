@@ -2081,6 +2081,8 @@ class Diag:
         self.err_at = {}
         self.slow_at = 0
         self.me = psutil.Process()
+        self.mem_at = time.time() + 90
+        self.roles = {}
         self.me.cpu_percent(None)
 
     # -= Values that are logged when they change =-
@@ -2158,6 +2160,41 @@ class Diag:
         if time.time() - self.beat_at >= self.BEAT:
             self.beat_at = time.time()
             self.heartbeat(snap)
+        if time.time() >= self.mem_at:
+            self.mem_at = time.time() + self.BEAT
+            self.tree_memory(col)
+
+    # -= WebView2 process role from its command line =-
+    @staticmethod
+    def webview_role(proc):
+        try:
+            cmd = proc.cmdline()
+        except psutil.Error:
+            return "?"
+        kind = next((a.split("=", 1)[1] for a in cmd if a.startswith("--type=")), None)
+        if kind == "utility":
+            kind = next((a.split("=", 1)[1].split(".")[0] for a in cmd if a.startswith("--utility-sub-type=")), "utility")
+        return kind or "browser"
+
+    # -= MerSysmon memory per process (working set / private working set), WebView2 split by role =-
+    def tree_memory(self, col):
+        own = set(getattr(col.table, "own", ()))
+        self.roles = {pid: r for pid, r in self.roles.items() if pid in own}
+        parts, ws, priv = [], 0, 0
+        for pid in own:
+            try:
+                proc = psutil.Process(pid)
+                name, mem = proc.name(), proc.memory_full_info()
+            except psutil.Error:
+                continue
+            if "webview" in name.lower():
+                if pid not in self.roles:
+                    self.roles[pid] = self.webview_role(proc)
+                name = f"webview2 {self.roles[pid]}"
+            uss = getattr(mem, "uss", 0)
+            ws, priv = ws + mem.rss, priv + uss
+            parts.append((mem.rss, f"{name} {mem.rss / 2**20:.0f}/{uss / 2**20:.0f}"))
+        log(f"MERSYSMON MEMORY ws/private MB // total {ws / 2**20:.0f}/{priv / 2**20:.0f} // " + ", ".join(t for _, t in sorted(parts, reverse=True)))
 
     # -= Periodic health line =-
     def heartbeat(self, snap):
