@@ -15,7 +15,7 @@ const DETAIL = {
   cpu: (s) => ({
     title: `> CPU :: ${(s.cpu?.name || "-").toUpperCase()}${s.cpu?.throttle ? "  // THROTTLING" : ""}`,
     sensors: "cpu",
-    procs: { list: (s.cpu?.users || []).map((x) => ({ ...x, v: `${fix(x.pct, 1)}%` })), head: ["LOAD"] },
+    procs: { list: (s.cpu?.users || []).map((x) => ({ ...x, cols: [[`${fix(x.pct, 1)}%`, "on"], [memOf(s)[x.name] ? bytes(memOf(s)[x.name]) : "-"]] })), head: ["CPU", "MEMORY"], counts: countOf(s) },
     cards: [
       { k: "LOAD", key: "cpu.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "TEMPERATURE", key: "cpu.temp", max: 100, fmt: (v) => `${fix(v)}°C`, c: "--warn" },
@@ -27,7 +27,7 @@ const DETAIL = {
     title: `> GPU :: ${(s.gpu?.name || "-").toUpperCase()}${s.gpu?.limits?.length ? `  // LIMIT: ${s.gpu.limits.join(" + ")}` : ""}`,
     sensors: "gpu",
     layout: "six",
-    procs: { list: (s.gpu?.users || []).map((x) => ({ ...x, v: `${fix(x.pct, 1)}%`, x: bytes(x.vram) })), head: ["LOAD", "VRAM"] },
+    procs: { list: (s.gpu?.users || []).map((x) => ({ ...x, cols: [[`${fix(x.pct, 1)}%`, "on"], [bytes(x.vram)], [s.gpu?.vram_total ? `${fix((x.vram / (s.gpu.vram_total * MB)) * 100)}%` : "-"]] })), head: ["GPU", "VRAM", "OF VRAM"], counts: countOf(s) },
     cards: [
       { k: "LOAD", key: "gpu.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "TEMPERATURE", key: "gpu.temp", max: 110, fmt: (v) => `${fix(v)}°C`, c: "--warn" },
@@ -40,7 +40,7 @@ const DETAIL = {
   net: (s) => ({
     title: `> NET :: ${(s.net?.name || "-").toUpperCase()}  ${s.net?.ip || ""}`,
     sensors: null,
-    procs: netProcs(s.net || {}),
+    procs: netProcs(s.net || {}, s),
     cards: [
       { k: "DOWNLOAD", key: "net.down", fmt: (v) => rate(v).join(" "), c: "--ok" },
       { k: "UPLOAD", key: "net.up", fmt: (v) => rate(v).join(" "), c: "--up" },
@@ -65,14 +65,19 @@ const DETAIL = {
   parsec: (s) => ({ title: `> PARSEC${s.parsec?.up?.length ? ` :: ${s.parsec.up.map((u) => u.user.toUpperCase()).join(", ")} ON` : ""}`, sensors: null, log: true, custom: () => renderParsec(s.parsec || {}), cards: [] }),
 };
 
+// -= Program name -> memory and process count from the RAM list =-
+const memOf = (s) => (s._mem || (s._mem = Object.fromEntries((s.procs?.all || []).map((x) => [x.name, x.bytes]))));
+const countOf = (s) => (s._count || (s._count = Object.fromEntries((s.procs?.all || []).map((x) => [x.name, x.count]))));
+
 // -= Programs by bandwidth =-
-function netProcs(n) {
+function netProcs(n, s) {
   const list = n.users || [];
   const top = Math.max(1, ...list.map((x) => x.down + x.up));
+  const all = Math.max(1, list.reduce((a, x) => a + x.down + x.up, 0));
   const empty = { admin: "RUN SYSMON AS ADMIN FOR PER-PROGRAM TRAFFIC", error: "NETWORK TRACE FAILED // SEE SYSMON.LOG", off: "NETWORK TRACE OFF" }[n.users_status] || "NO TRAFFIC";
   return {
-    head: ["DOWN", "UP"], empty,
-    list: list.map((x) => ({ name: x.name, pct: ((x.down + x.up) / top) * 100, v: rate(x.down).join(" ").replace("/s", ""), x: rate(x.up).join(" ").replace("/s", "") })),
+    head: ["DOWN", "UP", "SHARE"], empty, counts: countOf(s),
+    list: list.map((x) => ({ name: x.name, pct: ((x.down + x.up) / top) * 100, cols: [[rate(x.down).join(" ").replace("/s", ""), "on"], [rate(x.up).join(" ").replace("/s", ""), "on"], [`${fix(((x.down + x.up) / all) * 100)}%`]] })),
   };
 }
 
@@ -203,9 +208,9 @@ function ramSpec(s) {
   const all = [...(s.procs?.all || [])].sort((a, b) => b.bytes - a.bytes);
   const total = r.total || 1;
   const list = all.map((x, n) => ({
-    name: x.name, pct: (x.bytes / total) * 100, v: bytes(x.bytes),
-    x: x.delta >= MB ? `+${bytes(x.delta)}` : x.delta <= -MB ? `-${bytes(-x.delta)}` : "--",
-    xc: x.delta >= MB ? "up" : x.delta <= -MB ? "ok" : "",
+    name: x.name, pct: (x.bytes / total) * 100,
+    cols: [[bytes(x.bytes), "on"], [`${fix((x.bytes / total) * 100, 1)}%`, "on"],
+      [x.delta >= MB ? `+${bytes(x.delta)}` : x.delta <= -MB ? `-${bytes(-x.delta)}` : "--", x.delta >= MB ? "up" : x.delta <= -MB ? "ok" : ""]],
     sw: n < MAP_COLORS.length ? MAP_COLORS[n] : null,
     susp: (s.procs?.suspended || []).includes(x.name),
   }));
@@ -213,7 +218,7 @@ function ramSpec(s) {
     title: `> RAM :: ${(r.label || "MEMORY").toUpperCase()}  ${bytes(r.total)}`,
     sensors: "ram",
     layout: "ram",
-    procs: { list, head: ["SIZE", "3S"] },
+    procs: { list, head: ["MEMORY", "OF RAM", "3S"], counts: countOf(s) },
     cards: [
       { k: "LOAD", key: "ram.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "IN USE", key: "ram.used", zoom: GB, fmt: (v) => gb(v), c: "--ok",
@@ -235,6 +240,7 @@ const detailOpen = () => !!detailKind;
 // -= Open detail for a panel =-
 function openDetail(kind, arg = null) {
   detailKind = [kind, arg];
+  procsOrder = [];
   if (typeof uiLog === "function") uiLog("event", `OPEN ${kind}${arg ? ` ${arg}` : ""} range ${detailRange}`);
   $("#detail").classList.add("open");
   $("#d-grid").innerHTML = "";
@@ -464,23 +470,27 @@ function renderDetailProcs(p) {
     if (box._html !== html) { box.innerHTML = html; box._html = html; }
     return;
   }
-  const [h1, h2] = p.head;
-  const head = `<div class="ph"><span class="sw"></span><span class="n">PROGRAM</span><span class="bar" style="background:none"></span><span class="c">${h1}</span>${h2 ? `<span class="m">${h2}</span>` : ""}</div>`;
-  let list = p.list.slice(0, 26);
+  const head = `<div class="ph"><span class="sw"></span><span class="n">PROGRAM</span><span class="bar" style="background:none"></span>${p.head.map((h) => `<span class="c">${h}</span>`).join("")}</div>`;
+  const fit = 80;
+  let list = p.list.slice(0, fit);
   if (procsIn || detailArmed) {
     const at = (n) => { const i = procsOrder.indexOf(n); return i < 0 ? 1e9 : i; };
     list = p.list.filter((x) => procsOrder.includes(x.name)).concat(list.filter((x) => !procsOrder.includes(x.name)));
-    list = list.slice(0, 26).sort((a, b) => at(a.name) - at(b.name));
+    list = list.slice(0, fit).sort((a, b) => at(a.name) - at(b.name));
   }
   procsOrder = list.map((x) => x.name);
   const hungs = new Set((lastStats?.hung || []).map((h) => h.name));
   const rows = list.map((x) => {
     const armedRow = detailArmed === x.name;
     const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", hungs.has(x.name) ? "hung" : "", detailHover === x.name ? "hov" : ""].join(" ");
-    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="n">${prog(x.name)}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div><span class="c">${armedRow ? "KILL?" : x.v}</span>${h2 ? `<span class="m ${x.xc || ""}">${x.x}</span>` : ""}</div>`;
+    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="n">${prog(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
   }).join("");
-  const html = head + (rows || `<div class="dim">${p.empty || "NO DATA"}</div>`) + '<div class="hint">CLICK A PROGRAM TWICE TO KILL IT</div>';
-  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+  const html = head + `<div class="rows">${rows || `<div class="dim">${p.empty || "NO DATA"}</div>`}</div>` + `<div class="hint">${list.length} PROGRAMS // SCROLL // CLICK TWICE TO KILL</div>`;
+  if (box._html !== html) {
+    const at = $(".rows", box)?.scrollTop || 0;
+    box.innerHTML = html; box._html = html;
+    $(".rows", box).scrollTop = at;
+  }
 }
 
 // -= Block map of RAM by program =-
