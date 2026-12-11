@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import urllib.request
 from collections import deque
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +27,23 @@ FROZEN = getattr(sys, "frozen", False)
 APP_DIR = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
 RES_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
 UI_DIR = RES_DIR / "ui"
+
+
+# -= Build stamp from CI, else the git commit =-
+def app_version():
+    try:
+        return (UI_DIR / "version.txt").read_text().strip()
+    except OSError:
+        pass
+    try:
+        out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=APP_DIR, capture_output=True, text=True,
+                             timeout=2, creationflags=0x08000000 if os.name == "nt" else 0)
+        return f"git {out.stdout.strip()}" if out.returncode == 0 else "dev"
+    except (OSError, subprocess.SubprocessError):
+        return "dev"
+
+
+APP_VERSION = app_version()
 CONFIG_PATH = APP_DIR / "config.json"
 IS_WIN = sys.platform == "win32"
 
@@ -68,8 +86,11 @@ NUM_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
 def log(text):
     line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} > {text}"
     print(line)
+    path = APP_DIR / "sysmon.log"
     try:
-        with open(APP_DIR / "sysmon.log", "a", encoding="utf-8") as fh:
+        if path.exists() and path.stat().st_size > 2_000_000:
+            path.replace(APP_DIR / "sysmon.old.log")
+        with open(path, "a", encoding="utf-8") as fh:
             fh.write(line + "\n")
     except OSError:
         pass
@@ -1358,17 +1379,25 @@ class Collector:
         self.net_users.start()
         self.gpu_limits.start()
         threading.Thread(target=self.pinger.loop, args=(lambda: self.last_ip,), daemon=True).start()
+        diag = Diag()
         while True:
             delay = max(self.cfg["refresh_ms"], 250) / 1000
+            t0 = time.perf_counter()
             try:
                 snap = self.collect()
             except Exception as err:
                 snap = {"ok": False, "error": str(err)}
+                diag.error("COLLECT", err)
+            ms = (time.perf_counter() - t0) * 1000
             with STATE["lock"]:
                 STATE["stats"] = snap
             if snap.get("ok"):
-                HISTORY.add(snap, self.cfg)
-            time.sleep(delay)
+                try:
+                    HISTORY.add(snap, self.cfg)
+                    diag.tick(self, snap, ms)
+                except Exception as err:
+                    diag.error("HISTORY/DIAG", err)
+            time.sleep(max(0.05, delay - ms / 1000))
 
 
 # --== DEMO DATA ==--
@@ -1424,6 +1453,86 @@ class DemoCollector(Collector):
                 STATE["stats"] = snap
             HISTORY.add(snap, self.cfg)
             time.sleep(max(self.cfg["refresh_ms"], 250) / 1000)
+
+
+# --== DIAGNOSTICS ==--
+
+class Diag:
+    BEAT = 600
+
+    def __init__(self):
+        self.state = {}
+        self.times = deque(maxlen=1200)
+        self.beat_at = time.time()
+        self.err_at = {}
+        self.slow_at = 0
+        self.me = psutil.Process()
+        self.me.cpu_percent(None)
+
+    # -= Values that are logged when they change =-
+    def pairs(self, col, snap):
+        c, g, f, n = snap.get("cpu") or {}, snap.get("gpu") or {}, snap.get("fps") or {}, snap.get("net") or {}
+        return [("lhm", bool(snap.get("lhm")), f"LHM LINK {'UP' if snap.get('lhm') else 'DOWN'}"),
+                ("presentmon", f.get("status"), f"PRESENTMON {str(f.get('status')).upper()}"),
+                ("fps app", f.get("app"), f"FPS SOURCE -> {f.get('app') or 'NONE'}"),
+                ("net trace", col.net_users.status, f"NET TRACE {col.net_users.status.upper()}"),
+                ("nic", n.get("name"), f"NIC -> {n.get('name')}"),
+                ("procs", getattr(col.table, "mode", None), f"PROCS VIA {getattr(col.table, 'mode', '?')}"),
+                ("cpu throttle", bool(c.get("throttle")), f"CPU THROTTLE {'START' if c.get('throttle') else 'END'} (temp {c.get('temp')} tctl {c.get('tctl')})"),
+                ("gpu throttle", bool(g.get("throttle")), f"GPU THROTTLE {'START' if g.get('throttle') else 'END'} ({' + '.join(g.get('limits') or []) or '-'}, temp {g.get('temp')})")]
+
+    # -= Log an error at most once a minute per kind =-
+    def error(self, kind, err):
+        if time.time() - self.err_at.get(kind, 0) > 60:
+            self.err_at[kind] = time.time()
+            log(f"ERROR IN {kind}: {err!r}\n{traceback.format_exc().rstrip()}")
+
+    # -= One-off summary once the first snapshot is in =-
+    def startup(self, col, snap):
+        hw = ", ".join(f"{h['kind']}={h['name'].strip()}" for h in col.lhm_hw if h["kind"] != "chip") or "NONE"
+        log(f"START {APP_VERSION} // PYTHON {platform.python_version()} // {'EXE' if FROZEN else 'SCRIPT'} // ADMIN {is_admin()}")
+        log(f"CONFIG: monitor={CFG.get('monitor')} refresh_ms={CFG.get('refresh_ms')} fps_ms={CFG.get('fps_ms')} anim_fps={CFG.get('anim_fps')} smoke={CFG.get('smoke')} tray={CFG.get('tray')}")
+        log(f"LHM {CFG.get('lhm_url')}: {'OK' if snap.get('lhm') else 'NO RESPONSE'} // {hw}")
+        log(f"PROCS VIA {getattr(col.table, 'mode', '?')} // PRESENTMON {col.fps.status} // NET TRACE {col.net_users.status} // NVIDIA-SMI {col.gpu_limits.find() or 'NOT FOUND'}")
+        n = snap.get("net") or {}
+        log(f"NIC {n.get('name', '-')} {n.get('ip', '-')} // {len(col.net_users.nic_ips)} ADDRESSES")
+        for d in snap.get("disks") or []:
+            h = d.get("health") or {}
+            log(f"DRIVE {d['mount'][:2]} -> PHYSICALDRIVE {drive_number(d['mount'][:2].upper())} -> {h.get('model', 'NO SMART MATCH')}")
+        c, g = snap.get("cpu") or {}, snap.get("gpu") or {}
+        log(f"CPU {c.get('name')} temp={c.get('temp')} tctl={c.get('tctl')} limit={c.get('limit')} // GPU {g.get('name')} temp={g.get('temp')} hot={g.get('hotspot')}")
+
+    # -= Called after every snapshot =-
+    def tick(self, col, snap, ms):
+        self.times.append(ms)
+        first = not self.state
+        for key, value, text in self.pairs(col, snap):
+            if not first and self.state.get(key) != value:
+                log(text)
+            self.state[key] = value
+        if first:
+            return self.startup(col, snap)
+        limit = max(CFG.get("refresh_ms", 500), 250)
+        if ms > limit and time.time() - self.slow_at > 300:
+            self.slow_at = time.time()
+            log(f"SLOW SNAPSHOT {ms:.0f} ms (refresh {limit} ms)")
+        if time.time() - self.beat_at >= self.BEAT:
+            self.beat_at = time.time()
+            self.heartbeat(snap)
+
+    # -= Periodic health line =-
+    def heartbeat(self, snap):
+        t = sorted(self.times)
+        c, g, r, f = snap.get("cpu") or {}, snap.get("gpu") or {}, snap.get("ram") or {}, snap.get("fps") or {}
+        try:
+            mem, cpu, threads = self.me.memory_info().rss, self.me.cpu_percent(None), self.me.num_threads()
+        except psutil.Error:
+            mem, cpu, threads = 0, 0, 0
+        pts = len(HISTORY.tiers["24h"]["series"].get("cpu.load", []))
+        log(f"BEAT snapshot avg {sum(t) / max(1, len(t)):.0f} ms p95 {t[int(len(t) * 0.95) - 1] if t else 0:.0f} ms // "
+            f"cpu {c.get('load')}% {c.get('temp')}C // gpu {g.get('load')}% {g.get('temp')}C // ram {r.get('load')}% // "
+            f"fps {f.get('fps')} {f.get('app')} // sysmon {mem / 1048576:.0f} MB {cpu:.1f}% cpu {threads} threads // "
+            f"history {pts} pts, {len(HISTORY.alerts)} alerts")
 
 
 # --== LONG HISTORY + ALERT LOG ==--
@@ -1552,6 +1661,7 @@ class History:
                         ev["end"] = None
                     else:
                         ev = {"name": name, "start": now, "end": None, "peak": value, "unit": unit, "app": app}
+                        log(f"ALERT START {name} {value}{unit} ({app or '-'})")
                         self.alerts.append(ev)
                         del self.alerts[:-300]
                     self.open[name] = ev
@@ -1562,6 +1672,7 @@ class History:
             elif ev is not None and now - ev.get("seen", now) > 5:
                 ev["end"] = ev.get("seen", now)
                 del self.open[name]
+                log(f"ALERT END {name} peak {ev['peak']}{ev['unit']} after {ev['end'] - ev['start']:.0f} s")
 
     # -= Newest first =-
     def alert_list(self):

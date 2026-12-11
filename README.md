@@ -93,7 +93,7 @@ Run `list-sensors.bat` to see every sensor name LHM reports, for `cpu_fan` and f
 
 ## --== Troubleshooting ==--
 
-`sysmon.log` in the Sysmon folder lists the monitors found, each move and any hotkey errors.
+`sysmon.log` in the Sysmon folder is the place to look when something is off. It logs the version and a startup summary (admin, LHM link and hardware, PresentMon, network trace, nvidia-smi, adapter, drive letter to physical drive to SMART match, CPU and GPU temps), every change of LHM link, PresentMon, FPS source, adapter, network trace and throttling, alert start and end, monitor moves and hotkey errors, errors with a traceback (at most once a minute each), slow snapshots, and a health line every 10 minutes (snapshot time, temps, FPS, Sysmon's own memory, CPU and threads). It rolls over to `sysmon.old.log` at 2 MB.
 
 ## --== Font ==--
 
