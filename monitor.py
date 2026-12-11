@@ -507,7 +507,7 @@ class Collector:
         if cpu_hw:
             s = cpu_hw["sensors"]
             cpu["load"] = pick(s, "load", r"cpu total") or cpu_load
-            cpu["temp"] = pick(s, "temp", r"tctl|tdie", r"package", r"core \(", r"core max", r"core average", r".")
+            cpu["temp"] = pick(s, "temp", r"tdie", r"tctl", r"package", r"core \(", r"core max", r"core average", r".")
             cpu["clock"] = pick(s, "clock", agg=r"^core #\d+$") or pick(s, "clock", r"core") or cpu["clock"]
             cpu["power"] = pick(s, "power", r"package", r"cpu cores", r".")
 
