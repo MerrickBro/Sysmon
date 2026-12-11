@@ -66,7 +66,7 @@ Settings live in `config.json`. Copy `config.example.json` to `config.json` and 
 | `monitor` | Windows display number, as shown in Settings > Display > Identify. `list-monitors.bat` prints them. |
 | `fullscreen` | Borderless fullscreen on that monitor. |
 | `on_top` | Keep above other windows. |
-| `refresh_ms` | How often readings update (default 500). Network speed always updates once a second and FASTEST RISE once every 3 seconds, to match their units. |
+| `refresh_ms` | How often readings update (default 500). Network speed and drive activity (ACT, R, W) always update once a second and FASTEST RISE once every 3 seconds, to match their units. |
 | `anim_fps` | Frame rate for the smooth graph and gauge motion (default 25, `0` = off). |
 | `fps_ms` | How often the FPS number updates, separate from the other readings (default 125). The FPS graph still moves with `refresh_ms`. |
 | `smoke` | Pixel smoke rising off panels that run hot or full: CPU/GPU between `temp_warn` and `temp_hot` (with embers and a faint heat haze), RAM in the last 10% before `alerts.ram`, drives by activity (ACT from 50% up, full strength at 95%) (default on). |
