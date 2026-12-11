@@ -220,6 +220,7 @@ function renderProcs(p, total) {
   $("#p-rise-v").textContent = rising ? `+${bytes(p.rise_bytes)}` : "NO GROWTH";
   $("#p-rise-v").classList.toggle("up", rising);
   $("#p-rise-v").classList.toggle("dim", !rising);
+  $("#p-rise-t").textContent = rising && p.rise_total ? bytes(p.rise_total) : "";
   $("#p-list").innerHTML = (p.list || []).slice(1, 5).map((x) => `<div><span>${prog(x.name)}</span><span>${bytes(x.bytes)}</span></div>`).join("");
 }
 

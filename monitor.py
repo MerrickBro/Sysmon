@@ -47,10 +47,22 @@ DEFAULT_CONFIG = {
 }
 
 STATE = {"stats": {}, "lock": threading.Lock()}
+WINDOW_API = {}
 NUM_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
 
 
 # --== HELPERS ==--
+
+# -= Print and append to sysmon.log =-
+def log(text):
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} > {text}"
+    print(line)
+    try:
+        with open(APP_DIR / "sysmon.log", "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+    except OSError:
+        pass
+
 
 # -= Load config =-
 def load_config():
@@ -405,6 +417,7 @@ class ProcWatch:
                     rise = (name, delta)
         ranked = sorted(cur.items(), key=lambda kv: kv[1], reverse=True)[:6]
         return {"top": top[0], "top_bytes": top[1], "rise": rise[0], "rise_bytes": rise[1],
+                "rise_total": cur.get(rise[0], 0) if rise[0] else 0,
                 "list": [{"name": n, "bytes": b} for n, b in ranked]}
 
 
@@ -589,7 +602,7 @@ class DemoCollector(Collector):
             "cpu": {"name": "Ryzen 9 5900X", "load": w(27, 10), "temp": w(61, 3), "clock": w(4675, 60), "power": w(92.9, 6), "fan": 1000, "cores": 24},
             "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": 92, "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "vram_used": 5943, "vram_total": 16368},
             "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800"},
-            "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20,
+            "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
                     "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("pythonw.exe", 96))]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1]},
             "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12, "active": w(12, 20), "read": w(2.4e6, 2e6), "write": w(5e5, 4e5)},
@@ -620,6 +633,14 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/api/next-monitor"):
+            where = WINDOW_API["api"].next_monitor() if WINDOW_API.get("api") else None
+            body = json.dumps({"display": where}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(body)
             return
@@ -742,7 +763,10 @@ class Api:
             set_icon(hwnd)
             if hwnd:
                 after = ctypes.c_void_p(-1) if CFG["on_top"] else None
-                user32.SetWindowPos(hwnd, after, mon["x"], mon["y"], mon["w"], mon["h"], 0x0040)
+                ok = user32.SetWindowPos(hwnd, after, mon["x"], mon["y"], mon["w"], mon["h"], 0x0040)
+                log(f"PLACE DISPLAY {mon['num']} {mon['w']}x{mon['h']} AT {mon['x']},{mon['y']} OK={ok}")
+            else:
+                log("PLACE FAILED: WINDOW NOT FOUND")
         return f"DISPLAY {mon['num']}  {mon['w']}x{mon['h']}"
 
     # -= Cycle to the next monitor and remember it =-
@@ -762,32 +786,43 @@ class Api:
         return f"DISPLAY {m['num']}  {m['w']}x{m['h']}" if m else None
 
 
+# -= Parse a combo like ctrl+alt+m into virtual keys =-
+def parse_combo(combo):
+    names = {"ctrl": 0x11, "alt": 0x12, "shift": 0x10, "win": 0x5B}
+    keys = []
+    for part in (p.strip().lower() for p in combo.split("+") if p.strip()):
+        if part in names:
+            keys.append(names[part])
+        elif len(part) == 1:
+            keys.append(ord(part.upper()))
+        elif re.fullmatch(r"f([1-9]|1[0-2])", part):
+            keys.append(0x6F + int(part[1:]))
+    return keys
+
+
 # -= Global hotkey that cycles monitors =-
 def hotkey_loop(api, win, combo):
     if not IS_WIN or not combo:
         return
-    from ctypes import wintypes
-    mods = {"alt": 0x1, "ctrl": 0x2, "shift": 0x4, "win": 0x8}
-    parts = [p.strip().lower() for p in combo.split("+") if p.strip()]
-    flags = 0x4000
-    for p in parts[:-1]:
-        flags |= mods.get(p, 0)
-    key = parts[-1].upper()
-    vk = ord(key) if len(key) == 1 else {"F%d" % i: 0x6F + i for i in range(1, 13)}.get(key)
-    user32 = ctypes.windll.user32
-    if not vk or not user32.RegisterHotKey(None, 1, flags, vk):
-        print(f"> HOTKEY {combo.upper()} UNAVAILABLE")
+    keys = parse_combo(combo)
+    if not keys:
+        log(f"HOTKEY {combo} NOT UNDERSTOOD")
         return
-    print(f"> HOTKEY {combo.upper()} = NEXT MONITOR")
-    msg = wintypes.MSG()
-    while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-        if msg.message == 0x0312:
-            where = api.next_monitor()
-            if where:
-                try:
-                    win.evaluate_js(f"toast({json.dumps(where)}, 'CTRL+ALT+M AGAIN FOR THE NEXT ONE')")
-                except Exception:
-                    pass
+    state = ctypes.windll.user32.GetAsyncKeyState
+    held = False
+    log(f"HOTKEY {combo.upper()} WATCHING")
+    while True:
+        down = all(state(k) & 0x8000 for k in keys)
+        if down and not held:
+            try:
+                where = api.next_monitor()
+                log(f"HOTKEY MOVED TO {where}")
+                if where:
+                    win.evaluate_js(f"toast({json.dumps(where)}, {json.dumps(combo.upper() + ' AGAIN FOR THE NEXT ONE')})")
+            except Exception as err:
+                log(f"HOTKEY ERROR: {err}")
+        held = down
+        time.sleep(0.04)
 
 
 # -= Save monitor number to config =-
@@ -797,7 +832,7 @@ def save_monitor(number):
         data["monitor"] = number
         CONFIG_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
     except (OSError, ValueError) as err:
-        print(f"> COULD NOT SAVE MONITOR: {err}")
+        log(f"COULD NOT SAVE MONITOR: {err}")
 
 
 # -= Open borderless window on chosen monitor =-
@@ -810,10 +845,11 @@ def open_window(cfg, url):
         webbrowser.open(url)
         return False
     api = Api()
+    WINDOW_API["api"] = api
     monitors = list_monitors()
     mon = pick_monitor(monitors, cfg["monitor"])
     for m in monitors:
-        print(f"> DISPLAY {m['num']}: {m['w']}x{m['h']} at {m['x']},{m['y']}" + (" (primary)" if m["primary"] else "") + (" <" if m is mon else ""))
+        log(f"DISPLAY {m['num']}: {m['w']}x{m['h']} at {m['x']},{m['y']}" + (" (primary)" if m["primary"] else "") + (" <" if m is mon else ""))
     kwargs = dict(title=TITLE, url=url, frameless=True, easy_drag=False, js_api=api,
                   on_top=cfg["on_top"], background_color="#000000",
                   width=cfg["width"], height=cfg["height"])

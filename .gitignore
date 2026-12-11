@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 tools/*.exe
 config.json
+sysmon.log
