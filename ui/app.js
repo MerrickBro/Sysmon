@@ -181,7 +181,7 @@ function animTyping() {
 
 // -= Fan icons spin with real RPM, scaled so it reads =-
 function spinFan(panel, rpm) {
-  const g = $(".fan-ico g", panel);
+  const g = $(".fan-ico", panel);
   if (!g) return;
   const dur = rpm > 0 ? Math.max(0.3, Math.min(4, 1500 / rpm)) : 0;
   const key = Math.round(dur * 10);
@@ -205,18 +205,25 @@ function blinkLeds() {
   });
 }
 
-// -= Faint grid over the screen, brighter and faster with load =-
-const bgGrid = { x: 0, y: 0, last: 0 };
-function driftGrid(t) {
+// -= Faint grid over the screen, brighter and faster with load (runs on the compositor) =-
+const bgGrid = { anims: null, v: 0, op: "" };
+function driftGrid() {
   const el = $("#bg-grid"), s = lastStats || {};
   const load = Math.max(s.cpu?.load || 0, s.gpu?.load || 0) / 100;
-  const dt = Math.min(0.2, (t - (bgGrid.last || t)) / 1000);
-  bgGrid.last = t;
+  if (!bgGrid.anims) {
+    const inner = el.firstElementChild;
+    bgGrid.anims = [
+      el.animate([{ transform: "translateX(0)" }, { transform: "translateX(64px)" }], { duration: 16000, iterations: Infinity }),
+      inner.animate([{ transform: "translateY(0)" }, { transform: "translateY(64px)" }], { duration: 16000 / 0.6, iterations: Infinity }),
+    ];
+  }
   const v = 4 + load * 36;
-  bgGrid.x = (bgGrid.x + v * dt) % 64;
-  bgGrid.y = (bgGrid.y + v * 0.6 * dt) % 64;
-  el.style.transform = `translate(${bgGrid.x.toFixed(1)}px, ${bgGrid.y.toFixed(1)}px)`;
-  el.style.opacity = (0.015 + load * 0.045).toFixed(3);
+  if (Math.abs(v - bgGrid.v) > 0.05) {
+    bgGrid.v = v;
+    for (const a of bgGrid.anims) a.playbackRate = v / 4;
+  }
+  const op = (0.015 + load * 0.045).toFixed(3);
+  if (op !== bgGrid.op) el.style.opacity = bgGrid.op = op;
 }
 
 // -= Thin cursor sweeping a graph =-
@@ -569,6 +576,24 @@ function renderPing(list) {
   push(hist.ping, last ? last.ms : null);
 }
 
+// -= Breathing border as an opacity-only overlay, so it never repaints the panel =-
+function breathGlow(panel, lvl) {
+  let g = panel._glow;
+  if (!g) {
+    if (!lvl) return;
+    g = panel._glow = document.createElement("div");
+    g.className = "breath-glow";
+    $("#screen").appendChild(g);
+  }
+  if (g._lvl === lvl) return;
+  g._lvl = lvl;
+  if (lvl) {
+    const b = stageBox(panel);
+    Object.assign(g.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` });
+  }
+  g.className = `breath-glow ${lvl}`;
+}
+
 // -= Pulse panels past their limits =-
 function renderAlerts(s) {
   const a = cfg.alerts || {}, out = [];
@@ -580,7 +605,13 @@ function renderAlerts(s) {
   flag(".p-disk", full.length, `${full.map((d) => d.mount.slice(0, 2)).join(" ")} FULL`);
   setText($("#alert"), out.length ? `[ ALERT: ${out.join(" // ")} ]` : "");
   const on = cfg.breathe;
-  const breathe = (sel, lvl) => { const el = $(sel); el?.classList.toggle("breath-warn", on && lvl === "warn"); el?.classList.toggle("breath-hot", on && lvl === "hot"); };
+  const breathe = (sel, lvl) => {
+    const el = $(sel);
+    if (!el) return;
+    el.classList.toggle("breath-warn", on && lvl === "warn");
+    el.classList.toggle("breath-hot", on && lvl === "hot");
+    breathGlow(el, on && !el.classList.contains("alerting") ? lvl : "");
+  };
   const lv = (v, w, h) => (v == null ? "" : v >= h ? "hot" : v >= w ? "warn" : "");
   breathe("#cpu", lv(s.cpu?.temp, cfg.temp_warn.cpu, cfg.temp_hot.cpu));
   breathe("#gpu", lv(s.gpu?.temp, cfg.temp_warn.gpu, cfg.temp_hot.gpu));
@@ -814,13 +845,18 @@ async function poll() {
 // -= 30 fps motion between readings =-
 function frame(t) {
   requestAnimationFrame(frame);
+  const still = !cfg.anim_fps || document.hidden;
+  if (bgGrid.anims && bgGrid.still !== still) {
+    bgGrid.still = still;
+    for (const a of bgGrid.anims) still ? a.pause() : a.play();
+  }
   if (document.hidden || !cfg.anim_fps || t - lastFrame < 1000 / cfg.anim_fps - 4 || !lastStats) return;
   lastFrame = t;
   scrollPhase = Math.min(1, (performance.now() - lastSample) / cfg.refresh_ms);
   animGauges();
   animRolls();
   animTyping();
-  driftGrid(t);
+  driftGrid();
   if (typeof detailOpen === "function" && detailOpen()) drawDetailCards();
   else {
     drawGraphs(lastStats.fps?.hz);
