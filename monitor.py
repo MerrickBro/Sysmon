@@ -504,6 +504,10 @@ class ProcTable:
     SKIP = {"system idle process", "idle", ""}
     SELF = "MerSysmon.exe"
     LAUNCHERS = {"pyw.exe", "py.exe", "cmd.exe"}
+    APART = {"system", "registry", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "svchost.exe",
+             "explorer.exe", "userinit.exe", "sihost.exe", "runtimebroker.exe", "taskhostw.exe", "dllhost.exe", "wmiprvse.exe",
+             "cmd.exe", "powershell.exe", "pwsh.exe", "conhost.exe", "openconsole.exe", "windowsterminal.exe", "taskmgr.exe",
+             "applicationframehost.exe", "startmenuexperiencehost.exe", "searchhost.exe", "shellexperiencehost.exe"}
 
     def __init__(self):
         self.rows = {}
@@ -511,6 +515,9 @@ class ProcTable:
         self.created = {}
         self.own = set()
         self.mine = set()
+        self.raw = {}
+        self.lead = {}
+        self.solo = set()
         self.nt = IS_WIN and ctypes.sizeof(ctypes.c_void_p) == 8
         self.size = 1 << 20
         self.buf = None
@@ -594,6 +601,37 @@ class ProcTable:
                     todo.append(kid)
         return mine
 
+    # -= Name each process after the app that launched it, as Task Manager groups them =-
+    def grouped(self, rows, mine):
+        parents, born, roots, lead = self.parents, self.created, {}, {}
+
+        def root(pid):
+            chain = []
+            while pid not in roots:
+                chain.append(pid)
+                up = parents.get(pid)
+                if (rows[pid][0].lower() in self.solo or up is None or up == pid or up not in rows or up in mine or up in chain
+                        or born.get(up, 0) > born.get(pid, 0) or rows[up][0].lower() in self.APART):
+                    roots[pid] = pid
+                    break
+                pid = up
+            top = roots[pid]
+            for p in chain:
+                roots[p] = top
+            return top
+
+        out = {}
+        for pid, row in rows.items():
+            if pid in mine:
+                out[pid] = row
+                continue
+            top = root(pid)
+            name = rows[top][0]
+            out[pid] = row if top == pid else (name,) + row[1:]
+            lead.setdefault(name, top)
+        self.lead = lead
+        return out
+
     # -= NT scan, checked against our own name until it has worked once =-
     def try_nt(self):
         rows = self.nt_scan()
@@ -640,6 +678,8 @@ class ProcTable:
         rows = {pid: r for pid, r in rows.items() if r[0].strip().lower() not in self.SKIP}
         mine = self.own_tree(rows)
         self.own = mine
+        self.raw = {pid: r[0] for pid, r in rows.items()}
+        rows = self.grouped(rows, mine)
         names = {rows[p][0] for p in mine if p in rows}
         if names != self.mine:
             log(f"MERSYSMON TREE: {', '.join(sorted(names))}")
@@ -701,7 +741,7 @@ class NameBook:
             threading.Thread(target=self.loop, daemon=True).start()
 
     # -= Descriptions for these programs; unknown ones are looked up in the background =-
-    def read(self, pids):
+    def read(self, pids, lead=None):
         out = {}
         for name, plist in pids.items():
             key = name.lower()
@@ -712,7 +752,7 @@ class NameBook:
                     out[name] = self.titles[key]
             elif IS_WIN and plist:
                 with self.lock:
-                    self.todo[key] = plist[0]
+                    self.todo[key] = (lead or {}).get(name, plist[0])
                 self.wake.set()
         return out
 
@@ -1404,11 +1444,11 @@ class ProcWatch:
             return {"ok": False, "error": "PROTECTED"}
         me = os.getpid()
         killed, denied = 0, 0
-        for proc in psutil.process_iter(["name"]):
-            if proc.info.get("name") != name or proc.pid == me:
+        for pid in self.pids.get(name, []):
+            if pid == me:
                 continue
             try:
-                proc.kill()
+                psutil.Process(pid).kill()
                 killed += 1
             except psutil.NoSuchProcess:
                 pass
@@ -2073,15 +2113,16 @@ class Collector:
             "obs": self.obs.read(),
             "parsec": self.parsec.read(),
             "hung": self.hangs.read(self.procs.pid_names()),
-            "titles": self.book.read(self.procs.pids),
+            "titles": self.book.read(self.procs.pids, self.table.lead),
             "kinds": self.kinds(),
             "admin": is_admin(),
         }
 
     # -= Kind of each program: game, app with a window, Windows itself, or background =-
     def kinds(self):
-        names = self.procs.pid_names()
-        self.apps.update(names[pid].lower() for pid in self.hangs.windowed if pid in names)
+        raw = self.table.raw
+        self.apps.update(raw[pid].lower() for pid in self.hangs.windowed if pid in raw)
+        self.table.solo = self.apps | {k for k, v in self.book.where.items() if v == "game"}
         out = {}
         for name in self.procs.pids:
             key = name.lower()
