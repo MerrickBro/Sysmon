@@ -7,8 +7,17 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
 let cfg = { refresh_ms: 1000, temp_warn: { cpu: 70, gpu: 75 }, temp_hot: { cpu: 85, gpu: 85 } };
-let armed = null, armTimer, lastProcs = null;
-const hist = { fps: [], cpu: [], gpu: [], down: [], up: [] };
+let armed = null, armTimer, lastProcs = null, lastStats = null;
+const hist = { fps: [], cpu: [], gpu: [], down: [], up: [], ping: [] };
+const LONG = 600;
+const long = {};
+
+// -= Push to 10 minute history =-
+function pushLong(key, value) {
+  const list = long[key] || (long[key] = []);
+  list.push(value == null ? null : value);
+  if (list.length > LONG) list.shift();
+}
 const peak = { cpuClock: 5000, gpuClock: 2600, cpuFan: 2000, gpuFan: 2400 };
 const css = getComputedStyle(document.documentElement);
 const color = (name) => css.getPropertyValue(name).trim();
@@ -111,9 +120,9 @@ function grid(ctx, w, h, step) {
 }
 
 // -= Draw a line series =-
-function series(ctx, w, h, data, max, stroke, fill) {
+function series(ctx, w, h, data, max, stroke, fill, span = HISTORY) {
   if (!data.length) return;
-  const dx = w / (HISTORY - 1);
+  const dx = w / (span - 1);
   const x0 = w - (data.length - 1) * dx;
   ctx.beginPath();
   data.forEach((v, n) => {
@@ -159,11 +168,15 @@ function drawGraphs(hz) {
   }
 
   const ncv = $("#net-graph"), nctx = fitCanvas(ncv);
+  const pmax = Math.max(50, ...hist.ping.map((v) => v || 0)) * 1.2;
   const nmax = Math.max(131072, ...hist.down, ...hist.up) * 1.1;
   nctx.clearRect(0, 0, ncv.width, ncv.height);
   grid(nctx, ncv.width, ncv.height, 16);
   series(nctx, ncv.width, ncv.height, hist.down, nmax, color("--ok"), "rgba(176, 255, 224, 0.06)");
   series(nctx, ncv.width, ncv.height, hist.up, nmax, color("--up"), null);
+  nctx.setLineDash([6, 4]);
+  series(nctx, ncv.width, ncv.height, hist.ping, pmax, "rgba(255, 224, 176, 0.7)", null);
+  nctx.setLineDash([]);
 }
 
 
@@ -265,6 +278,54 @@ async function onProcClick(e) {
   if (lastProcs) renderProcs(...lastProcs);
 }
 
+// -= Per-thread bars and top CPU user =-
+function renderCpuExtras(c) {
+  const box = $("#cpu-threads"), t = c.threads || [];
+  if (box.children.length !== t.length) box.innerHTML = t.map(() => "<i><b></b></i>").join("");
+  t.forEach((v, i) => {
+    const b = box.children[i].firstChild;
+    b.style.height = `${Math.min(100, v)}%`;
+    b.className = v >= 90 ? "hot" : v >= 70 ? "warn" : "";
+  });
+  const u = (c.users || [])[0];
+  $("#cpu-top").innerHTML = u ? `TOP <b>${prog(u.name)}</b> ${fix(u.pct)}%` : "";
+}
+
+// -= Ping readout =-
+function renderPing(list) {
+  $("#net-ping").innerHTML = list.map((p) => {
+    const cls = p.ms == null ? "down" : p.ms >= 80 ? "bad" : "";
+    return `<span>PING ${p.name} <b class="${cls}">${p.ms == null ? "LOST" : `${fix(p.ms)}ms`}</b></span>`;
+  }).join("");
+  const last = list[list.length - 1];
+  push(hist.ping, last ? last.ms : null);
+}
+
+// -= Pulse panels past their limits =-
+function renderAlerts(s) {
+  const a = cfg.alerts || {}, out = [];
+  const flag = (sel, on, text) => { $(sel)?.classList.toggle("alerting", !!on); if (on) out.push(text); };
+  flag("#cpu", s.cpu?.temp >= (a.cpu_temp ?? 90), `CPU ${fix(s.cpu?.temp)}°C`);
+  flag("#gpu", s.gpu?.temp >= (a.gpu_temp ?? 85), `GPU ${fix(s.gpu?.temp)}°C`);
+  flag(".p-ram", s.ram?.load >= (a.ram ?? 90), `RAM ${fix(s.ram?.load)}%`);
+  const full = (s.disks || []).filter((d) => d.pct >= (a.disk_full ?? 97));
+  flag(".p-disk", full.length, `${full.map((d) => d.mount.slice(0, 2)).join(" ")} FULL`);
+  $("#alert").textContent = out.length ? `[ ALERT: ${out.join(" // ")} ]` : "";
+}
+
+// -= Feed 10 minute history =-
+function recordLong(s) {
+  const c = s.cpu || {}, g = s.gpu || {}, n = s.net || {};
+  pushLong("cpu.load", c.load); pushLong("cpu.temp", c.temp); pushLong("cpu.clock", c.clock); pushLong("cpu.power", c.power);
+  pushLong("gpu.load", g.load); pushLong("gpu.temp", g.temp); pushLong("gpu.clock", g.clock); pushLong("gpu.power", g.power);
+  pushLong("net.down", n.down); pushLong("net.up", n.up);
+  (n.ping || []).forEach((p) => pushLong(`ping.${p.name}`, p.ms));
+  (s.disks || []).forEach((d) => {
+    const k = d.mount.slice(0, 2);
+    pushLong(`disk.${k}.act`, d.active); pushLong(`disk.${k}.read`, d.read); pushLong(`disk.${k}.write`, d.write);
+  });
+}
+
 // -= Whole snapshot =-
 function render(s) {
   const link = $("#link");
@@ -280,11 +341,12 @@ function render(s) {
   $("#fps").textContent = f.fps == null ? "---" : f.fps;
   $("#hz").textContent = `${f.hz ?? "--"} HZ`;
   $("#vram").textContent = s.gpu?.vram_used == null ? "---- MB" : `${fix(s.gpu.vram_used)} MB`;
-  const appText = { missing: "> PRESENTMON NOT FOUND", error: "> PRESENTMON FAILED", exited: "> PRESENTMON STOPPED" }[f.status];
+  const appText = { missing: "> PRESENTMON NOT FOUND", error: "> PRESENTMON FAILED", exited: "> PRESENTMON RESTARTING", admin: "> RUN SYSMON AS ADMIN FOR FPS" }[f.status];
   $("#fps-app").textContent = f.app ? `> ${f.app.toUpperCase()}` : appText || "> NO FRAMES";
   push(hist.fps, f.fps);
 
   renderHw("cpu", s.cpu, cfg.temp_warn.cpu, cfg.temp_hot.cpu);
+  renderCpuExtras(s.cpu || {});
   renderHw("gpu", s.gpu, cfg.temp_warn.gpu, cfg.temp_hot.gpu);
 
   const r = s.ram || {};
@@ -305,6 +367,7 @@ function render(s) {
   $("#net-up").textContent = uv; $("#net-up-u").textContent = uu;
   $("#net-dt").textContent = `${bytes(n.down_total)} D`;
   $("#net-ut").textContent = `${bytes(n.up_total)} U`;
+  renderPing(n.ping || []);
   push(hist.down, n.down || 0);
   push(hist.up, n.up || 0);
 
@@ -332,6 +395,10 @@ function render(s) {
   box.style.gap = compact ? "4px" : "12px";
 
   drawGraphs(f.hz);
+  renderAlerts(s);
+  recordLong(s);
+  lastStats = s;
+  if (typeof renderDetail === "function") renderDetail();
 }
 
 
@@ -359,6 +426,10 @@ function fit() {
   screen.style.transform = `scale(${k})`;
   screen.style.left = `${(innerWidth - 1920 * k) / 2}px`;
   screen.style.top = `${(innerHeight - 1080 * k) / 2}px`;
+  const det = $("#detail");
+  det.style.transform = `scale(${k})`;
+  det.style.left = screen.style.left;
+  det.style.top = screen.style.top;
 }
 
 
@@ -408,6 +479,7 @@ function toast(text, sub = "") {
 
 // -= Esc closes, M moves to the next monitor =-
 async function onKey(e) {
+  if (e.key === "Escape" && typeof detailOpen === "function" && detailOpen()) return closeDetail();
   const api = window.pywebview?.api;
   if (!api) return;
   if (e.key === "Escape") api.close();

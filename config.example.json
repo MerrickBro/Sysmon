@@ -11,7 +11,23 @@
   "drives": [],
   "presentmon": "PresentMon.exe",
   "hotkey": "ctrl+alt+m",
-  "temp_warn": {"cpu": 70, "gpu": 75},
-  "temp_hot": {"cpu": 85, "gpu": 85},
+  "ping_hosts": [
+    "gateway",
+    "1.1.1.1"
+  ],
+  "alerts": {
+    "cpu_temp": 90,
+    "gpu_temp": 85,
+    "ram": 90,
+    "disk_full": 97
+  },
+  "temp_warn": {
+    "cpu": 70,
+    "gpu": 75
+  },
+  "temp_hot": {
+    "cpu": 85,
+    "gpu": 85
+  },
   "port": 8790
 }

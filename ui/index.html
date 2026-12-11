@@ -13,6 +13,7 @@
   <header class="titlebar">
     <span class="prompt">&gt; MERRICKBRO</span><span class="dim">//</span><span>SYSMON</span>
     <span class="spacer"></span>
+    <span id="alert" class="tag alert"></span>
     <span id="link" class="tag">[ LINK ]</span>
     <span id="host" class="dim">-</span>
     <span class="dim">UP</span><span id="uptime">-</span>
@@ -64,7 +65,7 @@
         <div class="row" data-k="fan"><div class="bar"><i></i></div><div class="kv"><span class="k">FAN</span><span class="v">-</span></div></div>
       </div>
     </div>
-    <div class="spark"><canvas></canvas><span class="dim">LOAD // 120S</span></div>
+    <div class="spark split-spark"><div class="threads" id="cpu-threads"></div><div class="spark-g"><canvas></canvas><span class="dim"><span class="hdr-top" id="cpu-top"></span>LOAD // 120S</span></div></div>
   </section>
 
   <section class="panel p-gpu" id="gpu">
@@ -99,6 +100,7 @@
       <div class="rate"><span class="arrow hi">&darr;</span><span id="net-down" class="big2">-</span><span id="net-down-u" class="unit2 hi">MB/s</span><span class="dim">DOWN</span><span class="tot" id="net-dt">-</span></div>
       <div class="rate"><span class="arrow up">&uarr;</span><span id="net-up" class="big2">-</span><span id="net-up-u" class="unit2 up">MB/s</span><span class="dim">UP</span><span class="tot" id="net-ut">-</span></div>
     </div>
+    <div class="ping" id="net-ping"></div>
     <div class="graph-wrap net"><canvas id="net-graph"></canvas></div>
   </section>
 
@@ -108,8 +110,10 @@
   </section>
 </main>
 
+<div id="detail"><div class="d-head"><span id="d-title"></span><span class="spacer"></span><span class="dim">CLICK OR ESC TO CLOSE</span></div><div id="d-grid"></div><div id="d-sens"></div></div>
 <div id="toast"></div>
 <div id="scan"></div>
 <script src="app.js"></script>
+<script src="detail.js"></script>
 </body>
 </html>

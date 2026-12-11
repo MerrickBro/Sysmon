@@ -150,7 +150,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .row .kv { font-size: 30px; }
 .spark { height: 50px; position: relative; margin-top: 10px; flex: none; border-top: 2px solid var(--frame); }
 .spark canvas { width: 100%; height: 100%; display: block; }
-.spark span { position: absolute; right: 0; top: 4px; font-size: 18px; }
+.spark > span { position: absolute; right: 0; top: 4px; font-size: 18px; }
 .panel.na .hw-body, .panel.na .spark { opacity: 0.25; }
 .panel.na h2::before { content: "[ NO SENSOR DATA ]"; position: absolute; right: 0; font-size: 22px; color: var(--hot); }
 
@@ -170,6 +170,60 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .plist { border-top: 2px solid var(--frame); padding-top: 8px; display: flex; flex-direction: column; gap: 2px; font-size: 20px; overflow: hidden; flex: 1; min-height: 0; }
 .plist div { display: flex; gap: 10px; color: var(--dim); }
 .plist span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+
+/* --== CPU EXTRAS ==-- */
+.hdr-top { color: var(--muted); margin-right: 14px; }
+.hdr-top b { font-weight: normal; color: var(--ok); }
+.split-spark { display: flex; gap: 16px; }
+.threads { display: flex; gap: 3px; align-items: flex-end; height: 100%; padding: 6px 0 2px; flex: none; }
+.threads i { width: 9px; height: 100%; background: var(--track); position: relative; display: block; }
+.threads i b { position: absolute; left: 0; right: 0; bottom: 0; background: var(--text); transition: height 0.5s steps(4); }
+.threads i b.warn { background: var(--warn); }
+.threads i b.hot { background: var(--hot); }
+.spark-g { flex: 1; position: relative; min-width: 0; }
+.spark-g canvas { width: 100%; height: 100%; display: block; }
+.spark-g > span { position: absolute; right: 0; top: 4px; font-size: 18px; white-space: nowrap; }
+
+/* --== PING ==-- */
+.ping { display: flex; gap: 26px; font-size: 22px; color: var(--dim); margin-top: 4px; }
+.ping b { font-weight: normal; color: var(--warn); display: inline-block; min-width: 5ch; text-align: right; }
+.ping b.bad { color: var(--hot); }
+.ping b.down { color: var(--red); }
+
+/* --== ALERTS ==-- */
+.panel.alerting { animation: alertPulse 1.2s steps(2) infinite; }
+.tag.alert { color: var(--red); animation: blink 1s steps(1) infinite; }
+.tag.alert:empty { display: none; }
+@keyframes alertPulse { 50% { border-color: var(--red); box-shadow: 0 0 24px -6px var(--red), inset 0 0 30px -16px var(--red); } }
+
+/* --== CLICKABLE PANELS ==-- */
+.p-cpu, .p-gpu, .p-net, .disk { cursor: pointer; }
+.p-cpu:hover, .p-gpu:hover, .p-net:hover { border-color: #4a5560; }
+.disk:hover .k { text-decoration: underline; }
+
+/* --== DETAIL VIEW ==-- */
+#detail {
+  position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; z-index: 25;
+  background: #000; padding: 28px 40px; display: none; flex-direction: column; gap: 22px;
+}
+#detail.open { display: flex; }
+.d-head { display: flex; align-items: baseline; gap: 16px; font-size: 44px; color: var(--bright); padding-bottom: 12px; position: relative; }
+.d-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--dash); background-size: 40px 2px; opacity: 0.5; }
+.d-head .dim { font-size: 22px; }
+#d-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; min-height: 0; }
+.d-card { background: var(--panel); border: 2px solid var(--frame); padding: 16px 22px; display: flex; flex-direction: column; min-height: 0; }
+.d-card .d-top { display: flex; align-items: baseline; gap: 14px; font-size: 26px; }
+.d-card .d-top .k { flex: 1; }
+.d-card .d-now { font-size: 40px; color: var(--bright); }
+.d-card .d-mm { font-size: 18px; color: var(--dim); }
+.d-card .graph-wrap { flex: 1; margin-top: 8px; border: none; border-top: 2px solid var(--frame); position: relative; min-height: 0; }
+.d-card .graph-wrap canvas { position: absolute; inset: 0; }
+#d-sens { columns: 3; column-gap: 40px; font-size: 18px; color: var(--muted); max-height: 260px; overflow: hidden; }
+#d-sens div { display: flex; gap: 10px; break-inside: avoid; }
+#d-sens span:first-child { color: var(--dim); width: 140px; flex: none; }
+#d-sens span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#d-sens span:last-child { color: var(--bright); }
+#d-sens:empty { display: none; }
 
 /* --== RAM ==-- */
 .row.wide { display: flex; align-items: center; gap: 22px; font-size: 34px; }

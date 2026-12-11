@@ -13,6 +13,10 @@ Clock, FPS with a frame graph, the top RAM user and fastest RAM riser, CPU and G
 - FPS comes from **PresentMon** (optional).
 - The window is a borderless fullscreen `pywebview` window on the monitor set in `config.json`.
 
+## --== Quick install (no Python) ==--
+
+Download `Sysmon-windows.zip` from the [latest release](https://github.com/MerrickBro/Sysmon/releases/latest), extract it, and run `Sysmon.exe`. LibreHardwareMonitor setup below still applies. `build.bat` builds the exe yourself.
+
 ## --== Setup ==--
 
 1. Install Python 3.10 or newer from python.org (tick "Add to PATH").
@@ -30,6 +34,12 @@ Clock, FPS with a frame graph, the top RAM user and fastest RAM riser, CPU and G
 - `move.bat`: same, from a script or a Stream Deck button.
 - `I`: show which display it is on.
 - `Esc`: close.
+
+## --== Panels ==--
+
+- Click CPU, GPU, NET or a drive for a full-screen detail view with 10 minute graphs (min / max) and every LHM sensor for that part. Click or `Esc` to go back.
+- CPU shows a bar per thread and the top CPU user. NET pings your router (the `.1` of your subnet) and 1.1.1.1; the dashed amber line on its graph is ping.
+- A panel pulses red and the title bar shows `[ ALERT ]` when it passes a limit in `alerts`: CPU 90°C, GPU 85°C, RAM 90%, a drive 97% full.
 
 ## --== PROCS ==--
 
