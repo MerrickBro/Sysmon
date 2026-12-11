@@ -102,6 +102,7 @@ function burst(b) {
 
 // -= Faint wavy haze rising off hot panels =-
 function drawHaze(ctx, t) {
+  if (cfg.haze === false) return;
   for (const e of fx.emit) {
     if (!e.ember) continue;
     const b = e.box, rise = 70, sec = t / 1000;

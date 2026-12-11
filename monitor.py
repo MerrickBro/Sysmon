@@ -64,6 +64,24 @@ DEFAULT_CONFIG = {
     "breathe": True,
     "spring_gauges": True,
     "typewriter": True,
+    "haze": True,
+    "packet_flow": True,
+    "drive_leds": True,
+    "fan_spin": True,
+    "grid_drift": True,
+    "icons": True,
+    "kind_symbols": True,
+    "group_helpers": True,
+    "split_services": True,
+    "service_min_mb": 8,
+    "hover_card": True,
+    "hover_ms": 250,
+    "detail_range": "1m",
+    "parsec_s": 30,
+    "fps_source": "games",
+    "fps_switch_s": 2,
+    "show_throttle": True,
+    "show_frozen": True,
     "debug_log": False,
     "cpu_limit": 0,
     "lhm_url": "http://localhost:8085/data.json",
@@ -84,7 +102,7 @@ DEFAULT_CONFIG = {
     "parsec_watch": [],
     "hotkey": "ctrl+alt+m",
     "ping_hosts": ["gateway", "1.1.1.1"],
-    "alerts": {"cpu_temp": 90, "gpu_temp": 85, "ram": 90, "disk_full": 97},
+    "alerts": {"cpu_temp": 90, "gpu_temp": 85, "ram": 90, "disk_full": 97, "ping_loss": 25},
     "temp_warn": {"cpu": 70, "gpu": 75},
     "temp_hot": {"cpu": 85, "gpu": 85},
 }
@@ -116,7 +134,11 @@ def load_config():
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
     if CONFIG_PATH.exists():
         try:
-            cfg.update(json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
+            for key, val in json.loads(CONFIG_PATH.read_text(encoding="utf-8")).items():
+                if isinstance(val, dict) and isinstance(cfg.get(key), dict):
+                    cfg[key].update(val)
+                else:
+                    cfg[key] = val
         except (OSError, ValueError) as err:
             print(f"> CONFIG ERROR: {err}, using defaults")
     return cfg
@@ -681,8 +703,13 @@ class ProcTable:
         mine = self.own_tree(rows)
         self.own = mine
         self.raw = {pid: r[0] for pid, r in rows.items()}
-        rows = self.grouped(rows, mine)
-        if self.services:
+        if CFG.get("group_helpers", True):
+            rows = self.grouped(rows, mine)
+        else:
+            self.lead = {}
+            for pid, r in rows.items():
+                self.lead.setdefault(r[0], pid)
+        if self.services and CFG.get("split_services", True):
             for pid, r in rows.items():
                 if r[0].lower() == "svchost.exe":
                     rows[pid] = (self.services.row_name(pid, r[1]),) + r[1:]
@@ -803,7 +830,7 @@ def exe_icon(path, size=64):
 
 
 class ServiceMap:
-    BIG = 8 * 2**20
+    big = 0
     CRITICAL = {"rpcss", "rpceptmapper", "dcomlaunch", "plugplay", "power", "lsm", "brokerinfrastructure", "systemeventsbroker", "gpsvc",
                 "profsvc", "schedule", "coremessagingregistrar", "usermanager", "samss", "eventlog", "eventsystem", "nsi", "bfe", "mpssvc",
                 "dhcp", "dnscache", "nlasvc", "netprofm", "wcmsvc", "staterepository", "timebrokersvc", "keyiso", "vaultsvc", "sens",
@@ -874,7 +901,11 @@ class ServiceMap:
         if not svcs:
             return "svc:other"
         key = "svc:" + svcs[0][0].lower()
-        if private >= self.BIG:
+        big = CFG.get("service_min_mb", 8) * 2**20
+        if big != self.big:
+            self.big = big
+            self.named.clear()
+        if private >= big:
             self.named.add(key)
         return key if key in self.named else "svc:other"
 
@@ -1377,6 +1408,8 @@ class FpsReader:
         self.counts = {}
         self.games = set()
         self.lead = (None, 0)
+        self.focus_name = None
+        self.valid = None
 
     # -= Locate PresentMon =-
     def find(self):
@@ -1516,6 +1549,7 @@ class FpsReader:
                 self.fg_new = (fg, now)
             elif now - self.fg_new[1] >= 1.5:
                 self.focus = fg
+                self.focus_name = self.name_of(fg)
         counts = {}
         with self.lock:
             for key, q in list(self.frames.items()):
@@ -1570,8 +1604,26 @@ class FpsReader:
         tier = 4 if game and focused else 3 if game else 2 if focused else 1 if name == "obs64.exe" else 0
         return tier, counts[pid]
 
-    # -= Automatic pick, switching only when a better tier holds for 2 s =-
+    # -= Exe name of a pid, lower case =-
+    def name_of(self, pid):
+        try:
+            return psutil.Process(pid).name().lower()
+        except (psutil.Error, OSError):
+            return None
+
+    # -= Follow the last focused app that was presenting frames =-
+    def by_focus(self, counts):
+        name = self.focus_name
+        if name and any(self.seen[p][0].lower() == name for p in counts):
+            self.valid = name
+        mine = [p for p in counts if self.seen[p][0].lower() == self.valid]
+        return max(mine, key=counts.get) if mine else max(counts, key=lambda p: self.rank(p, counts))
+
+    # -= Automatic pick, switching only when a better tier holds for the set time =-
     def auto(self, counts, now):
+        if CFG.get("fps_source") == "focus":
+            self.lead = (None, 0)
+            return self.by_focus(counts)
         best = max(counts, key=lambda p: self.rank(p, counts))
         cur = self.shown if self.shown in counts else None
         if cur is None or best == cur:
@@ -1582,7 +1634,7 @@ class FpsReader:
             return cur
         if self.lead[0] != best:
             self.lead = (best, now)
-        return best if now - self.lead[1] >= 2 else cur
+        return best if now - self.lead[1] >= CFG.get("fps_switch_s", 2) else cur
 
     # -= Apps presenting frames right now, busiest first =-
     def apps(self):
@@ -2028,7 +2080,7 @@ class ParsecWatch:
         full = f"{u.get('name', '')}#{u.get('id', '')}".lower()
         return next((n for n in names if n == full or n == str(u.get("name", "")).lower()), None)
 
-    # -= Poll the host list every 30 s =-
+    # -= Poll the host list on the set interval =-
     def loop(self):
         while True:
             if self.session:
@@ -2038,7 +2090,7 @@ class ParsecWatch:
                     if self.status != "error":
                         log(f"PARSEC POLL FAILED: {err}")
                     self.status = "error"
-            self.wake.wait(30)
+            self.wake.wait(max(10, CFG.get("parsec_s", 30)))
             self.wake.clear()
 
     # -= Read hosts and note who came and went =-
@@ -2830,6 +2882,10 @@ class History:
                  ("GPU THROTTLE", g.get("temp") if g.get("throttle") else None, 0, "°C")]
         for d in s.get("disks") or []:
             tests.append((f"DRIVE {d['mount'][:2]} FULL", d.get("pct"), a.get("disk_full", 97), "%"))
+        loss = a.get("ping_loss", 25)
+        for p in (s.get("net") or {}).get("ping") or []:
+            if loss and p.get("sent", 10) >= 10:
+                tests.append((f"PING LOSS {p['name']}", round(p.get("loss") or 0, 1), loss, "%"))
         for name, value, limit, unit in tests:
             ev = self.open.get(name)
             margin = (1 if unit == "%" and name.startswith("DRIVE") else 2) if ev is not None and limit else 0
@@ -2887,10 +2943,16 @@ HISTORY = History()
 # --== SETTINGS ==--
 
 EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "cpu_limit",
+            "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
+            "hover_card", "hover_ms", "detail_range", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_frozen",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "presentmon", "ping_hosts", "port"}
-LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16)}
+LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16),
+          "service_min_mb": (1, 500), "hover_ms": (0, 3000), "parsec_s": (10, 600), "fps_switch_s": (0, 30), "ping_loss": (0, 100)}
+CHOICES = {"detail_range": ("1m", "10m", "30m", "1h", "6h", "12h", "24h", "7d"), "fps_source": ("games", "focus")}
+UI_KEYS = ("refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
+           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "show_throttle", "show_frozen")
 
 
 # -= Coerce one value to the type of its default =-
@@ -2900,6 +2962,8 @@ def clean_value(key, value, default):
     if isinstance(default, int):
         lo, hi = LIMITS.get(key, (0, 1000))
         return max(lo, min(hi, int(float(value))))
+    if key in CHOICES:
+        return value if value in CHOICES[key] else default
     if isinstance(default, str):
         return str(value).strip()[:200]
     if isinstance(default, list):
@@ -2935,7 +2999,7 @@ def save_settings(data):
     CONFIG_PATH.write_text(json.dumps(disk, indent=2), encoding="utf-8")
     CFG.update(changed)
     log(f"SETTINGS SAVED: {', '.join(changed)}")
-    if "parsec_watch" in changed and STATE.get("parsec"):
+    if {"parsec_watch", "parsec_s"} & set(changed) and STATE.get("parsec"):
         STATE["parsec"].wake.set()
     api = WINDOW_API.get("api")
     if api and ("monitor" in changed or "on_top" in changed):
@@ -3089,7 +3153,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path.startswith("/api/config"):
-            body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts")}, "token": TOKEN}).encode()
+            body = json.dumps({**{k: CFG[k] for k in UI_KEYS}, "token": TOKEN}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()

@@ -25,7 +25,8 @@
     "cpu_temp": 90,
     "gpu_temp": 85,
     "ram": 90,
-    "disk_full": 97
+    "disk_full": 97,
+    "ping_loss": 25
   },
   "temp_warn": {
     "cpu": 70,
@@ -43,5 +44,23 @@
   "breathe": true,
   "spring_gauges": true,
   "typewriter": true,
-  "debug_log": false
+  "debug_log": false,
+  "haze": true,
+  "packet_flow": true,
+  "drive_leds": true,
+  "fan_spin": true,
+  "grid_drift": true,
+  "icons": true,
+  "kind_symbols": true,
+  "group_helpers": true,
+  "split_services": true,
+  "service_min_mb": 8,
+  "hover_card": true,
+  "hover_ms": 250,
+  "detail_range": "1m",
+  "parsec_s": 30,
+  "fps_source": "games",
+  "fps_switch_s": 2,
+  "show_throttle": true,
+  "show_frozen": true
 }

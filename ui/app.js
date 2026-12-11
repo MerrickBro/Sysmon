@@ -183,6 +183,7 @@ function animTyping() {
 function spinFan(panel, rpm) {
   const g = $(".fan-ico", panel);
   if (!g) return;
+  if (cfg.fan_spin === false) rpm = 0;
   const dur = rpm > 0 ? Math.max(0.3, Math.min(4, 1500 / rpm)) : 0;
   const key = Math.round(dur * 10);
   if (g._key === key) return;
@@ -195,11 +196,12 @@ function spinFan(panel, rpm) {
 
 // -= Drive R and W lights flicker with real reads and writes =-
 function blinkLeds() {
+  const off = cfg.drive_leds === false;
   document.querySelectorAll("#disks .disk").forEach((el) => {
     for (const [cls, v] of [["r", el._rd], ["w", el._wr]]) {
       const led = el._leds?.[cls];
       if (!led) continue;
-      const p = v > 0 ? Math.max(0.15, Math.min(0.9, (Math.log10(v) - 3) / 4)) : 0;
+      const p = off ? 0 : v > 0 ? Math.max(0.15, Math.min(0.9, (Math.log10(v) - 3) / 4)) : 0;
       led.classList.toggle("on", Math.random() < p);
     }
   });
@@ -466,8 +468,9 @@ function renderHw(id, data, warn, hot) {
   if (!data) return;
   setText($(`#${id}-name`), (data.name || id).toUpperCase());
   const tk = $('.row[data-k="temp"] .k', panel);
-  setText(tk, data.throttle ? "THROTTLING" : "TEMPERATURE");
-  tk.classList.toggle("throt", !!data.throttle);
+  const throt = !!data.throttle && cfg.show_throttle !== false;
+  setText(tk, throt ? "THROTTLING" : "TEMPERATURE");
+  tk.classList.toggle("throt", throt);
   setGauge(panel, data.load, data.power);
   spinFan(panel, data.fan);
   push(hist[id], data.load);
@@ -526,6 +529,7 @@ function renderProcs(p, total, force = false) {
 
 // -= Show a program's own icon; hidden until it loads, and when it has none =-
 function setIcon(el, name) {
+  if (cfg.icons === false) name = null;
   if (el.dataset.name === (name || "")) return;
   el.dataset.name = name || "";
   el.classList.remove("on");
@@ -610,7 +614,7 @@ function breathGlow(panel, lvl) {
 
 // -= Header tag for programs that stopped responding or got suspended =-
 function renderHung(s) {
-  const all = [...(s.hung || []).map((h) => `${prog(h.name)} FROZEN ${h.secs}S`), ...(s.procs?.suspended || []).map((n) => `${prog(n)} SUSPENDED`)];
+  const all = [...(cfg.show_frozen === false ? [] : s.hung || []).map((h) => `${prog(h.name)} FROZEN ${h.secs}S`), ...(s.procs?.suspended || []).map((n) => `${prog(n)} SUSPENDED`)];
   setText($("#hung"), all.length ? `[ ! ${all[0]}${all.length > 1 ? ` +${all.length - 1}` : ""} ]` : "");
   $("#hung").title = all.join("\n");
   $("#host").classList.toggle("gone", all.length > 0);
@@ -625,6 +629,8 @@ function renderAlerts(s) {
   flag(".p-ram", s.ram?.load >= (a.ram ?? 90), `RAM ${fix(s.ram?.load)}%`);
   const full = (s.disks || []).filter((d) => d.pct >= (a.disk_full ?? 97));
   flag(".p-disk", full.length, `${full.map((d) => d.mount.slice(0, 2)).join(" ")} FULL`);
+  const lossy = a.ping_loss ? (s.net?.ping || []).filter((p) => p.loss >= a.ping_loss && (p.sent ?? 10) >= 10) : [];
+  flag(".p-net", lossy.length, `PING LOSS ${lossy.map((p) => p.name).join(" ")}`);
   setText($("#alert"), out.length ? `[ ALERT: ${out.join(" // ")} ]` : "");
   const on = cfg.breathe;
   const breathe = (sel, lvl) => {
@@ -644,13 +650,17 @@ function renderAlerts(s) {
 // -= Packets streaming past the NET arrows =-
 const netFlow = { down: 0, up: 0, dots: { down: [], up: [] }, last: 0, acc: { down: 0, up: 0 } };
 function drawFlow(t) {
+  const off = cfg.packet_flow === false;
+  if (off && netFlow.off) return;
+  netFlow.off = off;
   const dt = Math.min(0.2, (t - (netFlow.last || t)) / 1000);
   netFlow.last = t;
   document.querySelectorAll(".rate .flow").forEach((cv) => {
     const dir = cv.dataset.dir, ctx = fitCanvas(cv), w = cv.width, h = cv.height;
     const bps = netFlow[dir], mag = bps > 0 ? Math.max(0, Math.log10(bps) - 2) : 0;
     const dots = netFlow.dots[dir];
-    netFlow.acc[dir] += mag * mag * 1.6 * dt;
+    if (off) dots.length = 0;
+    netFlow.acc[dir] = off ? 0 : netFlow.acc[dir] + mag * mag * 1.6 * dt;
     while (netFlow.acc[dir] >= 1) {
       netFlow.acc[dir] -= 1;
       if (dots.length < 40) dots.push({ x: 8 + Math.random() * (w - 16), y: dir === "down" ? -4 : h + 4, v: 30 + mag * 22 + Math.random() * 20 });
@@ -884,7 +894,7 @@ async function poll() {
 // -= 30 fps motion between readings =-
 function frame(t) {
   requestAnimationFrame(frame);
-  const still = !cfg.anim_fps || document.hidden;
+  const still = !cfg.anim_fps || document.hidden || cfg.grid_drift === false;
   if (bgGrid.anims && bgGrid.still !== still) {
     bgGrid.still = still;
     for (const a of bgGrid.anims) still ? a.pause() : a.play();
@@ -903,6 +913,12 @@ function frame(t) {
     blinkLeds();
     if (typeof drawSmoke === "function") drawSmoke(t);
   }
+}
+
+// -= Apply settings that are not read on every frame =-
+function applyCfg() {
+  document.body.classList.toggle("no-kinds", cfg.kind_symbols === false);
+  if (cfg.detail_range && cfg.detail_range !== applyCfg.range) detailRange = applyCfg.range = cfg.detail_range;
 }
 
 // -= Scale 1920x1080 stage to window =-
@@ -1028,6 +1044,7 @@ requestAnimationFrame(frame);
 if (new URLSearchParams(location.search).has("noboot")) $("#boot").classList.add("done");
 else boot();
 fetch("/api/config").then((r) => r.json()).then((c) => (cfg = { ...cfg, ...c })).catch(() => {}).finally(() => {
+  applyCfg();
   HISTORY = Math.round(120000 / cfg.refresh_ms);
   LONG = Math.round(600000 / cfg.refresh_ms);
   poll();

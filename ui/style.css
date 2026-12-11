@@ -483,6 +483,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-procs .kinds { display: flex; gap: 16px; padding-top: 8px; margin-top: 6px; border-top: 2px solid var(--frame); font-size: 15px; color: var(--dim); white-space: nowrap; }
 #d-procs .kinds > span { display: flex; align-items: center; gap: 7px; }
 #d-procs .kinds + .hint { margin-top: 0; padding-top: 4px; }
+.no-kinds #d-procs .kd, .no-kinds #d-procs .kinds { display: none; }
 
 #d-procs .sec { color: var(--muted); font-size: 16px; padding: 10px 0 4px; margin-top: 6px; border-top: 2px dashed var(--frame); cursor: default; }
 #d-procs .sec em { font-style: normal; color: var(--dim); }

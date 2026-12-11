@@ -14,6 +14,9 @@ const SETTINGS = [
     ["refresh_ms", "READINGS EVERY (MS)", "num", 250, 5000, 250],
     ["anim_fps", "ANIMATION FPS (0 = OFF)", "num", 0, 60, 5],
     ["fps_ms", "FPS COUNTER EVERY (MS)", "num", 50, 2000, 25],
+    ["fps_source", "FPS COUNTER FOLLOWS", "choice", [["games", "GAMES FIRST"], ["focus", "LAST FOCUSED WINDOW"]]],
+    ["fps_switch_s", "GAMES FIRST: SWITCH AFTER (S)", "num", 0, 30, 1],
+    ["parsec_s", "PARSEC CHECK EVERY (S)", "num", 10, 600, 5],
     ["debug_log", "DEBUG LOG (VERBOSE)", "bool"],
   ]],
   ["MOTION", [
@@ -23,6 +26,21 @@ const SETTINGS = [
     ["breathe", "BREATHING BORDERS", "bool"],
     ["spring_gauges", "SPRINGY GAUGES", "bool"],
     ["typewriter", "TYPEWRITER NAMES", "bool"],
+    ["haze", "HEAT HAZE", "bool"],
+    ["packet_flow", "NET PACKET FLOW", "bool"],
+    ["drive_leds", "DRIVE LIGHTS", "bool"],
+    ["fan_spin", "FAN SPIN", "bool"],
+    ["grid_drift", "BACKGROUND GRID DRIFT", "bool"],
+  ]],
+  ["PROGRAMS", [
+    ["icons", "ICONS IN PROCS", "bool"],
+    ["kind_symbols", "TYPE SYMBOLS IN LISTS", "bool"],
+    ["group_helpers", "GROUP HELPERS UNDER THEIR APP", "bool"],
+    ["split_services", "SPLIT HOST PROCESS INTO SERVICES", "bool"],
+    ["service_min_mb", "SERVICE GETS OWN ROW FROM (MB)", "num", 1, 500, 1],
+    ["hover_card", "HOVER CARD", "bool"],
+    ["hover_ms", "HOVER CARD DELAY (MS)", "num", 0, 3000, 50],
+    ["detail_range", "POPOUT GRAPH RANGE", "choice", [["1m", "1 MIN"], ["10m", "10 MIN"], ["30m", "30 MIN"], ["1h", "1 H"], ["6h", "6 H"], ["12h", "12 H"], ["24h", "24 H"], ["7d", "7 DAYS"]]],
   ]],
   ["TEMPERATURES", [
     ["temp_warn.cpu", "CPU WARN °C", "num", 30, 110, 1],
@@ -35,6 +53,9 @@ const SETTINGS = [
     ["alerts.gpu_temp", "GPU TEMP °C", "num", 30, 110, 1],
     ["alerts.ram", "RAM LOAD %", "num", 10, 100, 1],
     ["alerts.disk_full", "DRIVE FULL %", "num", 10, 100, 1],
+    ["alerts.ping_loss", "PING LOSS % (0 = OFF)", "num", 0, 100, 1],
+    ["show_throttle", "THROTTLING WARNING", "bool"],
+    ["show_frozen", "FROZEN APP WARNING", "bool"],
   ]],
   ["SOURCES", [
     ["lhm_url", "LHM URL", "text"],
@@ -82,6 +103,7 @@ function control([key, , kind, lo, hi, step], cfgNow) {
       .map((m) => `<option value="${m.num}"${m.num === val ? " selected" : ""}>${m.label}</option>`).join("");
     return `<select data-key="${key}" data-kind="num">${opts}</select>`;
   }
+  if (kind === "choice") return `<select data-key="${key}" data-kind="text">${lo.map(([v, t]) => `<option value="${v}"${v === val ? " selected" : ""}>${t}</option>`).join("")}</select>`;
   if (kind === "num") return `<span class="s-num"><button data-step="-${step}">-</button><input data-key="${key}" data-kind="num" type="number" min="${lo}" max="${hi}" step="${step}" value="${val}"><button data-step="${step}">+</button></span>`;
   const text = Array.isArray(val) ? val.join(", ") : val ?? "";
   if (kind === "secret") return `<input data-key="${key}" data-kind="text" type="password" spellcheck="false" value="${String(text).replace(/"/g, "&quot;")}">`;
@@ -149,6 +171,7 @@ async function saveSettings(restart) {
     if (!r.ok) return setText($("#s-status"), `ERROR: ${r.error || "NOT SAVED"}`);
     const c = await (await fetch("/api/config")).json();
     cfg = { ...cfg, ...c };
+    applyCfg();
     HISTORY = Math.round(120000 / cfg.refresh_ms);
     LONG = Math.round(600000 / cfg.refresh_ms);
     if (restart || r.restart) {
