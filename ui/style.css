@@ -372,3 +372,16 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-procs .kvr b { font-weight: normal; color: var(--bright); white-space: nowrap; }
 #d-procs .kvr b.warn { color: var(--warn); }
 #d-procs .kvr b.hot { color: var(--hot); }
+
+/* --== RANGES + ALERT LOG ==-- */
+#alert-btn { cursor: pointer; }
+#alert-btn:hover, #d-range .rg:hover { color: var(--bright); }
+.tag.alert { cursor: pointer; }
+#d-range .rg { font-weight: normal; cursor: pointer; }
+#d-range .rg.on { color: var(--ok); }
+#d-grid[data-layout="log"] { display: flex; flex-direction: column; gap: 0; background: var(--panel); border: 2px solid var(--frame); padding: 16px 26px; overflow: hidden; font-size: 22px; }
+#d-grid .lr { display: grid; grid-template-columns: 300px 1fr 200px 160px 1fr; gap: 18px; padding: 9px 0; border-bottom: 1px dashed var(--frame); color: var(--muted); }
+#d-grid .lr.lh { color: var(--dim); font-size: 18px; border-bottom: 2px solid var(--frame); }
+#d-grid .lr.live { color: var(--hot); }
+#d-grid .lr span:nth-child(2) { color: var(--bright); }
+#d-grid .lr.live span { color: var(--hot); }

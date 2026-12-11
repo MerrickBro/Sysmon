@@ -2,6 +2,7 @@ import argparse
 import csv
 import ctypes
 import json
+import math
 import os
 import platform
 import random
@@ -1326,6 +1327,8 @@ class Collector:
                 snap = {"ok": False, "error": str(err)}
             with STATE["lock"]:
                 STATE["stats"] = snap
+            if snap.get("ok"):
+                HISTORY.add(snap, self.cfg)
             time.sleep(delay)
 
 
@@ -1374,10 +1377,168 @@ class DemoCollector(Collector):
 
     # -= Loop forever =-
     def loop(self):
+        HISTORY.save = lambda: None
+        HISTORY.fake()
         while True:
+            snap = self.collect()
             with STATE["lock"]:
-                STATE["stats"] = self.collect()
+                STATE["stats"] = snap
+            HISTORY.add(snap, self.cfg)
             time.sleep(max(self.cfg["refresh_ms"], 250) / 1000)
+
+
+# --== LONG HISTORY + ALERT LOG ==--
+
+# -= Snapshot to flat metric keys, same names as the UI =-
+def flatten(s):
+    c, g, r, n = s.get("cpu") or {}, s.get("gpu") or {}, s.get("ram") or {}, s.get("net") or {}
+    out = {"cpu.load": c.get("load"), "cpu.temp": c.get("temp"), "cpu.clock": c.get("clock"), "cpu.power": c.get("power"),
+           "gpu.load": g.get("load"), "gpu.temp": g.get("temp"), "gpu.clock": g.get("clock"), "gpu.power": g.get("power"),
+           "gpu.hot": g.get("hotspot"), "gpu.fan": g.get("fan_pct"), "gpu.mem": g.get("mem_clock"),
+           "net.down": n.get("down"), "net.up": n.get("up"),
+           "ram.load": r.get("load"), "ram.used": r.get("used"), "ram.swap": r.get("swap_used"),
+           "fps": (s.get("fps") or {}).get("fps")}
+    for p in n.get("ping") or []:
+        out[f"ping.{p['name']}"] = p.get("ms")
+    for d in s.get("disks") or []:
+        k = d["mount"][:2]
+        out.update({f"disk.{k}.act": d.get("active"), f"disk.{k}.read": d.get("read"),
+                    f"disk.{k}.write": d.get("write"), f"disk.{k}.used": d.get("used")})
+    return {k: v for k, v in out.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+
+
+class History:
+    TIERS = {"24h": (30, 2880), "7d": (300, 2016)}
+    FILE = APP_DIR / "history.json"
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.tiers = {name: {"cur": None, "series": {}, "acc": {}} for name in self.TIERS}
+        self.alerts = []
+        self.open = {}
+        self.saved = time.time()
+        self.load()
+
+    # -= Read history.json =-
+    def load(self):
+        try:
+            data = json.loads(self.FILE.read_text())
+        except (OSError, ValueError):
+            return
+        for name, t in (data.get("tiers") or {}).items():
+            if name in self.tiers:
+                self.tiers[name]["cur"] = t.get("cur")
+                self.tiers[name]["series"] = {k: list(v) for k, v in (t.get("series") or {}).items()}
+        self.alerts = data.get("alerts") or []
+
+    # -= Write history.json =-
+    def save(self):
+        with self.lock:
+            data = {"tiers": {n: {"cur": t["cur"], "series": t["series"]} for n, t in self.tiers.items()},
+                    "alerts": self.alerts[-300:]}
+        try:
+            tmp = self.FILE.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, separators=(",", ":")))
+            tmp.replace(self.FILE)
+        except OSError as err:
+            log(f"HISTORY SAVE FAILED: {err}")
+        self.saved = time.time()
+
+    # -= Close the bucket in progress and pad gaps =-
+    def roll(self, t, b, n):
+        if t["cur"] is not None and b > t["cur"]:
+            done = {k: round(sum(v) / len(v), 2) for k, v in t["acc"].items() if v}
+            gap = min(n, b - t["cur"] - 1)
+            for k in set(t["series"]) | set(done):
+                arr = t["series"].setdefault(k, [None] * n)
+                arr.append(done.get(k))
+                arr.extend([None] * gap)
+                del arr[:-n]
+            t["acc"] = {}
+        t["cur"] = b
+
+    # -= Add one snapshot =-
+    def add(self, snap, cfg, now=None):
+        now = now or time.time()
+        flat = flatten(snap)
+        with self.lock:
+            for name, (step, n) in self.TIERS.items():
+                t = self.tiers[name]
+                self.roll(t, int(now // step), n)
+                for k, v in flat.items():
+                    t["acc"].setdefault(k, []).append(v)
+            self.check(snap, cfg, now)
+        if now - self.saved > 300:
+            threading.Thread(target=self.save, daemon=True).start()
+
+    # -= One tier for the UI, current bucket included =-
+    def get(self, name):
+        step, n = self.TIERS.get(name, self.TIERS["24h"])
+        with self.lock:
+            t = self.tiers.get(name) or self.tiers["24h"]
+            self.roll(t, int(time.time() // step), n)
+            out = {}
+            for k, arr in t["series"].items():
+                acc = t["acc"].get(k)
+                out[k] = arr[1:] + [round(sum(acc) / len(acc), 2) if acc else None]
+        return {"step": step, "n": n, "series": out}
+
+    # -= Open, extend and close alert events =-
+    def check(self, s, cfg, now):
+        a = cfg.get("alerts") or {}
+        c, g, r = s.get("cpu") or {}, s.get("gpu") or {}, s.get("ram") or {}
+        fps = s.get("fps") or {}
+        users = c.get("users") or []
+        app = fps.get("app") if fps.get("fps") else (users[0]["name"] if users else None)
+        tests = [("CPU TEMP", c.get("temp"), a.get("cpu_temp", 90), "°C"), ("GPU TEMP", g.get("temp"), a.get("gpu_temp", 85), "°C"),
+                 ("RAM LOAD", r.get("load"), a.get("ram", 90), "%"),
+                 ("CPU THROTTLE", c.get("tctl") if c.get("throttle") else None, 0, "°C TCTL"),
+                 ("GPU THROTTLE", g.get("temp") if g.get("throttle") else None, 0, "°C")]
+        for d in s.get("disks") or []:
+            tests.append((f"DRIVE {d['mount'][:2]} FULL", d.get("pct"), a.get("disk_full", 97), "%"))
+        for name, value, limit, unit in tests:
+            ev = self.open.get(name)
+            hit = value is not None and value >= limit and (limit or value)
+            if hit:
+                if ev is None:
+                    last = next((x for x in reversed(self.alerts) if x["name"] == name), None)
+                    if last and last.get("end") and now - last["end"] < 30:
+                        ev = last
+                        ev["end"] = None
+                    else:
+                        ev = {"name": name, "start": now, "end": None, "peak": value, "unit": unit, "app": app}
+                        self.alerts.append(ev)
+                        del self.alerts[:-300]
+                    self.open[name] = ev
+                ev["peak"] = max(ev["peak"] or 0, value)
+                ev["seen"] = now
+                if app and not ev.get("app"):
+                    ev["app"] = app
+            elif ev is not None and now - ev.get("seen", now) > 5:
+                ev["end"] = ev.get("seen", now)
+                del self.open[name]
+
+    # -= Newest first =-
+    def alert_list(self):
+        with self.lock:
+            return [{k: v for k, v in e.items() if k != "seen"} for e in reversed(self.alerts)]
+
+    # -= Fill a day and a week of fake data for --demo =-
+    def fake(self):
+        now = time.time()
+        for name, (step, n) in self.TIERS.items():
+            t = self.tiers[name]
+            t["cur"] = int(now // step)
+            for k, base, amp in (("cpu.load", 30, 25), ("cpu.temp", 62, 14), ("cpu.clock", 4200, 400), ("cpu.power", 70, 30),
+                                 ("gpu.load", 55, 40), ("gpu.temp", 68, 12), ("gpu.hot", 80, 12), ("gpu.clock", 1900, 300),
+                                 ("gpu.power", 160, 90), ("gpu.fan", 50, 20), ("ram.load", 45, 12), ("fps", 140, 60)):
+                t["series"][k] = [None if (i // 90) % 7 == 3 else round(base + amp * math.sin(i / 37) * math.sin(i / 11 + 1), 2) for i in range(n)]
+        self.alerts = [{"name": "CPU TEMP", "start": now - 5400, "end": now - 4900, "peak": 93, "unit": "°C", "app": "game.exe"},
+                       {"name": "CPU THROTTLE", "start": now - 5300, "end": now - 5000, "peak": 95, "unit": "°C TCTL", "app": "game.exe"},
+                       {"name": "RAM LOAD", "start": now - 900, "end": now - 700, "peak": 92, "unit": "%", "app": "chrome.exe"}]
+
+
+HISTORY = History()
 
 
 # --== SETTINGS ==--
@@ -1477,6 +1638,18 @@ class Handler(SimpleHTTPRequestHandler):
                 data = {"fps": fps, "app": app, "status": reader.status}
             else:
                 data = {"fps": int(119 + 14 * (random.random() - 0.5)), "app": "game.exe", "status": "on"} if STATE.get("demo") else {}
+            body = json.dumps(data).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/api/history") or self.path.startswith("/api/alerts"):
+            if self.path.startswith("/api/alerts"):
+                data = HISTORY.alert_list()
+            else:
+                data = HISTORY.get(self.path.split("range=", 1)[-1][:3] if "range=" in self.path else "24h")
             body = json.dumps(data).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -1694,6 +1867,7 @@ def shutdown():
     time.sleep(0.2)
     log("QUIT REQUESTED BY NEW INSTANCE")
     stop_tray()
+    HISTORY.save()
     if STATE.get("net"):
         STATE["net"].stop()
     threading.Timer(3, lambda: os._exit(0)).start()
@@ -1878,6 +2052,7 @@ def open_window(cfg, url):
 
     webview.start(on_shown)
     stop_tray()
+    HISTORY.save()
     return True
 
 
