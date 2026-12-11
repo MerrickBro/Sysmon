@@ -957,6 +957,14 @@ function toast(text, sub = "") {
 
 // -= Esc closes, M moves to the next monitor =-
 async function onKey(e) {
+  if (e.target.id === "d-find") {
+    if (e.key === "Escape") { if (e.target.value) setFind(""); else e.target.blur(); }
+    return;
+  }
+  if (e.key === "/" && typeof detailOpen === "function" && detailOpen() && $("#d-find")) {
+    e.preventDefault();
+    return $("#d-find").focus();
+  }
   if (e.target.closest?.("#d-grid input")) {
     if (e.key === "Enter") parsecAct("login");
     if (e.key === "Escape") closeDetail();

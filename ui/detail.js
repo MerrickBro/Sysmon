@@ -241,6 +241,7 @@ const detailOpen = () => !!detailKind;
 function openDetail(kind, arg = null) {
   detailKind = [kind, arg];
   procsOrder = [];
+  procFind = "";
   if (typeof uiLog === "function") uiLog("event", `OPEN ${kind}${arg ? ` ${arg}` : ""} range ${detailRange}`);
   $("#detail").classList.add("open");
   $("#d-grid").innerHTML = "";
@@ -461,8 +462,10 @@ function drawDetailCards() {
 
 
 // -= Program list with click-twice kill =-
+let procFind = "", lastProcSpec = null;
 function renderDetailProcs(p) {
   const box = $("#d-procs");
+  lastProcSpec = p;
   if (!p) { box.innerHTML = ""; box._html = ""; return; }
   if (p.info) {
     const rows = p.info.map(([k, v, c]) => `<div class="kvr"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("");
@@ -472,10 +475,12 @@ function renderDetailProcs(p) {
   }
   const head = `<div class="ph"><span class="sw"></span><span class="kd"></span><span class="n">PROGRAM</span>${p.head.map((h) => `<span class="c">${h}</span>`).join("")}</div>`;
   const fit = 80, isSvc = (x) => x.name.startsWith("svc:");
-  let list = p.list.filter((x) => !isSvc(x)).slice(0, fit).concat(p.list.filter(isSvc));
+  const q = procFind.trim().toUpperCase();
+  const src = q ? p.list.filter((x) => title(x.name).includes(q) || x.name.toUpperCase().includes(q)) : p.list;
+  let list = src.filter((x) => !isSvc(x)).slice(0, fit).concat(src.filter(isSvc));
   if (procsIn || detailArmed) {
     const at = (n) => { const i = procsOrder.indexOf(n); return i < 0 ? 1e9 : i; };
-    list = p.list.filter((x) => procsOrder.includes(x.name)).concat(list.filter((x) => !procsOrder.includes(x.name)));
+    list = src.filter((x) => procsOrder.includes(x.name)).concat(list.filter((x) => !procsOrder.includes(x.name)));
     list = list.slice(0, fit + 60).sort((a, b) => at(a.name) - at(b.name));
   }
   list = list.filter((x) => !isSvc(x)).concat(list.filter(isSvc));
@@ -488,14 +493,15 @@ function renderDetailProcs(p) {
     return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="kd kd-${kindOf(x.name)}"></span><span class="n">${title(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}</span>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
   });
   if (nSvc) rows.splice(list.length - nSvc, 0, `<div class="sec">&gt; WINDOWS SERVICES <em>(${nSvc})</em></div>`);
-  if (!rows.length) rows.push(`<div class="dim">${p.empty || "NO DATA"}</div>`);
+  if (!rows.length) rows.push(`<div class="dim">${q ? "NO PROGRAM MATCHES" : p.empty || "NO DATA"}</div>`);
   if (box._html !== "list") {
-    box.innerHTML = `<div class="ph"></div><div class="rows"></div><div class="kinds">${KINDS.map(([k, t]) => `<span><span class="kd kd-${k}"></span>${t}</span>`).join("")}</div><div class="hint"></div>`;
+    box.innerHTML = `<div class="ph"></div><label class="find"><span>&gt;</span><input id="d-find" type="text" spellcheck="false" autocomplete="off" placeholder="FILTER // CLICK HERE OR PRESS /"></label><div class="rows"></div><div class="kinds">${KINDS.map(([k, t]) => `<span><span class="kd kd-${k}"></span>${t}</span>`).join("")}</div><div class="hint"></div>`;
     box._html = "list";
   }
-  const [headEl, rowsEl, , hintEl] = box.children;
+  const [headEl, findEl, rowsEl, , hintEl] = box.children;
+  if (findEl.control.value !== procFind) findEl.control.value = procFind;
   if (headEl._html !== head) { headEl.outerHTML = head; box.children[0]._html = head; }
-  setText(hintEl, `${list.length - nSvc} PROGRAMS${nSvc ? ` + ${nSvc} SERVICES` : ""} // CLICK TWICE TO KILL`);
+  setText(hintEl, `${q ? `${list.length} OF ${p.list.length} MATCH` : `${list.length - nSvc} PROGRAMS${nSvc ? ` + ${nSvc} SERVICES` : ""}`} // CLICK TWICE TO KILL`);
   patchRows(rowsEl, rows);
 }
 
@@ -567,6 +573,7 @@ function paintMap(ctx, cv) {
 // -= Arm or kill from the detail list =-
 async function onDetailProcClick(e) {
   const row = e.target.closest("[data-kill]");
+  if (e.target.closest(".find")) return;
   if (!row) return closeDetail();
   e.stopPropagation();
   const name = row.dataset.kill;
@@ -632,6 +639,7 @@ $("#screen").addEventListener("click", onPanelClick);
 $("#detail").addEventListener("click", (e) => {
   const rg = e.target.closest("[data-range]");
   if (rg) return cycleRange(rg.dataset.range);
+  if (e.target.closest("input, label, button, .p-login")) return;
   return e.target.closest("#d-procs") ? onDetailProcClick(e) : closeDetail();
 });
 $("#alert-btn").addEventListener("click", () => openDetail("alerts"));
@@ -648,6 +656,17 @@ $("#d-procs").addEventListener("mouseover", (e) => {
   clearTimeout(tipTimer);
   tipTimer = setTimeout(() => showTip(row, tipFor), 250);
 });
+
+// -= Filter box: narrow the list as you type =-
+function setFind(text) {
+  procFind = text;
+  procsOrder = [];
+  hideTip();
+  if (lastProcSpec) renderDetailProcs(lastProcSpec);
+  const rows = $("#d-procs .rows");
+  if (rows) rows.scrollTop = 0;
+}
+$("#d-procs").addEventListener("input", (e) => { if (e.target.id === "d-find") setFind(e.target.value); });
 
 // -= Hover card: what a program is, where it lives, what it is made of =-
 let tipFor = null, tipTimer, tipCache = {};
