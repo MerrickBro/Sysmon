@@ -46,7 +46,7 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 - The window has no taskbar button. Its icon sits in the tray (hidden icons): double-click to show, right-click for Next monitor or Quit.
 - CPU shows a bar per thread and the top CPU user. NET pings your router (the `.1` of your subnet) and 1.1.1.1; the dashed amber line on its graph is ping. The NET popout lists programs by download and upload, read from the Windows kernel network trace (needs Sysmon running as admin, same as FPS).
 - A drive popout shows that drive's health from LHM's SMART data: life left, temperature, power-on hours, power cycles and total data written / read. Drives are matched to letters by physical drive number.
-- Popout graphs can show the last 1 minute, 10 minutes, 24 hours or 7 days: press `R` or click the range in the header. Sysmon keeps 30-second averages for a day and 5-minute averages for a week in `history.json` (saved every 5 minutes and on exit; gaps show while it was closed).
+- Popout graphs can show the last 1, 10 or 30 minutes, 1, 6, 12 or 24 hours, or 7 days: press `R` or click the range in the header. Sysmon keeps 30-second averages for a day and 5-minute averages for a week in `history.json` (saved every 5 minutes and on exit; gaps show while it was closed).
 - Press `A` or click `[ A ] ALERTS` (or the red alert tag) for the alert log: every time CPU/GPU temp, RAM, a full drive or throttling crossed its limit, with the peak, how long it lasted and what was running. Kept in `history.json`, last 300 events.
 - A panel pulses red and the title bar shows `[ ALERT ]` when it passes a limit in `alerts`: CPU 90°C, GPU 85°C, RAM 90%, a drive 97% full.
 

@@ -1512,6 +1512,12 @@ class History:
 
     # -= One tier for the UI, current bucket included =-
     def get(self, name):
+        keep = {"30m": 60, "1h": 120, "6h": 720, "12h": 1440}.get(name)
+        if keep:
+            out = self.get("24h")
+            out["n"] = keep
+            out["series"] = {k: v[-keep:] for k, v in out["series"].items()}
+            return out
         step, n = self.TIERS.get(name, self.TIERS["24h"])
         with self.lock:
             t = self.tiers.get(name) or self.tiers["24h"]
@@ -1688,7 +1694,7 @@ class Handler(SimpleHTTPRequestHandler):
             if self.path.startswith("/api/alerts"):
                 data = HISTORY.alert_list()
             else:
-                data = HISTORY.get(self.path.split("range=", 1)[-1][:3] if "range=" in self.path else "24h")
+                data = HISTORY.get(self.path.split("range=", 1)[-1].split("&")[0] if "range=" in self.path else "24h")
             body = json.dumps(data).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
