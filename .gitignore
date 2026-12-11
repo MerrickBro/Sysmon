@@ -8,3 +8,4 @@ history.json
 history.tmp
 ui/version.txt
 sysmon.old.log
+parsec_session.json

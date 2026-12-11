@@ -400,6 +400,23 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-grid .lr.live { color: var(--hot); }
 #d-grid .lr span:nth-child(2) { color: var(--bright); }
 #d-grid .lr.live span { color: var(--hot); }
+#parsec-btn { cursor: pointer; }
+#parsec-btn.on { color: var(--ok); text-shadow: 0 0 10px currentColor; }
+#parsec-btn.warn { color: var(--warn); }
+#d-grid .pk { display: grid; grid-template-columns: 1fr 1fr 180px 220px; gap: 18px; padding: 9px 0; border-bottom: 1px dashed var(--frame); color: var(--muted); }
+#d-grid .pk.lh { color: var(--dim); font-size: 18px; border-bottom: 2px solid var(--frame); }
+#d-grid .pk.watch span:first-child { color: var(--bright); }
+#d-grid .pk .ok { color: var(--ok); }
+#d-grid .p-sub { color: var(--dim); font-size: 18px; margin: 22px 0 8px; }
+#d-grid .p-foot { margin-top: auto; padding-top: 14px; display: flex; gap: 24px; align-items: center; color: var(--dim); font-size: 18px; }
+#d-grid .p-foot .spacer { flex: 1; }
+#d-grid button, #d-grid input { font: inherit; font-size: 22px; background: #080e16; color: var(--bright); border: 1px solid var(--frame); padding: 8px 14px; }
+#d-grid button { cursor: pointer; color: var(--text); }
+#d-grid button:hover { border-color: var(--text); }
+#d-grid .p-login { display: flex; flex-direction: column; gap: 14px; width: 620px; margin: 30px auto; }
+#d-grid .p-login label { display: flex; justify-content: space-between; align-items: center; gap: 20px; color: var(--muted); }
+#d-grid .p-login input { width: 380px; }
+#d-grid .p-msg { min-height: 30px; color: var(--warn); }
 .clock-side .obs-row .hot { color: var(--hot); }
 .clock-side .obs-row .warn { color: var(--warn); }
 .clock-side .obs-row .ok { color: var(--ok); }

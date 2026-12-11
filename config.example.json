@@ -36,5 +36,6 @@
   },
   "port": 8790,
   "obs_url": "ws://127.0.0.1:4455",
-  "obs_password": ""
+  "obs_password": "",
+  "parsec_watch": []
 }

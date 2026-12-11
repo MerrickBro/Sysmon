@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.error
 import urllib.request
 from collections import deque
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -71,6 +72,7 @@ DEFAULT_CONFIG = {
     "presentmon": "PresentMon.exe",
     "obs_url": "ws://127.0.0.1:4455",
     "obs_password": "",
+    "parsec_watch": [],
     "hotkey": "ctrl+alt+m",
     "ping_hosts": ["gateway", "1.1.1.1"],
     "alerts": {"cpu_temp": 90, "gpu_temp": 85, "ram": 90, "disk_full": 97},
@@ -1368,6 +1370,141 @@ class ObsWatch:
         return out, cur, base
 
 
+# --== PARSEC ==--
+
+class ParsecWatch:
+    API = "https://kessel-api.parsec.app"
+    UA = "parsec/150-93b Windows/11 libmatoya/4.0"
+    FILE = APP_DIR / "parsec_session.json"
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.lock = threading.Lock()
+        self.hosts = []
+        self.status = "login"
+        self.checked = 0
+        self.up = {}
+        self.events = deque(maxlen=20)
+        self.wake = threading.Event()
+        try:
+            self.session = json.loads(self.FILE.read_text()).get("session_id")
+        except (OSError, ValueError):
+            self.session = None
+        if self.session:
+            self.status = "on"
+
+    # -= One HTTPS call to Parsec =-
+    def call(self, path, body=None, auth=True):
+        req = urllib.request.Request(self.API + path, data=json.dumps(body).encode() if body is not None else None,
+                                     method="POST" if body is not None else "GET")
+        req.add_header("Content-Type", "application/json")
+        req.add_header("User-Agent", self.UA)
+        if auth:
+            req.add_header("Authorization", f"Bearer {self.session}")
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as err:
+            try:
+                return err.code, json.loads(err.read() or b"{}")
+            except ValueError:
+                return err.code, {}
+
+    # -= Log in once; only the session id is kept =-
+    def login(self, email, password, tfa=""):
+        code, data = self.call("/v1/auth", {"email": email, "password": password, "tfa": tfa or ""}, auth=False)
+        if code == 201 and data.get("session_id"):
+            self.session = data["session_id"]
+            try:
+                self.FILE.write_text(json.dumps({"session_id": self.session}))
+            except OSError as err:
+                log(f"PARSEC SESSION SAVE FAILED: {err}")
+            self.status = "on"
+            log("PARSEC LOGGED IN")
+            self.wake.set()
+            return {"ok": True}
+        if data.get("tfa_required"):
+            return {"ok": False, "tfa": True, "error": "ENTER YOUR 2FA CODE"}
+        return {"ok": False, "error": str(data.get("error") or f"LOGIN FAILED (HTTP {code})").upper()}
+
+    # -= Forget the session =-
+    def logout(self):
+        self.session = None
+        with self.lock:
+            self.hosts, self.up = [], {}
+        self.status = "login"
+        try:
+            self.FILE.unlink()
+        except OSError:
+            pass
+        log("PARSEC LOGGED OUT")
+        return {"ok": True}
+
+    # -= Watched names, lower case, with or without #id =-
+    def watched(self):
+        return [w.strip().lower() for w in self.cfg.get("parsec_watch") or [] if w.strip()]
+
+    # -= Does a host belong to a watched name =-
+    @staticmethod
+    def match(host, names):
+        u = host.get("user") or {}
+        full = f"{u.get('name', '')}#{u.get('id', '')}".lower()
+        return next((n for n in names if n == full or n == str(u.get("name", "")).lower()), None)
+
+    # -= Poll the host list every 30 s =-
+    def loop(self):
+        while True:
+            if self.session:
+                try:
+                    self.poll()
+                except (OSError, ValueError) as err:
+                    if self.status != "error":
+                        log(f"PARSEC POLL FAILED: {err}")
+                    self.status = "error"
+            self.wake.wait(30)
+            self.wake.clear()
+
+    # -= Read hosts and note who came and went =-
+    def poll(self):
+        code, data = self.call("/v2/hosts?mode=desktop&public=false")
+        if code == 401:
+            log("PARSEC SESSION EXPIRED // LOG IN AGAIN")
+            self.logout()
+            self.status = "expired"
+            return
+        if code != 200:
+            raise ValueError(f"HTTP {code} {data.get('error', '')}")
+        names = self.watched()
+        hosts = []
+        for h in data.get("data") or []:
+            u = h.get("user") or {}
+            hosts.append({"user": u.get("name", "?"), "id": u.get("id"), "host": h.get("name", "?"), "players": h.get("players", 0),
+                          "max": h.get("max_players", 0), "online": h.get("online", True), "watch": bool(self.match(h, names))})
+        up = {}
+        for h in hosts:
+            if h["watch"] and h["online"]:
+                up.setdefault(h["user"], h["host"])
+        now = time.time()
+        with self.lock:
+            for u, host in up.items():
+                if u not in self.up:
+                    self.events.append({"t": now, "user": u, "host": host, "up": True})
+                    log(f"PARSEC {u} AVAILABLE ON {host}")
+            for u in self.up:
+                if u not in up:
+                    self.events.append({"t": now, "user": u, "host": self.up[u], "up": False})
+                    log(f"PARSEC {u} GONE")
+            self.hosts, self.up = sorted(hosts, key=lambda h: (not h["watch"], h["user"].lower())), up
+            self.checked = now
+        self.status = "on"
+
+    # -= Snapshot for the UI =-
+    def read(self):
+        with self.lock:
+            return {"status": self.status, "watch": self.cfg.get("parsec_watch") or [], "up": [{"user": u, "host": h} for u, h in self.up.items()],
+                    "hosts": list(self.hosts), "events": list(self.events), "checked": self.checked}
+
+
 # --== COLLECTOR ==--
 
 class Collector:
@@ -1394,6 +1531,8 @@ class Collector:
         self.net_rate = (0.0, 0.0)
         self.cpu_throt = False
         self.obs = ObsWatch(cfg)
+        self.parsec = ParsecWatch(cfg)
+        STATE["parsec"] = self.parsec
         psutil.cpu_percent(None)
 
     # -= Choose network adapter =-
@@ -1568,6 +1707,7 @@ class Collector:
                     "users": self.net_users.read(self.procs.pid_names()), "users_status": self.net_users.status},
             "disks": self.storage(),
             "obs": self.obs.read(),
+            "parsec": self.parsec.read(),
             "admin": is_admin(),
         }
 
@@ -1585,6 +1725,7 @@ class Collector:
         self.net_users.start()
         self.gpu_limits.start()
         self.obs.start()
+        threading.Thread(target=self.parsec.loop, daemon=True).start()
         threading.Thread(target=self.pinger.loop, args=(lambda: self.last_ip,), daemon=True).start()
         diag = Diag()
         while True:
@@ -1642,6 +1783,12 @@ class DemoCollector(Collector):
                     "users": [{"name": n, "down": d, "up": u} for n, d, u in (("steam.exe", down * 0.7, w(4e4, 2e4)), ("game.exe", w(9e4, 3e4), w(6e4, 2e4)),
                               ("chrome.exe", w(2e5, 1e5), w(2e4, 1e4)), ("Discord.exe", w(3e4, 2e4), w(5e4, 3e4)), ("Spotify.exe", w(4e4, 3e4), 800), ("svchost.exe", 1200, 600))]},
             "admin": False,
+            "parsec": {"status": "on", "watch": ["Friend"], "checked": time.time() - 12,
+                       "up": [{"user": "Friend", "host": "FRIEND-PC"}] if self.t % 80 < 50 else [],
+                       "hosts": ([{"user": "Friend", "id": 1234, "host": "FRIEND-PC", "players": 0, "max": 4, "online": True, "watch": True}] if self.t % 80 < 50 else []) +
+                                [{"user": "MerrickBro", "id": 99, "host": "MERRICK-PC", "players": 1, "max": 4, "online": True, "watch": False},
+                                 {"user": "Pal", "id": 555, "host": "PAL-LAPTOP", "players": 0, "max": 2, "online": True, "watch": False}],
+                       "events": [{"t": time.time() - 3600, "user": "Friend", "host": "FRIEND-PC", "up": True}]},
             "obs": {"status": "on", "live": True, "rec": False, "paused": False, "reconnecting": False, "live_ms": 5025000 + self.t * 500, "rec_ms": 0,
                     "render": 12, "render_pct": 0.01, "encode": 0, "encode_pct": 0.0, "drop": 38 + self.t // 20, "drop_pct": 0.4,
                     "render_ps": max(0, w(0.2, 1)), "encode_ps": 0, "drop_ps": max(0, w(0.3, 1.2)), "kbps": w(6000, 400), "congestion": w(4, 4),
@@ -1932,7 +2079,7 @@ HISTORY = History()
 
 EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "cpu_limit",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
-            "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password"]
+            "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "presentmon", "ping_hosts", "port"}
 LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16)}
 
@@ -1979,6 +2126,8 @@ def save_settings(data):
     CONFIG_PATH.write_text(json.dumps(disk, indent=2), encoding="utf-8")
     CFG.update(changed)
     log(f"SETTINGS SAVED: {', '.join(changed)}")
+    if "parsec_watch" in changed and STATE.get("parsec"):
+        STATE["parsec"].wake.set()
     api = WINDOW_API.get("api")
     if api and ("monitor" in changed or "on_top" in changed):
         mon = pick_monitor(list_monitors(), CFG["monitor"])
@@ -2087,7 +2236,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -2100,6 +2249,14 @@ class Handler(SimpleHTTPRequestHandler):
                 if self.path.startswith("/api/restart"):
                     restart_app()
                     result = {"ok": True}
+                elif self.path.startswith("/api/parsec"):
+                    pw = STATE.get("parsec")
+                    if not pw:
+                        result = {"ok": False, "error": "DEMO MODE"}
+                    elif self.path.startswith("/api/parsec-logout"):
+                        result = pw.logout()
+                    else:
+                        result = pw.login(str(data.get("email", "")), str(data.get("password", "")), str(data.get("tfa", "")))
                 elif self.path.startswith("/api/fps-pin"):
                     reader = STATE.get("fps")
                     if reader:

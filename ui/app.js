@@ -323,6 +323,19 @@ function renderObs(o) {
   html($("#obs-drop"), on && o.live ? `<b class="${lagLvl(o.drop_pct)}">${fix(o.drop)} (${fix(o.drop_pct, 1)}%)</b>` : '<b class="dim">NOT LIVE</b>');
 }
 
+// -= Parsec tag in the header, toast when a watched friend comes on =-
+let parsecSeen = null;
+function renderParsecTag(p) {
+  const el = $("#parsec-btn"), up = (p?.up || []).map((u) => u.user);
+  const lost = p?.status === "expired";
+  setText(el, up.length ? `[ P ] ${up.join(", ").toUpperCase()} ON` : lost ? "[ P ] PARSEC LOGIN" : "[ P ] PARSEC");
+  el.classList.toggle("on", up.length > 0);
+  el.classList.toggle("warn", lost);
+  el.classList.toggle("dim", !up.length && !lost);
+  if (parsecSeen) (p?.up || []).filter((u) => !parsecSeen.has(u.user)).forEach((u) => toast(`${u.user.toUpperCase()} IS ON PARSEC`, u.host.toUpperCase()));
+  parsecSeen = new Set(up);
+}
+
 // -= Uptime string =-
 function uptime(sec) {
   if (sec == null) return "-";
@@ -570,6 +583,7 @@ function render(s) {
   if (!(typeof detailOpen === "function" && detailOpen())) drawGraphs(f.hz);
   renderAlerts(s);
   renderObs(s.obs);
+  renderParsecTag(s.parsec);
   if (typeof updateSmoke === "function") updateSmoke(s);
   recordLong(s);
   lastStats = s;
@@ -721,6 +735,11 @@ function toast(text, sub = "") {
 
 // -= Esc closes, M moves to the next monitor =-
 async function onKey(e) {
+  if (e.target.closest?.("#d-grid input")) {
+    if (e.key === "Enter") parsecAct("login");
+    if (e.key === "Escape") closeDetail();
+    return;
+  }
   if (typeof settingsOpen === "function" && settingsOpen()) {
     if (e.key === "Escape") closeSettings();
     if (e.key === "Enter" && e.target.tagName === "INPUT") saveSettings(false);
@@ -729,6 +748,7 @@ async function onKey(e) {
   if (e.key === "s" || e.key === "S") return openSettings();
   if ((e.key === "r" || e.key === "R") && typeof detailOpen === "function" && detailOpen()) return cycleRange();
   if (e.key === "a" || e.key === "A") return openDetail("alerts");
+  if (e.key === "p" || e.key === "P") return openDetail("parsec");
   if (e.key === "Escape" && typeof detailOpen === "function" && detailOpen()) return closeDetail();
   const api = window.pywebview?.api;
   if (!api) return;
