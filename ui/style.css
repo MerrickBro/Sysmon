@@ -325,3 +325,35 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .p-ram h2, .p-net h2, .p-disk h2 { font-size: 34px; margin-bottom: 16px; padding-bottom: 10px; }
 .d-body:has(#d-procs:not(:empty)) #d-sens { columns: 2; }
 #d-grid[data-layout="ram"] .d-now { font-size: 30px; }
+
+/* --== SETTINGS ==-- */
+#set-btn { cursor: pointer; margin-left: 18px; }
+#set-btn:hover { color: var(--bright); }
+#settings {
+  position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; z-index: 26;
+  background: #000; padding: 28px 40px; display: none; flex-direction: column; gap: 22px;
+}
+#settings.open { display: flex; }
+#s-body { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: min-content; gap: 22px; min-height: 0; }
+.s-group { background: var(--panel); border: 2px solid var(--frame); padding: 16px 22px 20px; }
+.s-group h3 { font-weight: normal; font-size: 26px; color: var(--ok); margin: 0 0 12px; padding-bottom: 8px; border-bottom: 2px dashed var(--frame); }
+.s-row { display: flex; align-items: center; gap: 14px; min-height: 46px; font-size: 20px; color: var(--muted); }
+.s-k { flex: 1; white-space: nowrap; }
+.s-k i { font-style: normal; color: var(--warn); margin-left: 6px; }
+#settings button, #settings input, #settings select {
+  font: inherit; font-size: 20px; color: var(--bright); background: #05090e; border: 2px solid var(--frame); padding: 4px 10px; outline: none;
+}
+#settings input:focus, #settings select:focus { border-color: var(--text); box-shadow: 0 0 12px -4px var(--text); }
+#settings input[type="text"] { width: 300px; }
+#settings select { width: 300px; }
+#settings button { cursor: pointer; }
+#settings button:hover { color: var(--ok); border-color: #4a5560; }
+.s-tog { width: 110px; color: var(--dim) !important; }
+.s-tog.on { color: var(--ok) !important; border-color: var(--ok) !important; }
+.s-num { display: flex; gap: 6px; }
+.s-num input { width: 90px; text-align: center; -moz-appearance: textfield; }
+.s-num input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.s-num button { width: 40px; padding: 4px 0; }
+.s-foot { display: flex; align-items: center; gap: 16px; font-size: 22px; }
+.s-foot button { font-size: 24px !important; }
+#s-restart.hl { color: var(--warn); border-color: var(--warn); animation: blink 1s steps(1) infinite; }
