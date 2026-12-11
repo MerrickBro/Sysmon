@@ -11,7 +11,7 @@ let armed = null, armTimer, lastProcs = null, lastStats = null;
 let scrollPhase = 0, lastSample = 0, lastFrame = 0;
 const hist = { fps: [], cpu: [], gpu: [], down: [], up: [], ping: [] };
 let fpsLive = 0;
-let LONG = 600;
+let LONG = 600, longStart = 0, longCount = 0;
 const long = {};
 
 // -= Push to 10 minute history =-
@@ -154,21 +154,23 @@ function grid(ctx, w, h, step) {
   ctx.stroke();
 }
 
-// -= Draw a line series =-
-function series(ctx, w, h, data, max, stroke, fill, span = HISTORY, gaps = false) {
+// -= Draw a line series (mode 0 main, 1 live popout, 2 saved history) =-
+function series(ctx, w, h, data, max, stroke, fill, span = HISTORY, mode = 0) {
   if (!data.length) return;
   const dx = w / (span - 1);
-  const x0 = w - (data.length - 1) * dx - (gaps ? 0 : scrollPhase) * dx;
-  let lastY = h, pen = false, miss = 0;
-  ctx.beginPath();
+  const x0 = w - (data.length - 1) * dx - (mode < 2 ? scrollPhase : 0) * dx;
+  const pts = [];
+  let lastY = h;
   data.forEach((v, n) => {
-    if (gaps && v == null) { if (++miss > 4) pen = false; return; }
-    miss = 0;
+    if (v == null && mode) { if (pts.length && pts.at(-1)) pts.push(null); return; }
     lastY = h - 3 - (Math.min(v || 0, max) / max) * (h - 8);
-    pen ? ctx.lineTo(x0 + n * dx, lastY) : ctx.moveTo(x0 + n * dx, lastY);
-    pen = true;
+    pts.push([x0 + n * dx, lastY]);
   });
-  if (!gaps) ctx.lineTo(w, lastY);
+  if (pts.length && !pts.at(-1)) pts.pop();
+  if (!pts.length) return;
+  if (mode < 2) pts.push([w, lastY]);
+  ctx.beginPath();
+  pts.forEach((p, i) => { if (p) (i && pts[i - 1]) ? ctx.lineTo(...p) : ctx.moveTo(...p); });
   ctx.strokeStyle = stroke;
   ctx.globalAlpha = 0.18;
   ctx.lineWidth = 6;
@@ -176,9 +178,23 @@ function series(ctx, w, h, data, max, stroke, fill, span = HISTORY, gaps = false
   ctx.globalAlpha = 1;
   ctx.lineWidth = 2;
   ctx.stroke();
+  const holes = pts.map((p, i) => (p ? null : [pts[i - 1], pts[i + 1]])).filter(Boolean);
+  if (holes.length) {
+    ctx.beginPath();
+    holes.forEach(([a, b]) => { ctx.moveTo(...a); ctx.lineTo(...b); });
+    ctx.setLineDash([3, 6]);
+    ctx.globalAlpha = 0.4;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  }
   if (fill) {
-    ctx.lineTo(w, h);
-    ctx.lineTo(x0, h);
+    const solid = pts.filter(Boolean);
+    ctx.beginPath();
+    solid.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p)));
+    ctx.lineTo(solid.at(-1)[0], h);
+    ctx.lineTo(solid[0][0], h);
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
@@ -405,8 +421,32 @@ function renderAlerts(s) {
   setText($("#alert"), out.length ? `[ ALERT: ${out.join(" // ")} ]` : "");
 }
 
+// -= Fill the 10 minutes before launch from saved history =-
+async function seedLong(tries = 3) {
+  let h;
+  try { h = await (await fetch("/api/history?range=10m", { cache: "no-store" })).json(); }
+  catch { if (tries > 1) setTimeout(() => seedLong(tries - 1), 10000); return; }
+  const gap = LONG - Math.min(longCount, LONG);
+  if (!gap) return;
+  const first = h.end - h.n * h.step, ms = cfg.refresh_ms || 1000;
+  Object.keys(long).forEach((key) => {
+    const src = h.series[key];
+    if (!src) return;
+    const seed = Array.from({ length: gap }, (_, j) => {
+      const f = ((longStart - (gap - j) * ms) / 1000 - first) / h.step - 0.5, i = Math.floor(f);
+      const a = src[i], b = src[i + 1];
+      if (a == null || b == null) return a ?? (f - i > 0.5 ? b : null) ?? null;
+      return a + (b - a) * (f - i);
+    });
+    if (!seed.some((v) => v != null)) return;
+    const pad = Array(Math.max(0, Math.min(longCount, LONG) - long[key].length)).fill(null);
+    long[key] = seed.concat(pad, long[key]).slice(-LONG);
+  });
+}
+
 // -= Feed 10 minute history =-
 function recordLong(s) {
+  if (!longCount++) { longStart = Date.now(); setTimeout(seedLong, 1500); }
   const c = s.cpu || {}, g = s.gpu || {}, n = s.net || {};
   pushLong("cpu.load", c.load); pushLong("cpu.temp", c.temp); pushLong("cpu.clock", c.clock); pushLong("cpu.power", c.power);
   pushLong("gpu.load", g.load); pushLong("gpu.temp", g.temp); pushLong("gpu.clock", g.clock); pushLong("gpu.power", g.power);

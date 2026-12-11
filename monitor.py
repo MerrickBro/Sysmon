@@ -1556,7 +1556,7 @@ def flatten(s):
 
 
 class History:
-    TIERS = {"24h": (30, 2880), "7d": (300, 2016)}
+    TIERS = {"1h": (5, 720), "24h": (30, 2880), "7d": (300, 2016)}
     FILE = APP_DIR / "history.json"
 
     def __init__(self):
@@ -1579,6 +1579,10 @@ class History:
                 self.tiers[name]["series"] = {k: list(v) for k, v in (t.get("series") or {}).items()}
                 self.tiers[name]["acc"] = {k: [avg] * min(int(cnt), 60) for k, (avg, cnt) in (t.get("acc") or {}).items()}
         self.alerts = data.get("alerts") or []
+        day, hour = self.tiers["24h"], self.tiers["1h"]
+        if hour["cur"] is None and day["cur"] is not None:
+            hour["cur"] = day["cur"] * 6
+            hour["series"] = {k: [x for x in v[-120:] for _ in range(6)] for k, v in day["series"].items()}
 
     # -= Write history.json =-
     def save(self):
@@ -1624,9 +1628,9 @@ class History:
 
     # -= One tier for the UI, current bucket included =-
     def get(self, name):
-        keep = {"30m": 60, "1h": 120, "6h": 720, "12h": 1440}.get(name)
+        src, keep = {"10m": ("1h", 120), "30m": ("1h", 360), "6h": ("24h", 720), "12h": ("24h", 1440)}.get(name, (None, 0))
         if keep:
-            out = self.get("24h")
+            out = self.get(src)
             out["n"] = keep
             out["series"] = {k: v[-keep:] for k, v in out["series"].items()}
             return out
@@ -1638,7 +1642,8 @@ class History:
             for k, arr in t["series"].items():
                 acc = t["acc"].get(k)
                 out[k] = arr[1:] + [round(sum(acc) / len(acc), 2) if acc else None]
-        return {"step": step, "n": n, "series": out}
+            cur = t["cur"]
+        return {"step": step, "n": n, "end": (cur + 1) * step, "series": out}
 
     # -= Open, extend and close alert events =-
     def check(self, s, cfg, now):
@@ -1690,7 +1695,8 @@ class History:
             t["cur"] = int(now // step)
             for k, base, amp in (("cpu.load", 30, 25), ("cpu.temp", 62, 14), ("cpu.clock", 4200, 400), ("cpu.power", 70, 30),
                                  ("gpu.load", 55, 40), ("gpu.temp", 68, 12), ("gpu.hot", 80, 12), ("gpu.clock", 1900, 300),
-                                 ("gpu.power", 160, 90), ("gpu.fan", 50, 20), ("ram.load", 45, 12), ("fps", 140, 60)):
+                                 ("gpu.power", 160, 90), ("gpu.fan", 50, 20), ("ram.load", 45, 12), ("fps", 140, 60),
+                                 ("net.down", 6e6, 5e6), ("net.up", 3e5, 2e5), ("ping.ROUTER", 20, 15), ("ping.1.1.1.1", 60, 40)):
                 t["series"][k] = [None if (i // 90) % 7 == 3 else round(base + amp * math.sin(i / 37) * math.sin(i / 11 + 1), 2) for i in range(n)]
         self.alerts = [{"name": "CPU TEMP", "start": now - 5400, "end": now - 4900, "peak": 93, "unit": "°C", "app": "game.exe"},
                        {"name": "CPU THROTTLE", "start": now - 5300, "end": now - 5000, "peak": 95, "unit": "°C TCTL", "app": "game.exe"},
