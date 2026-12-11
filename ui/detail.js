@@ -44,7 +44,7 @@ const DETAIL = {
     cards: [
       { k: "DOWNLOAD", key: "net.down", fmt: (v) => rate(v).join(" "), c: "--ok" },
       { k: "UPLOAD", key: "net.up", fmt: (v) => rate(v).join(" "), c: "--up" },
-      ...(s.net?.ping || []).map((p) => ({ k: `PING ${p.name}`, key: `ping.${p.name}`, fmt: (v) => (v == null ? "LOST" : `${fix(v, v < 10 ? 1 : 0)} ms`), c: "--warn" })),
+      ...(s.net?.ping || []).map((p) => ({ k: `PING ${p.name}`, key: `ping.${p.name}`, fmt: (v) => (v == null ? "LOST" : v < 0.1 ? "<1 ms" : `${fix(v, v < 10 ? 1 : 0)} ms`), c: "--warn" })),
     ],
   }),
   disk: (s, arg) => ({

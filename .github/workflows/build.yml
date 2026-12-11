@@ -29,7 +29,7 @@ jobs:
 
       - name: Net trace test
         run: |
-          python -c "import time, urllib.request, psutil, monitor; n = monitor.NetWatch(); n.start(); time.sleep(3); print('STATUS', n.status); urllib.request.urlopen('https://github.com').read(); time.sleep(2); names = dict((p.pid, p.name()) for p in psutil.process_iter()); rows = n.read(names, every=0); print(rows[:5]); n.stop(); assert n.status == 'on' and any(r['down'] > 0 for r in rows), rows"
+          python -c "import time, urllib.request, psutil, monitor; n = monitor.NetWatch(); c = psutil.net_io_counters(pernic=True); n.set_nic(max(c, key=lambda k: c[k].bytes_recv)); print('NIC IPS', len(n.nic_ips)); n.start(); time.sleep(3); print('STATUS', n.status); urllib.request.urlopen('https://github.com').read(); time.sleep(2); names = dict((p.pid, p.name()) for p in psutil.process_iter()); rows = n.read(names, every=0); print(rows[:5]); n.stop(); assert n.status == 'on' and any(r['down'] > 0 for r in rows), rows"
 
       - name: Drive number test
         run: |

@@ -654,6 +654,23 @@ class NetWatch:
         self.cache = []
         self.read_at = 0
         self.handle = None
+        self.nic_ips = frozenset()
+        self.nic_at = (None, 0)
+
+    # -= Addresses of the adapter shown on screen, as raw bytes =-
+    def set_nic(self, nic):
+        if not nic or (nic == self.nic_at[0] and time.time() - self.nic_at[1] < 15):
+            return
+        self.nic_at = (nic, time.time())
+        out = set()
+        for a in psutil.net_if_addrs().get(nic, []):
+            fam = a.family if a.family in (socket.AF_INET, socket.AF_INET6) else None
+            if fam:
+                try:
+                    out.add(socket.inet_pton(fam, a.address.split("%")[0]))
+                except (OSError, ValueError):
+                    pass
+        self.nic_ips = frozenset(out)
 
     # -= Trace properties with the session name appended =-
     def props(self):
@@ -731,10 +748,13 @@ class NetWatch:
             if not data:
                 return
             pid, size = ctypes.c_ulong.from_address(data).value, ctypes.c_ulong.from_address(data + 4).value
-            if eid in self.V6:
-                if ctypes.string_at(data + 8, 16) == b"\0" * 15 + b"\1":
+            n = 16 if eid in self.V6 else 4
+            dst, src = ctypes.string_at(data + 8, n), ctypes.string_at(data + 8 + n, n)
+            ips = self.nic_ips
+            if ips:
+                if (dst in ips) == (src in ips):
                     return
-            elif ctypes.c_ubyte.from_address(data + 8).value == 127:
+            elif dst[:1] == b"\x7f" or dst == b"\0" * 15 + b"\1":
                 return
             slot = 0 if eid in self.RECV else 1
             with self.lock:
@@ -1166,6 +1186,7 @@ class Collector:
             down = max(c.bytes_recv - self.net_prev[2], 0) / dt
             up = max(c.bytes_sent - self.net_prev[3], 0) / dt
         self.net_prev = (nic, now, c.bytes_recv, c.bytes_sent)
+        self.net_users.set_nic(nic)
         ip = next((a.address for a in psutil.net_if_addrs().get(nic, []) if a.family == socket.AF_INET), "-")
         self.last_ip = ip if ip != "-" else None
         return {"name": nic, "ip": ip, "down": down, "up": up,
