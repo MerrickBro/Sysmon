@@ -474,3 +474,13 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .clock-side .obs-row .warn { color: var(--warn); }
 .clock-side .obs-row .ok { color: var(--ok); }
 .panel.p-fps { overflow: visible; z-index: 20; }
+
+#d-procs .kd { width: 12px; height: 12px; flex: none; display: inline-block; box-sizing: border-box; }
+#d-procs .kd-game { color: var(--ok); width: 0; height: 0; border: 6px solid transparent; border-left: 11px solid currentColor; border-right: 0; margin-right: 1px; }
+#d-procs .kd-app { color: var(--bright); background: currentColor; }
+#d-procs .kd-bg { color: var(--dim); border: 2px solid currentColor; border-radius: 50%; transform: scale(0.75); }
+#d-procs .kd-win { color: var(--muted); border: 2px solid currentColor; transform: rotate(45deg) scale(0.8); }
+#d-procs .kd-self { color: var(--ok); background: currentColor; transform: rotate(45deg) scale(0.8); }
+#d-procs .kinds { display: flex; gap: 16px; padding-top: 8px; margin-top: 6px; border-top: 2px solid var(--frame); font-size: 15px; color: var(--dim); white-space: nowrap; }
+#d-procs .kinds > span { display: flex; align-items: center; gap: 7px; }
+#d-procs .kinds + .hint { margin-top: 0; padding-top: 4px; }

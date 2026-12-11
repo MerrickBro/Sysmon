@@ -686,9 +686,14 @@ class NameBook:
              "secure system": "Windows secure kernel", "smss.exe": "Windows Session Manager", "csrss.exe": "Client Server Runtime",
              "wininit.exe": "Windows Start-Up", "services.exe": "Services and Controller", "lsass.exe": "Local Security Authority",
              "vmmem": "Virtual machine memory", "mersysmon.exe": "MerSysmon"}
+    GAME_DIRS = ("\\steamapps\\common\\", "\\epic games\\", "\\riot games\\", "\\xboxgames\\", "\\gog galaxy\\games\\",
+                 "\\gog games\\", "\\ubisoft game launcher\\games\\", "\\origin games\\", "\\ea games\\")
+    NOT_GAME = ("\\launcher\\", "\\riot client\\", "\\steamworks shared\\", "easyanticheat", "crashreport", "crashhandler")
 
     def __init__(self):
         self.titles = {}
+        self.where = {}
+        self.windir = os.environ.get("SystemRoot", "C:\\Windows").lower() + "\\"
         self.todo = {}
         self.lock = threading.Lock()
         self.wake = threading.Event()
@@ -711,6 +716,15 @@ class NameBook:
                 self.wake.set()
         return out
 
+    # -= Where an exe lives: the Windows folder, a game library, or elsewhere =-
+    def place(self, path):
+        low = (path or "").lower()
+        if low.startswith(self.windir):
+            return "win"
+        if any(d in low for d in self.GAME_DIRS) and not any(d in low for d in self.NOT_GAME):
+            return "game"
+        return ""
+
     # -= Resolve queued names from the exe path of one of their processes =-
     def loop(self):
         while True:
@@ -721,7 +735,11 @@ class NameBook:
             for key, pid in todo.items():
                 text = None
                 try:
-                    text = file_description(psutil.Process(pid).exe())
+                    path = psutil.Process(pid).exe()
+                    self.where[key] = self.place(path)
+                    text = file_description(path)
+                except psutil.AccessDenied:
+                    self.where.setdefault(key, "win")
                 except (psutil.Error, OSError):
                     pass
                 self.titles[key] = text if text and text.lower() not in (key, key.rsplit(".", 1)[0]) else ""
@@ -1106,6 +1124,7 @@ class FpsReader:
         self.focus_ms = 0
         self.pin = None
         self.counts = {}
+        self.games = set()
         self.lead = (None, 0)
 
     # -= Locate PresentMon =-
@@ -1278,6 +1297,7 @@ class FpsReader:
         for p, f in counts.items():
             by_name[self.seen[p][0]] = max(f, by_name.get(self.seen[p][0], 0))
         self.counts = by_name
+        self.games.update(n.lower() for n, f in by_name.items() if f >= 20 and n.lower() not in self.UI_APPS)
         mine = {p: f for p, f in counts.items() if self.pin and self.seen[p][0].lower() == self.pin}
         if mine:
             pid = max(mine, key=mine.get)
@@ -1435,6 +1455,7 @@ class HangWatch:
         self.hung = {}
         self.since = {}
         self.names = {}
+        self.windowed = set()
 
     # -= Start the window scan thread =-
     def start(self):
@@ -1449,17 +1470,28 @@ class HangWatch:
         user32.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
         user32.GetWindow.restype = ctypes.c_void_p
         user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
-        pids = set()
+        user32.GetWindowTextLengthW.argtypes = [ctypes.c_void_p]
+        user32.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        dwm = ctypes.windll.dwmapi
+        dwm.DwmGetWindowAttribute.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong]
+        pids, open_ = set(), set()
         proto = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
 
         def each(hwnd, _):
-            if user32.IsWindowVisible(hwnd) and not user32.GetWindow(hwnd, 4) and user32.IsHungAppWindow(hwnd):
+            if user32.IsWindowVisible(hwnd) and not user32.GetWindow(hwnd, 4):
                 pid = ctypes.c_ulong(0)
                 user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-                if pid.value:
+                if not pid.value:
+                    return True
+                if user32.IsHungAppWindow(hwnd):
                     pids.add(pid.value)
+                cloaked = ctypes.c_int(0)
+                dwm.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked), 4)
+                if user32.GetWindowTextLengthW(hwnd) and not user32.GetWindowLongW(hwnd, -20) & 0x80 and not cloaked.value:
+                    open_.add(pid.value)
             return True
         user32.EnumWindows(proto(each), None)
+        self.windowed = open_
         return pids
 
     # -= Rescan every 2 s =-
@@ -1812,6 +1844,7 @@ class Collector:
         self.table = ProcTable()
         self.fps.table = self.table
         self.book = NameBook()
+        self.apps = set()
         self.nic_cache = (0, None, "-")
         self.cpu_users = CpuWatch()
         self.gpu_users = GpuWatch()
@@ -2041,8 +2074,29 @@ class Collector:
             "parsec": self.parsec.read(),
             "hung": self.hangs.read(self.procs.pid_names()),
             "titles": self.book.read(self.procs.pids),
+            "kinds": self.kinds(),
             "admin": is_admin(),
         }
+
+    # -= Kind of each program: game, app with a window, Windows itself, or background =-
+    def kinds(self):
+        names = self.procs.pid_names()
+        self.apps.update(names[pid].lower() for pid in self.hangs.windowed if pid in names)
+        out = {}
+        for name in self.procs.pids:
+            key = name.lower()
+            where = self.book.where.get(key, "")
+            if key == ProcTable.SELF.lower():
+                out[name] = "self"
+            elif where == "game" or (key in self.fps.games and where != "win"):
+                out[name] = "game"
+            elif key in NameBook.KNOWN or key in ProcWatch.PROTECTED or key in ProcWatch.SKIP:
+                out[name] = "win"
+            elif key in self.apps:
+                out[name] = "app"
+            else:
+                out[name] = "win" if where == "win" else "bg"
+        return out
 
     # -= Page file use =-
     def swap(self):
@@ -2123,6 +2177,8 @@ class DemoCollector(Collector):
             "admin": False,
             "hung": [{"name": "Discord.exe", "secs": int(self.t % 60 / 2)}] if self.t % 120 < 60 else [],
             "titles": {"chrome.exe": "Google Chrome", "explorer.exe": "Windows Explorer", "steamwebhelper.exe": "Steam Client WebHelper", "dwm.exe": "Desktop Window Manager", "MerSysmon.exe": "MerSysmon"},
+            "kinds": {"game.exe": "game", "chrome.exe": "app", "Discord.exe": "app", "Spotify.exe": "app", "explorer.exe": "app", "steam.exe": "app", "steamwebhelper.exe": "bg",
+                      "MsMpEng.exe": "bg", "dwm.exe": "win", "svchost.exe": "win", "MerSysmon.exe": "self"},
             "parsec": {"status": "on", "watch": ["Friend"], "checked": time.time() - 12,
                        "up": [{"user": "Friend", "host": "FRIEND-PC"}] if self.t % 80 < 50 else [],
                        "hosts": ([{"user": "Friend", "id": 1234, "host": "FRIEND-PC", "players": 0, "max": 4, "online": True, "watch": True}] if self.t % 80 < 50 else []) +
