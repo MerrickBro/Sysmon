@@ -708,6 +708,13 @@ function recordLong(s) {
   });
 }
 
+// -= MerSysmon's own share of the PC and how long each update takes =-
+function renderSelf(m) {
+  const cpu = m.cpu == null ? "--" : `${fix(m.cpu, m.cpu < 10 ? 1 : 0)}%`;
+  setText($("#self-use"), `${cpu} CPU // ${bytes(m.mem)} // ${fix(m.ms)} MS`);
+  $("#self-row").classList.toggle("warn", m.cpu >= 10 || m.ms >= 300);
+}
+
 // -= Whole snapshot =-
 function render(s) {
   const link = $("#link");
@@ -737,6 +744,7 @@ function render(s) {
   setText($("#ram-used"), gb1(r.used));
   setText($("#ram-free"), gb1(r.free));
   setText($("#ram-total"), gb1(r.total));
+  renderSelf(s.self || {});
 
   renderProcs(s.procs || {}, r.total);
 
