@@ -74,7 +74,7 @@ Settings live in `config.json`. Copy `config.example.json` to `config.json` and 
 | `anim_fps` | Frame rate for the smooth graph and gauge motion (default 25, `0` = off). |
 | `fps_ms` | How often the FPS number updates, separate from the other readings (default 125). The FPS graph still moves with `refresh_ms`. |
 | `smoke` | Pixel smoke rising off panels that run hot or full: CPU/GPU between `temp_warn` and `temp_hot` (with embers and a faint heat haze), RAM in the last 10% before `alerts.ram`, drives by activity (ACT from 50% up, full strength at 95%) (default on). |
-| `sparks` | A bright spark bursts out of a panel's top right corner when its load (CPU, GPU, RAM or a drive's ACT) climbs more than 50 points within 2 seconds, at most once every 4 seconds per panel (default on). |
+| `sparks` | A bright spark bursts out of a panel's top left corner when its load (CPU, GPU, RAM or a drive's ACT) climbs more than 50 points within 2 seconds, at most once every 4 seconds per panel (default on). |
 | `roll_numbers` | Temps, clocks, fan speeds, RAM % and network rates count toward each new reading instead of jumping. Costs some CPU in the window (default off). |
 | `breathe` | Panel frames breathe amber past their warn level and pink past hot: CPU/GPU by `temp_warn`/`temp_hot`, RAM at 75/90%, storage at 90% / `alerts.disk_full` (default on). |
 | `spring_gauges` | CPU and GPU dials swing to the new load and settle with a little overshoot (default on). |
