@@ -41,6 +41,7 @@ DEFAULT_CONFIG = {
     "nic": "",
     "drives": [],
     "presentmon": "PresentMon.exe",
+    "hotkey": "ctrl+alt+m",
     "temp_warn": {"cpu": 70, "gpu": 75},
     "temp_hot": {"cpu": 85, "gpu": 85},
 }
@@ -761,6 +762,34 @@ class Api:
         return f"DISPLAY {m['num']}  {m['w']}x{m['h']}" if m else None
 
 
+# -= Global hotkey that cycles monitors =-
+def hotkey_loop(api, win, combo):
+    if not IS_WIN or not combo:
+        return
+    from ctypes import wintypes
+    mods = {"alt": 0x1, "ctrl": 0x2, "shift": 0x4, "win": 0x8}
+    parts = [p.strip().lower() for p in combo.split("+") if p.strip()]
+    flags = 0x4000
+    for p in parts[:-1]:
+        flags |= mods.get(p, 0)
+    key = parts[-1].upper()
+    vk = ord(key) if len(key) == 1 else {"F%d" % i: 0x6F + i for i in range(1, 13)}.get(key)
+    user32 = ctypes.windll.user32
+    if not vk or not user32.RegisterHotKey(None, 1, flags, vk):
+        print(f"> HOTKEY {combo.upper()} UNAVAILABLE")
+        return
+    print(f"> HOTKEY {combo.upper()} = NEXT MONITOR")
+    msg = wintypes.MSG()
+    while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+        if msg.message == 0x0312:
+            where = api.next_monitor()
+            if where:
+                try:
+                    win.evaluate_js(f"toast({json.dumps(where)}, 'CTRL+ALT+M AGAIN FOR THE NEXT ONE')")
+                except Exception:
+                    pass
+
+
 # -= Save monitor number to config =-
 def save_monitor(number):
     try:
@@ -793,6 +822,7 @@ def open_window(cfg, url):
     win = webview.create_window(**kwargs)
 
     def on_shown():
+        threading.Thread(target=hotkey_loop, args=(api, win, cfg.get("hotkey")), daemon=True).start()
         if mon and cfg["fullscreen"]:
             time.sleep(0.3)
             api.place(mon)
