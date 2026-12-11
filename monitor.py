@@ -1720,6 +1720,7 @@ class Collector:
         self.cfg = cfg
         self.names = machine_names()
         self.net_prev = None
+        self.recent = deque(maxlen=20)
         self.fps = FpsReader(cfg["presentmon"])
         self.disk_act = DiskActivity()
         self.procs = ProcWatch(3)
@@ -1928,6 +1929,8 @@ class Collector:
         self.hw_lap = hw_lap
         procs = self.procs.read(self.table)
         cpu_users = self.cpu_users.read(self.table)
+        own = {"cpu": next((u["pct"] for u in cpu_users if u["name"] == ProcTable.SELF), 0.0),
+               "mem": sum(self.table.rows[p][1] for p in self.table.own if p in self.table.rows)}
         gpu_users = self.gpu_users.read(self.procs.pid_names()) if gpu else None
         mark("procs")
         net = {**self.network(), "ping": self.pinger.read(), "users": self.net_users.read(self.procs.pid_names()), "users_status": self.net_users.status}
@@ -1947,6 +1950,7 @@ class Collector:
             "ram": {"load": mem.percent, "used": mem.used, "free": mem.available,
                     "total": mem.total, "label": cfg["ram_label"], **self.swap()},
             "procs": procs,
+            "self": own,
             "net": net,
             "disks": disks,
             "obs": self.obs.read(),
@@ -1982,6 +1986,9 @@ class Collector:
                 snap = {"ok": False, "error": str(err)}
                 diag.error("COLLECT", err)
             ms = (time.perf_counter() - t0) * 1000
+            if snap.get("ok"):
+                self.recent.append(ms)
+                snap["self"] = {**(snap.get("self") or {}), "ms": sum(self.recent) / len(self.recent)}
             with STATE["lock"]:
                 STATE["stats"] = snap
             if snap.get("ok"):
@@ -2019,6 +2026,7 @@ class DemoCollector(Collector):
                     "limits": ["POWER"] if self.t % 40 >= 12 else ["POWER", "THERMAL"], "throttle": self.t % 40 < 12, "vram_used": 5943, "vram_total": 16368,
                     "users": [{"name": "game.exe", "pct": w(88, 6), "vram": 4.1 * 2**30}, {"name": "dwm.exe", "pct": 3.2, "vram": 310 * 2**20}, {"name": "chrome.exe", "pct": 1.4, "vram": 520 * 2**20}, {"name": "Discord.exe", "pct": 0.6, "vram": 140 * 2**20}]},
             "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800", "swap_used": w(2.1, 0.2) * 2**30, "swap_total": 8 * 2**30, "procs": 214},
+            "self": {"cpu": w(1.6, 0.4), "mem": 412 * 2**20, "ms": w(62, 8)},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
                     "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("MerSysmon.exe", 96))], "suspended": ["Spotify.exe"],
                     "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svchost.exe", 1450, 0, 78), ("MerSysmon.exe", 210, 0, 9))]},
