@@ -50,14 +50,13 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
   grid-template-areas:
     "t t t t t t"
     "c c c f f f"
-    "u u u g g g"
+    "m m m m m m"
     "r r n n d d";
 }
 .titlebar { grid-area: t; }
 .p-clock { grid-area: c; }
 .p-fps { grid-area: f; }
-.p-cpu { grid-area: u; }
-.p-gpu { grid-area: g; }
+.mid { grid-area: m; display: grid; grid-template-columns: 330px 1fr 1fr; gap: 22px; min-height: 0; }
 .p-ram { grid-area: r; }
 .p-net { grid-area: n; }
 .p-disk { grid-area: d; }
@@ -136,23 +135,36 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 
 /* --== CPU / GPU ==-- */
 .p-cpu, .p-gpu { display: flex; flex-direction: column; }
-.hw-body { display: flex; gap: 46px; align-items: center; flex: 1; }
-.gauge { width: 270px; height: 270px; position: relative; flex: none; }
+.hw-body { display: flex; gap: 32px; align-items: center; flex: 1; }
+.gauge { width: 250px; height: 250px; position: relative; flex: none; }
 .gauge svg { width: 100%; height: 100%; }
 .gauge line { stroke-width: 9; stroke-linecap: butt; transition: stroke 0.3s; }
 .g-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.g-val { font-size: 96px; line-height: 1; color: var(--bright); }
+.g-val { font-size: 88px; line-height: 1; color: var(--bright); }
 .g-pct { font-size: 46px; color: var(--muted); }
 .g-watt { font-size: 32px; color: var(--muted); margin-top: 2px; }
 .g-lbl { font-size: 26px; color: var(--dim); }
 .rows { flex: 1; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .row .bar { margin-bottom: 8px; }
-.row .kv { font-size: 34px; }
+.row .kv { font-size: 30px; }
 .spark { height: 50px; position: relative; margin-top: 10px; flex: none; border-top: 2px solid var(--frame); }
 .spark canvas { width: 100%; height: 100%; display: block; }
 .spark span { position: absolute; right: 0; top: 4px; font-size: 18px; }
 .panel.na .hw-body, .panel.na .spark { opacity: 0.25; }
 .panel.na h2::before { content: "[ NO SENSOR DATA ]"; position: absolute; right: 0; font-size: 22px; color: var(--hot); }
+
+/* --== PROCS ==-- */
+.p-proc { display: flex; flex-direction: column; padding: 22px 24px; }
+.p-proc h2 { font-size: 34px; margin-bottom: 14px; padding-bottom: 10px; }
+.pblock { margin-bottom: 14px; }
+.plabel { font-size: 20px; color: var(--muted); }
+.pbig { font-size: 36px; color: var(--bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
+.pline { display: flex; align-items: center; gap: 14px; font-size: 26px; }
+.pline .bar { flex: 1; height: 14px; --seg: 6px; --gap: 3px; }
+#p-rise-v.up { color: var(--warn); }
+.plist { border-top: 2px solid var(--frame); padding-top: 8px; display: flex; flex-direction: column; gap: 2px; font-size: 20px; overflow: hidden; flex: 1; min-height: 0; }
+.plist div { display: flex; gap: 10px; color: var(--dim); }
+.plist span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 
 /* --== RAM ==-- */
 .row.wide { display: flex; align-items: center; gap: 22px; font-size: 34px; }

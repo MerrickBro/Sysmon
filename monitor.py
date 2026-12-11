@@ -366,6 +366,47 @@ class FpsReader:
         return best if best_app else None, best_app
 
 
+# --== RAM CONSUMERS ==--
+
+class ProcWatch:
+    SKIP = {"system idle process", "system", "registry", "memory compression", ""}
+
+    def __init__(self, window=3):
+        self.window = window
+        self.samples = deque()
+
+    # -= RAM per program name =-
+    def snapshot(self):
+        totals = {}
+        for proc in psutil.process_iter(["name", "memory_info"]):
+            info = proc.info
+            mem = info.get("memory_info")
+            name = (info.get("name") or "").strip()
+            if not mem or name.lower() in self.SKIP:
+                continue
+            totals[name] = totals.get(name, 0) + mem.rss
+        return totals
+
+    # -= Top user and biggest riser =-
+    def read(self):
+        now = time.time()
+        cur = self.snapshot()
+        self.samples.append((now, cur))
+        while len(self.samples) > 1 and now - self.samples[1][0] >= self.window:
+            self.samples.popleft()
+        top = max(cur.items(), key=lambda kv: kv[1], default=(None, 0))
+        old_t, old = self.samples[0]
+        rise = (None, 0)
+        if now - old_t >= self.window - 0.5:
+            for name, used in cur.items():
+                delta = used - old.get(name, 0)
+                if delta > rise[1]:
+                    rise = (name, delta)
+        ranked = sorted(cur.items(), key=lambda kv: kv[1], reverse=True)[:6]
+        return {"top": top[0], "top_bytes": top[1], "rise": rise[0], "rise_bytes": rise[1],
+                "list": [{"name": n, "bytes": b} for n, b in ranked]}
+
+
 # --== COLLECTOR ==--
 
 class Collector:
@@ -375,6 +416,7 @@ class Collector:
         self.net_prev = None
         self.fps = FpsReader(cfg["presentmon"])
         self.disk_act = DiskActivity()
+        self.procs = ProcWatch(3)
         self.disk_prev = None
         psutil.cpu_percent(None)
 
@@ -505,6 +547,7 @@ class Collector:
             "gpu": gpu,
             "ram": {"load": mem.percent, "used": mem.used, "free": mem.available,
                     "total": mem.total, "label": cfg["ram_label"]},
+            "procs": self.procs.read(),
             "net": self.network(),
             "disks": self.storage(),
         }
@@ -545,6 +588,8 @@ class DemoCollector(Collector):
             "cpu": {"name": "Ryzen 9 5900X", "load": w(27, 10), "temp": w(61, 3), "clock": w(4675, 60), "power": w(92.9, 6), "fan": 1000, "cores": 24},
             "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": 92, "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "vram_used": 5943, "vram_total": 16368},
             "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800"},
+            "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20,
+                    "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("pythonw.exe", 96))]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1]},
             "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12, "active": w(12, 20), "read": w(2.4e6, 2e6), "write": w(5e5, 4e5)},
                       {"mount": "D:\\", "pct": 88, "used": 1.76e12, "total": 2e12, "active": w(48, 30), "read": w(31e6, 20e6), "write": 0},
@@ -646,6 +691,31 @@ def pick_monitor(monitors, number):
 # --== WINDOW ==--
 
 TITLE = "MerrickBro Monitor"
+ICON_PATH = APP_DIR / "assets" / "sysmon.ico"
+
+
+# -= Own taskbar group so the icon is not Python's =-
+def app_id():
+    if IS_WIN:
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MerrickBro.Sysmon")
+        except (AttributeError, OSError):
+            pass
+
+
+# -= Window and taskbar icon =-
+def set_icon(hwnd):
+    if not (IS_WIN and hwnd and ICON_PATH.exists()):
+        return
+    user32 = ctypes.windll.user32
+    user32.LoadImageW.restype = ctypes.c_void_p
+    user32.LoadImageW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+    for which, metric in ((1, 11), (0, 49)):
+        size = user32.GetSystemMetrics(metric)
+        hicon = user32.LoadImageW(None, str(ICON_PATH), 1, size, size, 0x10)
+        if hicon:
+            user32.SendMessageW(hwnd, 0x80, ctypes.c_void_p(which), hicon)
 
 
 class Api:
@@ -668,6 +738,7 @@ class Api:
             user32.FindWindowW.restype = ctypes.c_void_p
             user32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_uint]
             hwnd = user32.FindWindowW(None, TITLE)
+            set_icon(hwnd)
             if hwnd:
                 after = ctypes.c_void_p(-1) if CFG["on_top"] else None
                 user32.SetWindowPos(hwnd, after, mon["x"], mon["y"], mon["w"], mon["h"], 0x0040)
@@ -728,6 +799,8 @@ def open_window(cfg, url):
         elif mon:
             api.current = mon
             win.move(mon["x"], mon["y"])
+            if IS_WIN:
+                set_icon(ctypes.windll.user32.FindWindowW(None, TITLE))
 
     webview.start(on_shown)
     return True
@@ -751,6 +824,7 @@ def main():
         CFG["monitor"] = args.monitor
 
     dpi_aware()
+    app_id()
     if args.list_monitors:
         for m in list_monitors():
             print(f"> DISPLAY {m['num']}: {m['w']}x{m['h']} at {m['x']},{m['y']}" + (" (primary)" if m["primary"] else ""))

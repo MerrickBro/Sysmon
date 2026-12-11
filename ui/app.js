@@ -37,6 +37,9 @@ function bytes(b, unit) {
   return `${v.toFixed(v < 10 && i > 1 ? 1 : 0)} ${units[i]}`;
 }
 
+// -= Program name without .exe =-
+const prog = (name) => (name ? name.replace(/\.exe$/i, "").toUpperCase() : "-");
+
 // -= Rate split into value and unit =-
 function rate(bps) {
   if (bps == null) return ["-", ""];
@@ -206,6 +209,20 @@ function renderHw(id, data, warn, hot) {
   }
 }
 
+// -= Top RAM user and fastest riser =-
+function renderProcs(p, total) {
+  $("#p-top").textContent = prog(p.top);
+  $("#p-top-v").textContent = p.top ? bytes(p.top_bytes) : "-";
+  setBar($(".p-proc .bar"), total ? (p.top_bytes / total) * 100 : 0, "info");
+  const rising = p.rise && p.rise_bytes >= 1048576;
+  $("#p-rise").textContent = rising ? prog(p.rise) : "STABLE";
+  $("#p-rise").classList.toggle("dim", !rising);
+  $("#p-rise-v").textContent = rising ? `+${bytes(p.rise_bytes)}` : "NO GROWTH";
+  $("#p-rise-v").classList.toggle("up", rising);
+  $("#p-rise-v").classList.toggle("dim", !rising);
+  $("#p-list").innerHTML = (p.list || []).slice(1).map((x) => `<div><span>${prog(x.name)}</span><span>${bytes(x.bytes)}</span></div>`).join("");
+}
+
 // -= Whole snapshot =-
 function render(s) {
   const link = $("#link");
@@ -235,6 +252,8 @@ function render(s) {
   $("#ram-used").textContent = `${fix(r.used / 1048576)} MB`;
   $("#ram-free").textContent = `${fix(r.free / 1048576)} MB`;
   $("#ram-total").textContent = `${fix(r.total / 1048576)} MB`;
+
+  renderProcs(s.procs || {}, r.total);
 
   const n = s.net || {};
   $("#net-name").textContent = (n.name || "-").toUpperCase();

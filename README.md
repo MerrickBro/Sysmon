@@ -1,7 +1,7 @@
 # MerrickBro Sysmon
 
 A fullscreen system monitor in the MerrickBro Terminal style, made for a 1920x1080 side monitor.
-Clock, FPS with a frame graph, CPU and GPU load / temperature / clock / fan / power, RAM, network and drives.
+Clock, FPS with a frame graph, the top RAM user and fastest RAM riser, CPU and GPU load / temperature / clock / fan / power, RAM, network and drives.
 
 ![Preview](previews/demo.png)
 
@@ -31,7 +31,8 @@ Clock, FPS with a frame graph, CPU and GPU load / temperature / clock / fan / po
 
 ## --== Config ==--
 
-`config.json`:
+Settings live in `config.json`. Copy `config.example.json` to `config.json` and edit it. Pressing `M` creates it for you. It is not tracked by git, so `git pull` never overwrites it.
+
 
 | Key | What it does |
 | --- | --- |
@@ -51,6 +52,7 @@ Run `list-sensors.bat` to see every sensor name LHM reports, for `cpu_fan` and f
 
 ## --== Other scripts ==--
 
+- `shortcut.bat`: puts a Sysmon shortcut with the icon on your desktop.
 - `demo.bat`: fake data, to check the look.
 - `autostart.bat`: adds a logon task that runs the monitor with admin rights (run it as admin).
 - `python monitor.py --browser`: open in the browser instead of a window.

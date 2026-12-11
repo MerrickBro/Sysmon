@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>MerrickBro Monitor</title>
+<link rel="icon" href="favicon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -35,6 +36,22 @@
     <div class="graph-wrap"><canvas id="fps-graph"></canvas><span class="g-top" id="fps-max">200</span><span class="g-bot">0</span></div>
   </section>
 
+  <div class="mid">
+  <section class="panel p-proc">
+    <h2><span class="prompt">&gt; PROCS</span></h2>
+    <div class="pblock">
+      <div class="plabel">TOP USER</div>
+      <div class="pbig" id="p-top">-</div>
+      <div class="pline"><div class="bar"><i></i></div><span class="v" id="p-top-v">-</span></div>
+    </div>
+    <div class="pblock">
+      <div class="plabel">FASTEST RISE <span class="dim">// 3S</span></div>
+      <div class="pbig" id="p-rise">-</div>
+      <div class="pline"><span class="v" id="p-rise-v">-</span></div>
+    </div>
+    <div class="plist" id="p-list"></div>
+  </section>
+
   <section class="panel p-cpu" id="cpu">
     <h2><span class="prompt">&gt; CPU</span><span class="dim">::</span><span class="name" id="cpu-name">-</span></h2>
     <div class="hw-body">
@@ -64,6 +81,7 @@
     </div>
     <div class="spark"><canvas></canvas><span class="dim">LOAD // 120S</span></div>
   </section>
+  </div>
 
   <section class="panel p-ram">
     <h2><span class="prompt">&gt; RAM</span><span class="dim">::</span><span class="name" id="ram-label">-</span></h2>
