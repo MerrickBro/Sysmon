@@ -652,6 +652,82 @@ class ProcTable:
         return self.rows
 
 
+# --== PROGRAM DESCRIPTIONS ==--
+
+# -= FileDescription from an exe's version info, the name Task Manager shows =-
+def file_description(path):
+    if not IS_WIN:
+        return None
+    ver = ctypes.windll.version
+    ver.GetFileVersionInfoSizeW.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p]
+    ver.GetFileVersionInfoW.argtypes = [ctypes.c_wchar_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p]
+    ver.VerQueryValueW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_uint)]
+    size = ver.GetFileVersionInfoSizeW(path, None)
+    if not size:
+        return None
+    buf = ctypes.create_string_buffer(size)
+    if not ver.GetFileVersionInfoW(path, 0, size, buf):
+        return None
+    ptr, n = ctypes.c_void_p(), ctypes.c_uint()
+    langs = []
+    if ver.VerQueryValueW(buf, "\\VarFileInfo\\Translation", ctypes.byref(ptr), ctypes.byref(n)) and n.value >= 4:
+        raw = ctypes.string_at(ptr.value, n.value)
+        langs = [struct.unpack_from("<HH", raw, i) for i in range(0, len(raw) - 3, 4)]
+    for lang, page in langs + [(0x409, 1200), (0x409, 1252), (0, 1200)]:
+        if ver.VerQueryValueW(buf, f"\\StringFileInfo\\{lang:04x}{page:04x}\\FileDescription", ctypes.byref(ptr), ctypes.byref(n)) and n.value:
+            text = ctypes.wstring_at(ptr.value, n.value).strip("\0 ")
+            if text:
+                return text
+    return None
+
+
+class NameBook:
+    KNOWN = {"system": "Windows kernel", "registry": "Windows registry", "memory compression": "Compressed memory",
+             "secure system": "Windows secure kernel", "smss.exe": "Windows Session Manager", "csrss.exe": "Client Server Runtime",
+             "wininit.exe": "Windows Start-Up", "services.exe": "Services and Controller", "lsass.exe": "Local Security Authority",
+             "vmmem": "Virtual machine memory", "mersysmon.exe": "MerSysmon"}
+
+    def __init__(self):
+        self.titles = {}
+        self.todo = {}
+        self.lock = threading.Lock()
+        self.wake = threading.Event()
+        if IS_WIN:
+            threading.Thread(target=self.loop, daemon=True).start()
+
+    # -= Descriptions for these programs; unknown ones are looked up in the background =-
+    def read(self, pids):
+        out = {}
+        for name, plist in pids.items():
+            key = name.lower()
+            if key in self.KNOWN:
+                out[name] = self.KNOWN[key]
+            elif key in self.titles:
+                if self.titles[key]:
+                    out[name] = self.titles[key]
+            elif IS_WIN and plist:
+                with self.lock:
+                    self.todo[key] = plist[0]
+                self.wake.set()
+        return out
+
+    # -= Resolve queued names from the exe path of one of their processes =-
+    def loop(self):
+        while True:
+            self.wake.wait()
+            self.wake.clear()
+            with self.lock:
+                todo, self.todo = self.todo, {}
+            for key, pid in todo.items():
+                text = None
+                try:
+                    text = file_description(psutil.Process(pid).exe())
+                except (psutil.Error, OSError):
+                    pass
+                self.titles[key] = text if text and text.lower() not in (key, key.rsplit(".", 1)[0]) else ""
+                time.sleep(0.005)
+
+
 # --== CPU USERS ==--
 
 class CpuWatch:
@@ -1735,6 +1811,7 @@ class Collector:
         STATE["fps"] = self.fps
         self.table = ProcTable()
         self.fps.table = self.table
+        self.book = NameBook()
         self.nic_cache = (0, None, "-")
         self.cpu_users = CpuWatch()
         self.gpu_users = GpuWatch()
@@ -1963,6 +2040,7 @@ class Collector:
             "obs": self.obs.read(),
             "parsec": self.parsec.read(),
             "hung": self.hangs.read(self.procs.pid_names()),
+            "titles": self.book.read(self.procs.pids),
             "admin": is_admin(),
         }
 
@@ -2044,6 +2122,7 @@ class DemoCollector(Collector):
                               ("chrome.exe", w(2e5, 1e5), w(2e4, 1e4)), ("Discord.exe", w(3e4, 2e4), w(5e4, 3e4)), ("Spotify.exe", w(4e4, 3e4), 800), ("svchost.exe", 1200, 600))]},
             "admin": False,
             "hung": [{"name": "Discord.exe", "secs": int(self.t % 60 / 2)}] if self.t % 120 < 60 else [],
+            "titles": {"chrome.exe": "Google Chrome", "explorer.exe": "Windows Explorer", "steamwebhelper.exe": "Steam Client WebHelper", "dwm.exe": "Desktop Window Manager", "MerSysmon.exe": "MerSysmon"},
             "parsec": {"status": "on", "watch": ["Friend"], "checked": time.time() - 12,
                        "up": [{"user": "Friend", "host": "FRIEND-PC"}] if self.t % 80 < 50 else [],
                        "hosts": ([{"user": "Friend", "id": 1234, "host": "FRIEND-PC", "players": 0, "max": 4, "online": True, "watch": True}] if self.t % 80 < 50 else []) +

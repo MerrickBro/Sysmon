@@ -45,3 +45,17 @@ table.retry = (0, 1)
 table.scan()
 assert table.mode == "nt" and table.retry == (0, 0), logs
 print("NT SCAN RECOVERS AFTER A FAILURE")
+
+for path, want in ((os.path.expandvars(r"%SystemRoot%\System32\svchost.exe"), "Host Process"), (os.path.expandvars(r"%SystemRoot%\explorer.exe"), "Explorer")):
+    text = monitor.file_description(path)
+    print("DESCRIPTION", path, "->", text)
+    assert text and want in text, (path, text)
+book = monitor.NameBook()
+pids = {}
+for pid, row in table.rows.items():
+    pids.setdefault(row[0], []).append(pid)
+book.read(pids)
+time.sleep(3)
+titles = book.read(pids)
+print("TITLES", len(titles), "of", len(pids), dict(list(titles.items())[:12]))
+assert len(titles) >= 5, titles
