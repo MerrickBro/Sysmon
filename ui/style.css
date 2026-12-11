@@ -209,6 +209,13 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .panel.alerting { animation: alertPulse 1.2s steps(2) infinite; }
 .tag.alert { color: var(--red); animation: blink 1s steps(1) infinite; }
 .tag.alert:empty { display: none; }
+.panel.breath-warn:not(.alerting) { animation: breathWarn 2.6s ease-in-out infinite; }
+.panel.breath-hot:not(.alerting) { animation: breathHot 1.8s ease-in-out infinite; }
+@keyframes breathWarn { 50% { border-color: var(--warn); box-shadow: 0 0 22px -8px var(--warn); } }
+@keyframes breathHot { 50% { border-color: var(--hot); box-shadow: 0 0 26px -6px var(--hot); } }
+.rate { position: relative; }
+.rate .arrow { position: relative; z-index: 1; }
+.rate .flow { position: absolute; left: -6px; top: -14px; width: 42px; height: calc(100% + 28px); pointer-events: none; }
 @keyframes alertPulse { 50% { border-color: var(--red); box-shadow: 0 0 24px -6px var(--red), inset 0 0 30px -16px var(--red); } }
 
 /* --== CLICKABLE PANELS ==-- */

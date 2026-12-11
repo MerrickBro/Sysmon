@@ -104,8 +104,8 @@
   <section class="panel p-net">
     <h2><span class="prompt">&gt; NET</span><span class="dim">::</span><span class="name" id="net-name">-</span><span class="spacer"></span><span class="dim small" id="net-ip">-</span></h2>
     <div class="net-rates">
-      <div class="rate"><span class="arrow hi">&darr;</span><span id="net-down" class="big2">-</span><span id="net-down-u" class="unit2 hi">MB/s</span><span class="dim">DOWN</span><span class="tot" id="net-dt">-</span></div>
-      <div class="rate"><span class="arrow up">&uarr;</span><span id="net-up" class="big2">-</span><span id="net-up-u" class="unit2 up">MB/s</span><span class="dim">UP</span><span class="tot" id="net-ut">-</span></div>
+      <div class="rate"><canvas class="flow" data-dir="down"></canvas><span class="arrow hi">&darr;</span><span id="net-down" class="big2">-</span><span id="net-down-u" class="unit2 hi">MB/s</span><span class="dim">DOWN</span><span class="tot" id="net-dt">-</span></div>
+      <div class="rate"><canvas class="flow" data-dir="up"></canvas><span class="arrow up">&uarr;</span><span id="net-up" class="big2">-</span><span id="net-up-u" class="unit2 up">MB/s</span><span class="dim">UP</span><span class="tot" id="net-ut">-</span></div>
     </div>
     <div class="ping" id="net-ping"></div>
     <div class="graph-wrap net"><canvas id="net-graph"></canvas></div>
