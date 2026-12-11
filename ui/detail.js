@@ -13,7 +13,7 @@ const MAP_COLORS = ["#b0ffe0", "#b0e0ff", "#d0b0ff", "#ffe0b0", "#ffb0c0", "#80c
 const gb = (v) => `${fix(v / GB, 1)} GB`;
 const DETAIL = {
   cpu: (s) => ({
-    title: `> CPU :: ${(s.cpu?.name || "-").toUpperCase()}${s.cpu?.throttle ? `  // THROTTLING AT ${s.cpu.limit}°C${s.cpu.tctl != null ? " TCTL" : ""}` : ""}`,
+    title: `> CPU :: ${(s.cpu?.name || "-").toUpperCase()}${s.cpu?.throttle ? "  // THROTTLING" : ""}`,
     sensors: "cpu",
     procs: { list: (s.cpu?.users || []).map((x) => ({ ...x, v: `${fix(x.pct, 1)}%` })), head: ["LOAD"] },
     cards: [
@@ -215,7 +215,7 @@ function srcOf(key) {
 // -= Header with the range picker =-
 function renderRangeBar(log) {
   const pick = Object.entries(RANGES).map(([k]) => `<b class="rg${k === detailRange ? " on" : ""}" data-range="${k}">[ ${k.toUpperCase()} ]</b>`).join(" ");
-  const html = log ? "CLICK OR ESC TO CLOSE" : `GRAPHS: ${RANGES[detailRange]} ${pick} // R = RANGE // ESC TO CLOSE`;
+  const html = log ? "ESC TO CLOSE" : `${pick} // R // ESC`;
   const el = $("#d-range");
   if (el._html !== html) { el.innerHTML = html; el._html = html; }
 }

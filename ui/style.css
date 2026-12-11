@@ -208,9 +208,10 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
   background: #000; padding: 28px 40px; display: none; flex-direction: column; gap: 22px;
 }
 #detail.open { display: flex; }
-.d-head { display: flex; align-items: baseline; gap: 16px; font-size: 44px; color: var(--bright); padding-bottom: 12px; position: relative; }
+.d-head { display: flex; align-items: baseline; gap: 16px; font-size: 44px; color: var(--bright); padding-bottom: 12px; position: relative; white-space: nowrap; }
 .d-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--dash); background-size: 40px 2px; opacity: 0.5; }
-.d-head .dim { font-size: 22px; }
+.d-head .dim { font-size: 22px; flex: none; }
+#d-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .d-body { flex: 1; display: flex; gap: 22px; min-height: 0; }
 .d-main { flex: 1; display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 #d-procs { width: 500px; flex: none; background: var(--panel); border: 2px solid var(--frame); padding: 16px 20px; display: flex; flex-direction: column; gap: 3px; overflow: hidden; font-size: 21px; }
@@ -220,8 +221,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-procs .pr:hover { color: var(--bright); text-shadow: 0 0 10px currentColor; }
 #d-procs .pr.armed { color: var(--hot); animation: blink 0.6s steps(1) infinite; }
 #d-procs .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#d-procs .c { width: 7ch; text-align: right; color: var(--bright); }
-#d-procs .m { width: 8ch; text-align: right; color: var(--dim); }
+#d-procs .c { width: 8ch; text-align: right; color: var(--bright); white-space: nowrap; }
+#d-procs .m { width: 8ch; text-align: right; color: var(--dim); white-space: nowrap; }
 #d-procs .bar { width: 56px; height: 10px; --seg: 5px; --gap: 2px; }
 #d-procs .hint { margin-top: auto; padding-top: 8px; font-size: 16px; color: var(--dim); }
 #d-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; min-height: 0; }
