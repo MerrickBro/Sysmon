@@ -593,6 +593,9 @@ class FpsReader:
         self.own = set()
         self.own_time = 0
         self.focus = None
+        self.fg_new = (None, 0)
+        self.shown = None
+        self.seen = {}
 
     # -= Locate PresentMon =-
     def find(self):
@@ -691,8 +694,11 @@ class FpsReader:
         now = time.time()
         own = self.own_pids()
         fg = self.focused_pid()
-        if fg and fg not in own:
-            self.focus = fg
+        if fg and fg not in own and fg != self.focus:
+            if self.fg_new[0] != fg:
+                self.fg_new = (fg, now)
+            elif now - self.fg_new[1] >= 1.5:
+                self.focus = fg
         counts = {}
         with self.lock:
             for key, q in list(self.frames.items()):
@@ -712,15 +718,25 @@ class FpsReader:
                         break
                 fps = n * 1000 / total if total else 0
                 counts[pid] = max(counts.get(pid, 0), fps)
+            for pid in counts:
+                self.seen[pid] = (self.names.get(pid, "?"), now)
             live = {k[0] for k in self.frames}
             for pid in list(self.names):
                 if pid not in live:
                     del self.names[pid]
-            names = dict(self.names)
-        if not counts:
+        for pid, (_, t) in list(self.seen.items()):
+            if now - t > 10:
+                del self.seen[pid]
+        if self.focus in self.seen:
+            pid = self.focus
+        elif self.shown in counts:
+            pid = self.shown
+        elif counts:
+            pid = max(counts, key=counts.get)
+        else:
             return None, None
-        pid = self.focus if self.focus in counts else max(counts, key=counts.get)
-        return round(counts[pid]), names.get(pid, "?")
+        self.shown = pid
+        return round(counts.get(pid, 0)), self.seen[pid][0]
 
 
 # --== RAM CONSUMERS ==--
