@@ -271,7 +271,7 @@ function render(s) {
   $("#disk-count").textContent = `${disks.length} DRIVE${disks.length === 1 ? "" : "S"}`;
   const box = $("#disks");
   if (box.children.length !== disks.length) {
-    box.innerHTML = disks.map(() => `<div class="disk"><span class="k"></span><div class="bar"><i></i></div><span class="v"></span><span class="disk-sub"><span class="cap"></span><span>ACT <b class="act"></b></span><span>R <b class="rd"></b></span><span>W <b class="wr"></b></span></span></div>`).join("");
+    box.innerHTML = disks.map(() => `<div class="disk"><span class="k"></span><div class="bar"><i></i></div><span class="v"></span><span class="disk-sub"><span class="cap"></span><span class="lbl">ACT</span><b class="act"></b><span class="lbl">R</span><b class="rd"></b><span class="lbl">W</span><b class="wr"></b></span></div>`).join("");
   }
   disks.forEach((d, i) => {
     const el = box.children[i];
@@ -281,7 +281,9 @@ function render(s) {
     $(".cap", el).textContent = `${bytes(d.used)} / ${bytes(d.total)}`;
     const act = $(".act", el);
     act.textContent = d.active == null ? "--" : `${fix(d.active)}%`;
-    act.className = `act ${d.active >= 90 ? "hot" : d.active >= 50 ? "warn" : d.active >= 1 ? "busy" : ""}`;
+    const lvl = d.active >= 90 ? "hot" : d.active >= 50 ? "warn" : d.active >= 1 ? "busy" : "";
+    act.className = `act ${lvl}`;
+    $(".k", el).className = `k ${lvl}`;
     $(".rd", el).textContent = rate(d.read).join(" ").replace("/s", "");
     $(".wr", el).textContent = rate(d.write).join(" ").replace("/s", "");
   });
