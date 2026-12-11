@@ -198,7 +198,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 @keyframes alertPulse { 50% { border-color: var(--red); box-shadow: 0 0 24px -6px var(--red), inset 0 0 30px -16px var(--red); } }
 
 /* --== CLICKABLE PANELS ==-- */
-.p-cpu, .p-gpu, .p-net, .disk { cursor: pointer; }
+.p-cpu, .p-gpu, .p-net, .p-ram, .disk { cursor: pointer; }
 .p-cpu:hover, .p-gpu:hover, .p-net:hover { border-color: #4a5560; }
 .disk:hover .k { text-decoration: underline; }
 
@@ -211,12 +211,37 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .d-head { display: flex; align-items: baseline; gap: 16px; font-size: 44px; color: var(--bright); padding-bottom: 12px; position: relative; }
 .d-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--dash); background-size: 40px 2px; opacity: 0.5; }
 .d-head .dim { font-size: 22px; }
+.d-body { flex: 1; display: flex; gap: 22px; min-height: 0; }
+.d-main { flex: 1; display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+#d-procs { width: 500px; flex: none; background: var(--panel); border: 2px solid var(--frame); padding: 16px 20px; display: flex; flex-direction: column; gap: 3px; overflow: hidden; font-size: 21px; }
+#d-procs:empty { display: none; }
+#d-procs .ph { display: flex; gap: 12px; color: var(--muted); font-size: 18px; padding-bottom: 8px; margin-bottom: 6px; border-bottom: 2px solid var(--frame); }
+#d-procs .pr { display: flex; gap: 12px; align-items: center; cursor: pointer; color: var(--muted); }
+#d-procs .pr:hover { color: var(--bright); text-shadow: 0 0 10px currentColor; }
+#d-procs .pr.armed { color: var(--hot); animation: blink 0.6s steps(1) infinite; }
+#d-procs .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#d-procs .c { width: 7ch; text-align: right; color: var(--bright); }
+#d-procs .m { width: 8ch; text-align: right; color: var(--dim); }
+#d-procs .bar { width: 56px; height: 10px; --seg: 5px; --gap: 2px; }
+#d-procs .hint { margin-top: auto; padding-top: 8px; font-size: 16px; color: var(--dim); }
 #d-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; min-height: 0; }
-.d-card { background: var(--panel); border: 2px solid var(--frame); padding: 16px 22px; display: flex; flex-direction: column; min-height: 0; }
-.d-card .d-top { display: flex; align-items: baseline; gap: 14px; font-size: 26px; }
+.d-card { min-width: 0; background: var(--panel); border: 2px solid var(--frame); padding: 16px 22px; display: flex; flex-direction: column; min-height: 0; }
+.d-card .d-top { display: flex; align-items: baseline; gap: 14px; font-size: 26px; white-space: nowrap; }
 .d-card .d-top .k { flex: 1; }
-.d-card .d-now { font-size: 40px; color: var(--bright); }
-.d-card .d-mm { font-size: 18px; color: var(--dim); }
+.d-card .d-now { font-size: 36px; color: var(--bright); }
+.d-card .d-mm { font-size: 16px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.d-card .d-meter { height: 14px; margin-top: 10px; }
+.d-card.wide { grid-column: 1 / -1; }
+.d-legend { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 17px; color: var(--muted); padding-top: 8px; }
+.d-legend:empty { display: none; }
+.d-legend i { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -1px; }
+.d-legend i.free { border: 1px solid rgba(176, 224, 255, 0.3); }
+#d-grid[data-layout="ram"] { grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr 1.25fr; }
+#d-procs .sw { width: 10px; height: 18px; flex: none; }
+#d-procs .pr.hov { color: var(--bright); }
+#d-procs .pr.susp .n { color: var(--red); }
+#d-procs .m.up { color: var(--up); }
+#d-procs .m.ok { color: var(--ok); }
 .d-card .graph-wrap { flex: 1; margin-top: 8px; border: none; border-top: 2px solid var(--frame); position: relative; min-height: 0; }
 .d-card .graph-wrap canvas { position: absolute; inset: 0; }
 #d-sens { columns: 3; column-gap: 40px; font-size: 18px; color: var(--muted); max-height: 260px; overflow: hidden; }
@@ -297,3 +322,5 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 
 /* --== BOTTOM ROW ==-- */
 .p-ram h2, .p-net h2, .p-disk h2 { font-size: 34px; margin-bottom: 16px; padding-bottom: 10px; }
+.d-body:has(#d-procs:not(:empty)) #d-sens { columns: 2; }
+#d-grid[data-layout="ram"] .d-now { font-size: 30px; }

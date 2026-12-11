@@ -2,6 +2,7 @@
   "monitor": 2,
   "fullscreen": true,
   "on_top": false,
+  "tray": true,
   "refresh_ms": 1000,
   "lhm_url": "http://localhost:8085/data.json",
   "ram_label": "",

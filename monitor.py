@@ -35,6 +35,7 @@ DEFAULT_CONFIG = {
     "monitor": 2,
     "fullscreen": True,
     "on_top": False,
+    "tray": True,
     "width": 1920,
     "height": 1080,
     "ram_label": "",
@@ -415,8 +416,78 @@ class CpuWatch:
             seen[proc.pid] = cached
             totals[name] = totals.get(name, 0) + pct
         self.procs = seen
-        ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:5]
+        ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:30]
         return [{"name": n, "pct": p} for n, p in ranked]
+
+
+# --== GPU USERS (PDH) ==--
+
+class PDH_FMT_COUNTERVALUE_ITEM_W(ctypes.Structure):
+    _fields_ = [("szName", ctypes.c_wchar_p), ("FmtValue", PDH_FMT_COUNTERVALUE)]
+
+
+class GpuWatch:
+    PID_RE = re.compile(r"pid_(\d+)_.*engtype_([\w ]+)", re.I)
+
+    def __init__(self):
+        self.query = None
+        if not IS_WIN:
+            return
+        self.pdh = ctypes.windll.pdh
+        self.pdh.PdhGetFormattedCounterArrayW.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong),
+                                                         ctypes.POINTER(ctypes.c_ulong), ctypes.c_void_p]
+        handle = ctypes.c_void_p()
+        if self.pdh.PdhOpenQueryW(None, None, ctypes.byref(handle)) != 0:
+            return
+        self.query = handle
+        self.util = ctypes.c_void_p()
+        self.mem = ctypes.c_void_p()
+        self.pdh.PdhAddEnglishCounterW(handle, "\\GPU Engine(*)\\Utilization Percentage", None, ctypes.byref(self.util))
+        self.pdh.PdhAddEnglishCounterW(handle, "\\GPU Process Memory(*)\\Dedicated Usage", None, ctypes.byref(self.mem))
+        self.pdh.PdhCollectQueryData(handle)
+
+    # -= Read a wildcard counter as name -> value =-
+    def array(self, counter):
+        size, count = ctypes.c_ulong(0), ctypes.c_ulong(0)
+        fmt = 0x00000200 | 0x00008000
+        self.pdh.PdhGetFormattedCounterArrayW(counter, fmt, ctypes.byref(size), ctypes.byref(count), None)
+        if not size.value:
+            return []
+        buf = (ctypes.c_byte * size.value)()
+        if self.pdh.PdhGetFormattedCounterArrayW(counter, fmt, ctypes.byref(size), ctypes.byref(count), buf) != 0:
+            return []
+        items = ctypes.cast(buf, ctypes.POINTER(PDH_FMT_COUNTERVALUE_ITEM_W))
+        return [(items[i].szName or "", items[i].FmtValue.doubleValue) for i in range(count.value)]
+
+    # -= Programs by GPU load and VRAM =-
+    def read(self, names):
+        if not self.query:
+            return []
+        self.pdh.PdhCollectQueryData(self.query)
+        engines, vram = {}, {}
+        for inst, val in self.array(self.util):
+            m = self.PID_RE.search(inst)
+            if m:
+                key = (int(m.group(1)), m.group(2).strip())
+                engines[key] = engines.get(key, 0) + val
+        for inst, val in self.array(self.mem):
+            m = re.search(r"pid_(\d+)", inst, re.I)
+            if m:
+                pid = int(m.group(1))
+                vram[pid] = vram.get(pid, 0) + val
+        per_pid = {}
+        for (pid, _), val in engines.items():
+            per_pid[pid] = max(per_pid.get(pid, 0), val)
+        totals = {}
+        for pid in set(per_pid) | set(vram):
+            name = names.get(pid)
+            if not name:
+                continue
+            t = totals.setdefault(name, {"name": name, "pct": 0.0, "vram": 0.0})
+            t["pct"] += per_pid.get(pid, 0)
+            t["vram"] += vram.get(pid, 0)
+        ranked = sorted(totals.values(), key=lambda t: (t["pct"], t["vram"]), reverse=True)
+        return [t for t in ranked if t["pct"] >= 0.1 or t["vram"] >= 1048576][:30]
 
 
 # --== FPS (PRESENTMON) ==--
@@ -530,6 +601,10 @@ class ProcWatch:
         self.pids = pids
         return totals
 
+    # -= pid -> program name from the last snapshot =-
+    def pid_names(self):
+        return {pid: name for name, pids in self.pids.items() for pid in pids}
+
     # -= True when every process of a program is suspended =-
     def suspended(self, name):
         states = []
@@ -576,12 +651,14 @@ class ProcWatch:
                 delta = used - old.get(name, 0)
                 if delta > rise[1]:
                     rise = (name, delta)
-        ranked = sorted(cur.items(), key=lambda kv: kv[1], reverse=True)[:6]
+        full = sorted(cur.items(), key=lambda kv: kv[1], reverse=True)
+        ranked = full[:6]
         shown = {n for n, _ in ranked} | ({rise[0]} if rise[0] else set())
         frozen = sorted(n for n in shown if self.suspended(n))
         return {"top": top[0], "top_bytes": top[1], "rise": rise[0], "rise_bytes": rise[1],
                 "rise_total": cur.get(rise[0], 0) if rise[0] else 0,
                 "list": [{"name": n, "bytes": b} for n, b in ranked],
+                "all": [{"name": n, "bytes": b, "delta": b - old.get(n, b), "count": len(self.pids.get(n, []))} for n, b in full[:30]],
                 "suspended": frozen}
 
 
@@ -597,6 +674,7 @@ class Collector:
         self.procs = ProcWatch(3)
         STATE["procs"] = self.procs
         self.cpu_users = CpuWatch()
+        self.gpu_users = GpuWatch()
         self.pinger = Pinger(cfg.get("ping_hosts") or [])
         self.last_ip = None
         self.sensors = {}
@@ -734,14 +812,22 @@ class Collector:
                      "board_temp": board_temp, "hostname": socket.gethostname(), "uptime": uptime},
             "fps": {"fps": fps, "app": fps_app, "hz": refresh_rate(), "status": self.fps.status},
             "cpu": {**cpu, "threads": psutil.cpu_percent(None, percpu=True), "users": self.cpu_users.read()},
-            "gpu": gpu,
+            "gpu": {**gpu, "users": self.gpu_users.read(self.procs.pid_names())} if gpu else None,
             "ram": {"load": mem.percent, "used": mem.used, "free": mem.available,
-                    "total": mem.total, "label": cfg["ram_label"]},
+                    "total": mem.total, "label": cfg["ram_label"], **self.swap()},
             "procs": self.procs.read(),
             "net": {**self.network(), "ping": self.pinger.read()},
             "disks": self.storage(),
             "admin": is_admin(),
         }
+
+    # -= Page file use =-
+    def swap(self):
+        try:
+            sw = psutil.swap_memory()
+            return {"swap_used": sw.used, "swap_total": sw.total, "procs": len(psutil.pids())}
+        except Exception:
+            return {}
 
     # -= Loop forever =-
     def loop(self):
@@ -779,11 +865,13 @@ class DemoCollector(Collector):
             "fps": {"fps": int(w(119, 14)), "app": "game.exe", "hz": 240, "status": "on"},
             "cpu": {"name": "Ryzen 9 5900X", "load": w(27, 10), "temp": w(61, 3), "clock": w(4675, 60), "power": w(92.9, 6), "fan": 1000, "cores": 24,
                     "threads": [max(0, w(25, 50)) for _ in range(16)],
-                    "users": [{"name": "game.exe", "pct": w(14, 4)}, {"name": "chrome.exe", "pct": w(5, 3)}, {"name": "Discord.exe", "pct": 2.1}]},
-            "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": 92, "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "vram_used": 5943, "vram_total": 16368},
-            "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800"},
+                    "users": [{"name": "game.exe", "pct": w(14, 4)}, {"name": "chrome.exe", "pct": w(5, 3)}, {"name": "Discord.exe", "pct": 2.1}, {"name": "Spotify.exe", "pct": 1.2}, {"name": "explorer.exe", "pct": 0.4}, {"name": "svchost.exe", "pct": 0.3}]},
+            "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": 92, "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "vram_used": 5943, "vram_total": 16368,
+                    "users": [{"name": "game.exe", "pct": w(88, 6), "vram": 4.1 * 2**30}, {"name": "dwm.exe", "pct": 3.2, "vram": 310 * 2**20}, {"name": "chrome.exe", "pct": 1.4, "vram": 520 * 2**20}, {"name": "Discord.exe", "pct": 0.6, "vram": 140 * 2**20}]},
+            "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800", "swap_used": w(2.1, 0.2) * 2**30, "swap_total": 8 * 2**30, "procs": 214},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
-                    "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("pythonw.exe", 96))], "suspended": ["Spotify.exe"]},
+                    "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("pythonw.exe", 96))], "suspended": ["Spotify.exe"],
+                    "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svchost.exe", 1450, 0, 78), ("pythonw.exe", 96, 0, 1))]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1],
                     "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1)}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8)}]},
             "admin": False,
@@ -950,6 +1038,58 @@ def set_icon(hwnd):
             user32.SendMessageW(hwnd, 0x80, ctypes.c_void_p(which), hicon)
 
 
+# -= Drop the taskbar button so only the tray icon shows =-
+def hide_taskbar(hwnd):
+    if not (IS_WIN and hwnd and CFG.get("tray", True)):
+        return
+    user32 = ctypes.windll.user32
+    user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+    user32.GetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    user32.SetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
+    user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    ex = user32.GetWindowLongPtrW(hwnd, -20)
+    want = (ex | 0x80) & ~0x40000
+    if want != ex:
+        user32.ShowWindow(hwnd, 0)
+        user32.SetWindowLongPtrW(hwnd, -20, want)
+        user32.ShowWindow(hwnd, 8)
+        log("TASKBAR BUTTON HIDDEN")
+
+
+# -= Bring the window to the front =-
+def raise_window():
+    if not IS_WIN:
+        return
+    user32 = ctypes.windll.user32
+    user32.FindWindowW.restype = ctypes.c_void_p
+    user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+    hwnd = user32.FindWindowW(None, TITLE)
+    if hwnd:
+        user32.ShowWindow(ctypes.c_void_p(hwnd), 5)
+        user32.SetForegroundWindow(hwnd)
+
+
+# -= Notification area icon =-
+def tray_loop(api):
+    try:
+        import pystray
+        from PIL import Image
+    except ImportError:
+        log("TRAY OFF: pystray or Pillow missing")
+        return
+    def quit_app(icon, _item):
+        icon.stop()
+        api.close()
+    menu = pystray.Menu(
+        pystray.MenuItem("Show", lambda *_: raise_window(), default=True),
+        pystray.MenuItem("Next monitor", lambda *_: api.next_monitor()),
+        pystray.MenuItem("Quit", quit_app),
+    )
+    icon = pystray.Icon("MerrickBroSysmon", Image.open(ICON_PATH), TITLE, menu)
+    log("TRAY ICON ON")
+    icon.run()
+
+
 class Api:
     def __init__(self):
         self.current = None
@@ -971,6 +1111,7 @@ class Api:
             user32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_uint]
             hwnd = user32.FindWindowW(None, TITLE)
             set_icon(hwnd)
+            hide_taskbar(hwnd)
             if hwnd:
                 after = ctypes.c_void_p(-1) if CFG["on_top"] else None
                 ok = user32.SetWindowPos(hwnd, after, mon["x"], mon["y"], mon["w"], mon["h"], 0x0040)
@@ -1069,6 +1210,8 @@ def open_window(cfg, url):
 
     def on_shown():
         threading.Thread(target=hotkey_loop, args=(api, win, cfg.get("hotkey")), daemon=True).start()
+        if IS_WIN and cfg.get("tray", True):
+            threading.Thread(target=tray_loop, args=(api,), daemon=True).start()
         if mon and cfg["fullscreen"]:
             time.sleep(0.3)
             api.place(mon)
@@ -1076,7 +1219,10 @@ def open_window(cfg, url):
             api.current = mon
             win.move(mon["x"], mon["y"])
             if IS_WIN:
-                set_icon(ctypes.windll.user32.FindWindowW(None, TITLE))
+                ctypes.windll.user32.FindWindowW.restype = ctypes.c_void_p
+                hwnd = ctypes.windll.user32.FindWindowW(None, TITLE)
+                set_icon(hwnd)
+                hide_taskbar(hwnd)
 
     webview.start(on_shown)
     return True
