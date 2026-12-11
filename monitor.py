@@ -1001,6 +1001,8 @@ class FpsReader:
                "voicemoddesktop.exe", "slack.exe", "teams.exe", "ms-teams.exe", "notepad.exe", "windowsterminal.exe", "sysmon.exe",
                "epicgameslauncher.exe", "battle.net.exe", "riotclientux.exe", "epicwebhelper.exe", "lghub.exe", "icue.exe"}
 
+    WINDOW = 1000
+
     def __init__(self, exe):
         self.exe = exe
         self.frames = {}
@@ -1176,9 +1178,9 @@ class FpsReader:
                 for _, ms in reversed(q):
                     total += ms
                     n += 1
-                    if total >= 500:
+                    if total >= self.WINDOW:
                         break
-                fps = n * 1000 / total if total else 0
+                fps = n * 1000 / max(total, self.WINDOW)
                 counts[pid] = max(counts.get(pid, 0), fps)
             for pid in counts:
                 self.seen[pid] = (self.names.get(pid, "?"), now)

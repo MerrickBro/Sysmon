@@ -689,7 +689,7 @@ function recordLong(s) {
   pushLong("gpu.load", g.load); pushLong("gpu.temp", g.temp); pushLong("gpu.clock", g.clock); pushLong("gpu.power", g.power);
   pushLong("gpu.hot", g.hotspot); pushLong("gpu.fan", g.fan_pct); pushLong("gpu.mem", g.mem_clock);
   pushLong("net.down", n.down); pushLong("net.up", n.up);
-  pushLong("fps", s.fps?.fps);
+  pushLong("fps", s.fps?.status === "on" ? s.fps.fps ?? 0 : null);
   const o = s.obs?.status === "on" ? s.obs : {};
   pushLong("obs.render", o.render_ps); pushLong("obs.encode", o.encode_ps); pushLong("obs.drop", o.drop_ps);
   pushLong("obs.kbps", o.kbps); pushLong("obs.cpu", o.cpu); pushLong("obs.frame", o.frame_ms);
@@ -699,8 +699,8 @@ function recordLong(s) {
   const apps = Object.fromEntries(((s.fps || {}).apps || []).filter((a) => a.fps >= 1).slice(0, 8).map((a) => [`fpsapp.${a.name}`, a.fps]));
   for (const k of Object.keys(apps)) if (!long[k]) long[k] = Array(Math.min(longCount - 1, LONG)).fill(null);
   for (const k of Object.keys(long)) if (k.startsWith("fpsapp.")) {
-    pushLong(k, apps[k]);
-    if (!long[k].some((v) => v != null)) delete long[k];
+    pushLong(k, apps[k] ?? 0);
+    if (!long[k].some((v) => v > 0)) delete long[k];
   }
   (s.disks || []).forEach((d) => {
     const k = d.mount.slice(0, 2);
