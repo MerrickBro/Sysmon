@@ -366,8 +366,13 @@ class DiskActivity:
         fresh = [l for l in letters if l not in self.drives]
         for letter in fresh:
             self.add(letter)
+        now = time.time()
+        if not fresh and now - getattr(self, "at", 0) < 0.97:
+            return getattr(self, "cache", {})
+        self.at = now
         self.pdh.PdhCollectQueryData(self.query)
         if fresh:
+            self.cache = {}
             return {}
         out = {}
         for letter in letters:
@@ -378,6 +383,7 @@ class DiskActivity:
                 "read": self.value(c["read"]) if "read" in c else None,
                 "write": self.value(c["write"]) if "write" in c else None,
             }
+        self.cache = out
         return out
 
 
@@ -1243,12 +1249,17 @@ class Collector:
     def io_fallback(self, out):
         io = psutil.disk_io_counters()
         now = time.time()
+        if self.disk_prev and now - self.disk_prev[0] < 0.97:
+            if out:
+                out[0]["read"], out[0]["write"] = self.disk_prev[3:5]
+            return
         if io and self.disk_prev and out:
             dt = max(now - self.disk_prev[0], 0.001)
             out[0]["read"] = (io.read_bytes - self.disk_prev[1]) / dt
             out[0]["write"] = (io.write_bytes - self.disk_prev[2]) / dt
         if io:
-            self.disk_prev = (now, io.read_bytes, io.write_bytes)
+            rates = (out[0]["read"], out[0]["write"]) if out else (None, None)
+            self.disk_prev = (now, io.read_bytes, io.write_bytes, *rates)
 
     # -= Build one snapshot =-
     def collect(self):
