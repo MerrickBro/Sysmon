@@ -28,6 +28,10 @@ for proc in psutil.process_iter(["name", "ppid"]):
         bad.append((proc.pid, row[0], table.parents.get(proc.pid), proc.info))
 print("MISMATCHES", bad)
 assert ok > 20 and len(bad) <= max(3, ok // 20), (ok, bad)
+mine = table.rows[os.getpid()][1]
+uss = psutil.Process().memory_full_info().uss
+print(f"OWN PRIVATE WORKING SET: NT {mine / 2**20:.1f} MB, psutil uss {uss / 2**20:.1f} MB")
+assert abs(mine - uss) < max(8 * 2**20, uss * 0.25), (mine, uss)
 t0 = time.perf_counter()
 for _ in range(20):
     table.scan()

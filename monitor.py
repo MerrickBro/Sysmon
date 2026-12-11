@@ -536,15 +536,15 @@ class ProcTable:
             break
         return self.parse(self.buf, min(need.value or self.size, self.size))
 
-    # -= Walk SYSTEM_PROCESS_INFORMATION entries (x64 layout) in place =-
-    ENTRY = struct.Struct("<II24xQQQH6xQ8xQQ48xQ")
+    # -= Walk SYSTEM_PROCESS_INFORMATION entries (x64 layout) in place; memory is the private working set, as in Task Manager =-
+    ENTRY = struct.Struct("<IIQ16xQQQH6xQ8xQQ48xQ")
     THREAD = struct.Struct("<II")
 
     def parse(self, buf, end):
         off, rows, parents, created = 0, {}, {}, {}
         entry, thread = self.ENTRY.unpack_from, self.THREAD.unpack_from
         while off + 152 <= end:
-            nxt, nthreads, born, user, kernel, nlen, nptr, pid, parent, rss = entry(buf, off)
+            nxt, nthreads, private, born, user, kernel, nlen, nptr, pid, parent, ws = entry(buf, off)
             name = ctypes.string_at(nptr, nlen).decode("utf-16-le", "replace") if nptr and nlen else ""
             parents[pid] = parent
             created[pid] = born
@@ -554,7 +554,7 @@ class ProcTable:
                 if to + 8 > end or thread(buf, to) != (5, 5):
                     susp = False
                     break
-            rows[pid] = (name, rss, (user + kernel) / 1e7, susp)
+            rows[pid] = (name, private or ws, (user + kernel) / 1e7, susp)
             if not nxt:
                 break
             off += nxt
@@ -569,7 +569,7 @@ class ProcTable:
             parents[proc.pid] = info.get("ppid") or 0
             created[proc.pid] = info.get("create_time") or 0
             mem, ct = info.get("memory_info"), info.get("cpu_times")
-            rows[proc.pid] = (info.get("name") or "", mem.rss if mem else 0,
+            rows[proc.pid] = (info.get("name") or "", (getattr(mem, "private", 0) or mem.rss) if mem else 0,
                               (ct.user + ct.system) if ct else 0.0, False)
         self.parents, self.created = parents, created
         return rows
