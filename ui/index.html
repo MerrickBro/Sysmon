@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MerrickBro Monitor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="boot"><pre id="boot-text"></pre><div id="boot-bar"><span></span></div></div>
+
+<main id="screen">
+  <header class="titlebar">
+    <span class="prompt">&gt; MERRICKBRO</span><span class="dim">//</span><span>SYSMON</span>
+    <span class="spacer"></span>
+    <span id="link" class="tag">[ LINK ]</span>
+    <span id="host" class="dim">-</span>
+    <span class="dim">UP</span><span id="uptime">-</span>
+  </header>
+
+  <section class="panel p-clock">
+    <div class="clock"><span id="hhmm">--:--</span><span id="ss" class="sec">--</span><span class="cursor">_</span></div>
+    <div class="clock-side">
+      <div class="kv date-row"><span id="day" class="k">-</span><span id="date" class="v">-</span></div>
+      <div class="kv"><span class="k">BOARD</span><span id="board" class="v ellip">-</span></div>
+      <div class="kv"><span class="k">TEMP</span><span id="board-temp" class="v">-</span></div>
+    </div>
+  </section>
+
+  <section class="panel p-fps">
+    <div class="fps-num">
+      <div><span id="fps" class="big hi">---</span><span class="unit">FPS</span></div>
+      <div class="fps-meta"><span id="hz">-- HZ</span><span id="vram">---- MB</span></div>
+      <div id="fps-app" class="dim ellip">&gt; NO FRAMES</div>
+    </div>
+    <div class="graph-wrap"><canvas id="fps-graph"></canvas><span class="g-top" id="fps-max">200</span><span class="g-bot">0</span></div>
+  </section>
+
+  <section class="panel p-cpu" id="cpu">
+    <h2><span class="prompt">&gt; CPU</span><span class="dim">::</span><span class="name" id="cpu-name">-</span></h2>
+    <div class="hw-body">
+      <div class="gauge"><svg viewBox="0 0 300 300"></svg>
+        <div class="g-center"><div><span class="g-val">--</span><span class="g-pct">%</span></div><div class="g-watt">-- W</div><div class="g-lbl">LOAD</div></div>
+      </div>
+      <div class="rows">
+        <div class="row" data-k="temp"><div class="bar"><i></i></div><div class="kv"><span class="k">TEMPERATURE</span><span class="v">-</span></div></div>
+        <div class="row" data-k="clock"><div class="bar"><i></i></div><div class="kv"><span class="k">CLOCK</span><span class="v">-</span></div></div>
+        <div class="row" data-k="fan"><div class="bar"><i></i></div><div class="kv"><span class="k">FAN</span><span class="v">-</span></div></div>
+      </div>
+    </div>
+    <div class="spark"><canvas></canvas><span class="dim">LOAD // 120S</span></div>
+  </section>
+
+  <section class="panel p-gpu" id="gpu">
+    <h2><span class="prompt">&gt; GPU</span><span class="dim">::</span><span class="name" id="gpu-name">-</span></h2>
+    <div class="hw-body">
+      <div class="gauge"><svg viewBox="0 0 300 300"></svg>
+        <div class="g-center"><div><span class="g-val">--</span><span class="g-pct">%</span></div><div class="g-watt">-- W</div><div class="g-lbl">LOAD</div></div>
+      </div>
+      <div class="rows">
+        <div class="row" data-k="temp"><div class="bar"><i></i></div><div class="kv"><span class="k">TEMPERATURE</span><span class="v">-</span></div></div>
+        <div class="row" data-k="clock"><div class="bar"><i></i></div><div class="kv"><span class="k">CLOCK</span><span class="v">-</span></div></div>
+        <div class="row" data-k="fan"><div class="bar"><i></i></div><div class="kv"><span class="k">FAN</span><span class="v">-</span></div></div>
+      </div>
+    </div>
+    <div class="spark"><canvas></canvas><span class="dim">LOAD // 120S</span></div>
+  </section>
+
+  <section class="panel p-ram">
+    <h2><span class="prompt">&gt; RAM</span><span class="dim">::</span><span class="name" id="ram-label">-</span></h2>
+    <div class="row wide" id="ram-row"><span class="k">LOAD</span><div class="bar"><i></i></div><span class="v big2" id="ram-pct">--%</span></div>
+    <div class="split">
+      <div class="kv"><span class="k">USED</span><span class="v" id="ram-used">-</span></div>
+      <div class="kv"><span class="k">FREE</span><span class="v" id="ram-free">-</span></div>
+      <div class="kv"><span class="k">TOTAL</span><span class="v" id="ram-total">-</span></div>
+    </div>
+  </section>
+
+  <section class="panel p-net">
+    <h2><span class="prompt">&gt; NET</span><span class="dim">::</span><span class="name" id="net-name">-</span><span class="spacer"></span><span class="dim small" id="net-ip">-</span></h2>
+    <div class="net-rates">
+      <div class="rate"><span class="arrow hi">&darr;</span><span id="net-down" class="big2">-</span><span id="net-down-u" class="unit2 hi">MB/s</span><span class="dim">DOWN</span><span class="tot" id="net-dt">-</span></div>
+      <div class="rate"><span class="arrow up">&uarr;</span><span id="net-up" class="big2">-</span><span id="net-up-u" class="unit2 up">MB/s</span><span class="dim">UP</span><span class="tot" id="net-ut">-</span></div>
+    </div>
+    <div class="graph-wrap net"><canvas id="net-graph"></canvas></div>
+  </section>
+
+  <section class="panel p-disk">
+    <h2><span class="prompt">&gt; STORAGE</span><span class="dim">::</span><span class="name" id="disk-count">-</span></h2>
+    <div id="disks"></div>
+  </section>
+</main>
+
+<div id="scan"></div>
+<script src="app.js"></script>
+</body>
+</html>

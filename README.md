@@ -1,2 +1,53 @@
-# Sysmon
-My own system monitor, in my terminal theme
+# MerrickBro Sysmon
+
+A fullscreen system monitor in the MerrickBro Terminal style, made for a 1920x1080 side monitor.
+Clock, FPS with a frame graph, CPU and GPU load / temperature / clock / fan / power, RAM, network and drives.
+
+![Preview](previews/demo.png)
+
+## --== How it works ==--
+
+- `monitor.py` collects stats once a second and serves the page in `ui/` on `http://127.0.0.1:8790`.
+- CPU load, RAM, network and drives come from `psutil` and always work.
+- Temperatures, clocks, fans, power and GPU stats come from **LibreHardwareMonitor**'s built-in web server.
+- FPS comes from **PresentMon** (optional).
+- The window is a borderless fullscreen `pywebview` window on the monitor set in `config.json`.
+
+## --== Setup ==--
+
+1. Install Python 3.10 or newer from python.org (tick "Add to PATH").
+2. Run `setup.bat` once.
+3. Install [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases), run it as admin, then:
+   - `Options > Remote Web Server > Run` (port 8085)
+   - `Options > Run On Windows Startup`, `Start Minimized`, `Minimize To Tray`
+4. Optional FPS: download the PresentMon console exe from [PresentMon releases](https://github.com/GameTechDev/PresentMon/releases), rename it to `PresentMon.exe` and put it in `tools/`. FPS needs the monitor to run as admin.
+5. Run `start.bat`. `Esc` closes the window.
+
+## --== Config ==--
+
+`config.json`:
+
+| Key | What it does |
+| --- | --- |
+| `monitor` | Monitor number, 1 = primary. Set to your third screen. |
+| `fullscreen` | Borderless fullscreen on that monitor. |
+| `on_top` | Keep above other windows. |
+| `ram_label` | Text beside RAM, like `DDR4-3800`. Blank shows the size. |
+| `board_label` | Override the motherboard name. |
+| `cpu_fan` | Exact LHM fan name for the CPU fan, like `Fan #2`. |
+| `nic` | Network adapter name. Blank picks the busiest one. |
+| `drives` | Drives to show, like `["C:\\", "D:\\"]`. Blank shows up to 4. |
+| `temp_warn`, `temp_hot` | Where temperature bars turn amber and pink. |
+
+Run `list-sensors.bat` to see every sensor name LHM reports, for `cpu_fan` and friends.
+
+## --== Other scripts ==--
+
+- `demo.bat`: fake data, to check the look.
+- `autostart.bat`: adds a logon task that runs the monitor with admin rights (run it as admin).
+- `python monitor.py --browser`: open in the browser instead of a window.
+- `python monitor.py --monitor 2`: override the monitor number once.
+
+## --== Font ==--
+
+The page uses the 3270 font if it is installed, then `ui/fonts/3270-Regular.woff2`, then the copy on merrickbro.org.
