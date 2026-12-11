@@ -386,7 +386,7 @@ function topUser(sel, users) {
 function renderPing(list) {
   $("#net-ping").innerHTML = list.map((p) => {
     const cls = p.ms == null ? "down" : p.ms >= 80 ? "bad" : "";
-    return `<span>PING ${p.name} <b class="${cls}">${p.ms == null ? "LOST" : `${fix(p.ms, p.ms < 10 ? 1 : 0)} ms`}</b></span>`;
+    return `<span>PING ${p.name} <b class="${cls}">${p.ms == null ? "LOST" : p.ms < 0.1 ? "<1 ms" : `${fix(p.ms, p.ms < 10 ? 1 : 0)} ms`}</b></span>`;
   }).join("");
   const last = list[list.length - 1];
   push(hist.ping, last ? last.ms : null);
