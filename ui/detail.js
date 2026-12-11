@@ -484,13 +484,28 @@ function renderDetailProcs(p) {
     const armedRow = detailArmed === x.name;
     const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", hungs.has(x.name) ? "hung" : "", detailHover === x.name ? "hov" : ""].join(" ");
     return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="n">${prog(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
-  }).join("");
-  const html = head + `<div class="rows">${rows || `<div class="dim">${p.empty || "NO DATA"}</div>`}</div>` + `<div class="hint">${list.length} PROGRAMS // SCROLL // CLICK TWICE TO KILL</div>`;
-  if (box._html !== html) {
-    const at = $(".rows", box)?.scrollTop || 0;
-    box.innerHTML = html; box._html = html;
-    $(".rows", box).scrollTop = at;
+  });
+  if (!rows.length) rows.push(`<div class="dim">${p.empty || "NO DATA"}</div>`);
+  if (box._html !== "list") {
+    box.innerHTML = '<div class="ph"></div><div class="rows"></div><div class="hint"></div>';
+    box._html = "list";
   }
+  const [headEl, rowsEl, hintEl] = box.children;
+  if (headEl._html !== head) { headEl.outerHTML = head; box.children[0]._html = head; }
+  setText(hintEl, `${list.length} PROGRAMS // SCROLL // CLICK TWICE TO KILL`);
+  patchRows(rowsEl, rows);
+}
+
+// -= Update only the rows that changed, so the list never rebuilds under a scroll =-
+function patchRows(el, rows) {
+  const old = el._rows || [];
+  rows.forEach((html, i) => {
+    if (old[i] === html) return;
+    const cur = el.children[i];
+    if (cur) cur.outerHTML = html; else el.insertAdjacentHTML("beforeend", html);
+  });
+  while (el.children.length > rows.length) el.lastElementChild.remove();
+  el._rows = rows;
 }
 
 // -= Block map of RAM by program =-

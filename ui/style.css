@@ -256,7 +256,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-procs .c.up { color: var(--up); }
 #d-procs .c.ok { color: var(--ok); }
 #d-procs .n em { font-style: normal; color: var(--dim); }
-#d-procs .rows { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; scrollbar-color: var(--frame) transparent; padding-right: 6px; }
+#d-procs .rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; scrollbar-color: var(--frame) transparent; padding-right: 6px; }
 #d-procs .bar { width: 44px; height: 9px; flex: none; --seg: 5px; --gap: 2px; }
 #d-procs .hint { margin-top: auto; padding-top: 8px; font-size: 16px; color: var(--dim); }
 #d-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; min-height: 0; }
