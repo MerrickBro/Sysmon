@@ -504,7 +504,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-procs .find:focus-within { color: var(--ok); border-bottom-color: var(--ok); }
 
 .pblock.top { position: relative; }
-.picon { position: absolute; right: 0; top: 19px; width: 48px; height: 48px; opacity: 0; transition: opacity 0.2s; pointer-events: none; filter: drop-shadow(0 0 8px rgba(176, 224, 255, 0.25)); }
+.picon { position: absolute; right: 0; top: 7px; width: 48px; height: 48px; opacity: 0; transition: opacity 0.2s; pointer-events: none; filter: drop-shadow(0 0 8px rgba(176, 224, 255, 0.25)); }
 .picon.on { opacity: 1; }
 .pblock.top:has(.picon.on) .pbig { padding-right: 60px; }
 #d-tip { right: 582px; }
