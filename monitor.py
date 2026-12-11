@@ -505,6 +505,176 @@ class CpuWatch:
         return [{"name": n, "pct": min(100.0, p)} for n, p in ranked]
 
 
+# --== NETWORK PER PROGRAM ==--
+
+class GUID(ctypes.Structure):
+    _fields_ = [("d1", ctypes.c_uint32), ("d2", ctypes.c_ushort), ("d3", ctypes.c_ushort), ("d4", ctypes.c_ubyte * 8)]
+
+
+class EVENT_TRACE_PROPERTIES(ctypes.Structure):
+    _fields_ = [("BufferSize", ctypes.c_uint32), ("ProviderId", ctypes.c_uint32), ("HistoricalContext", ctypes.c_ulonglong),
+                ("TimeStamp", ctypes.c_longlong), ("Guid", GUID), ("ClientContext", ctypes.c_uint32), ("Flags", ctypes.c_uint32),
+                ("LogBufferSize", ctypes.c_uint32), ("MinimumBuffers", ctypes.c_uint32), ("MaximumBuffers", ctypes.c_uint32),
+                ("MaximumFileSize", ctypes.c_uint32), ("LogFileMode", ctypes.c_uint32), ("FlushTimer", ctypes.c_uint32),
+                ("EnableFlags", ctypes.c_uint32), ("AgeLimit", ctypes.c_int32), ("NumberOfBuffers", ctypes.c_uint32),
+                ("FreeBuffers", ctypes.c_uint32), ("EventsLost", ctypes.c_uint32), ("BuffersWritten", ctypes.c_uint32),
+                ("LogBuffersLost", ctypes.c_uint32), ("RealTimeBuffersLost", ctypes.c_uint32), ("LoggerThreadId", ctypes.c_void_p),
+                ("LogFileNameOffset", ctypes.c_uint32), ("LoggerNameOffset", ctypes.c_uint32)]
+
+
+class EVENT_TRACE_LOGFILEW(ctypes.Structure):
+    _fields_ = [("LogFileName", ctypes.c_wchar_p), ("LoggerName", ctypes.c_wchar_p), ("CurrentTime", ctypes.c_longlong),
+                ("BuffersRead", ctypes.c_uint32), ("ProcessTraceMode", ctypes.c_uint32), ("CurrentEvent", ctypes.c_ulonglong * 11),
+                ("LogfileHeader", ctypes.c_ulonglong * 35), ("BufferCallback", ctypes.c_void_p), ("BufferSize", ctypes.c_uint32),
+                ("Filled", ctypes.c_uint32), ("EventsLost", ctypes.c_uint32), ("EventRecordCallback", ctypes.c_void_p),
+                ("IsKernelTrace", ctypes.c_uint32), ("Context", ctypes.c_void_p)]
+
+
+class NetWatch:
+    SESSION = "SysmonNet"
+    PROVIDER = (0x7DD42A49, 0x5329, 0x4832, (0x8D, 0xFD, 0x43, 0xD9, 0x79, 0x15, 0x3A, 0x88))
+    RECV = {11, 27, 43, 59}
+    SEND = {10, 26, 42, 58}
+    V6 = {26, 27, 58, 59}
+
+    def __init__(self):
+        self.status = "off"
+        self.lock = threading.Lock()
+        self.acc = {}
+        self.last = time.time()
+        self.rates = {}
+        self.cache = []
+        self.read_at = 0
+        self.handle = None
+
+    # -= Trace properties with the session name appended =-
+    def props(self):
+        size = ctypes.sizeof(EVENT_TRACE_PROPERTIES) + 2 * (len(self.SESSION) + 1)
+        buf = ctypes.create_string_buffer(size)
+        p = ctypes.cast(buf, ctypes.POINTER(EVENT_TRACE_PROPERTIES)).contents
+        p.BufferSize = size
+        p.Flags = 0x00020000
+        p.ClientContext = 1
+        p.LogFileMode = 0x00000100
+        p.FlushTimer = 1
+        p.LoggerNameOffset = ctypes.sizeof(EVENT_TRACE_PROPERTIES)
+        return buf
+
+    # -= Start the kernel network ETW session =-
+    def start(self):
+        if not IS_WIN:
+            return
+        if not is_admin():
+            self.status = "admin"
+            return
+        threading.Thread(target=self.run, daemon=True).start()
+
+    # -= Session thread: create, enable, consume =-
+    def run(self):
+        try:
+            adv = ctypes.windll.advapi32
+            adv.StartTraceW.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.c_wchar_p, ctypes.c_void_p]
+            adv.ControlTraceW.argtypes = [ctypes.c_ulonglong, ctypes.c_wchar_p, ctypes.c_void_p, ctypes.c_ulong]
+            adv.EnableTraceEx2.argtypes = [ctypes.c_ulonglong, ctypes.POINTER(GUID), ctypes.c_ulong, ctypes.c_ubyte,
+                                           ctypes.c_ulonglong, ctypes.c_ulonglong, ctypes.c_ulong, ctypes.c_void_p]
+            adv.OpenTraceW.argtypes = [ctypes.POINTER(EVENT_TRACE_LOGFILEW)]
+            adv.OpenTraceW.restype = ctypes.c_ulonglong
+            adv.ProcessTrace.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p]
+            adv.ControlTraceW(0, self.SESSION, self.props(), 1)
+            handle = ctypes.c_ulonglong(0)
+            err = adv.StartTraceW(ctypes.byref(handle), self.SESSION, self.props())
+            if err:
+                self.status = "error"
+                log(f"NET TRACE FAILED TO START ({err})")
+                return
+            self.handle = handle.value
+            d1, d2, d3, d4 = self.PROVIDER
+            guid = GUID(d1, d2, d3, (ctypes.c_ubyte * 8)(*d4))
+            err = adv.EnableTraceEx2(handle.value, ctypes.byref(guid), 1, 5, 0x30, 0, 0, None)
+            if err:
+                self.status = "error"
+                log(f"NET TRACE ENABLE FAILED ({err})")
+                return
+            self.callback = ctypes.WINFUNCTYPE(None, ctypes.c_void_p)(self.on_event)
+            lf = EVENT_TRACE_LOGFILEW()
+            lf.LoggerName = self.SESSION
+            lf.ProcessTraceMode = 0x00000100 | 0x10000000
+            lf.EventRecordCallback = ctypes.cast(self.callback, ctypes.c_void_p)
+            trace = adv.OpenTraceW(ctypes.byref(lf))
+            if trace == 0xFFFFFFFFFFFFFFFF:
+                self.status = "error"
+                log("NET TRACE OPEN FAILED")
+                return
+            self.status = "on"
+            log("NET TRACE ON")
+            adv.ProcessTrace(ctypes.byref(ctypes.c_ulonglong(trace)), 1, None, None)
+            self.status = "exited"
+        except Exception as err:
+            self.status = "error"
+            log(f"NET TRACE ERROR: {err}")
+
+    # -= One send or receive event =-
+    def on_event(self, rec):
+        try:
+            eid = ctypes.c_ushort.from_address(rec + 40).value
+            if eid not in self.RECV and eid not in self.SEND:
+                return
+            data = ctypes.c_void_p.from_address(rec + 96).value
+            if not data:
+                return
+            pid, size = ctypes.c_ulong.from_address(data).value, ctypes.c_ulong.from_address(data + 4).value
+            if eid in self.V6:
+                if ctypes.string_at(data + 8, 16) == b"\0" * 15 + b"\1":
+                    return
+            elif ctypes.c_ubyte.from_address(data + 8).value == 127:
+                return
+            slot = 0 if eid in self.RECV else 1
+            with self.lock:
+                acc = self.acc.get(pid)
+                if acc is None:
+                    acc = self.acc[pid] = [0, 0]
+                acc[slot] += size
+        except Exception:
+            pass
+
+    # -= Stop the session on exit =-
+    def stop(self):
+        if self.handle and IS_WIN:
+            ctypes.windll.advapi32.ControlTraceW(0, self.SESSION, self.props(), 1)
+
+    # -= Down and up rate per program name =-
+    def read(self, names, every=1):
+        if self.status != "on":
+            return []
+        now = time.time()
+        if now - self.read_at < every:
+            return self.cache
+        with self.lock:
+            acc, self.acc = self.acc, {}
+        dt = max(0.2, now - self.last)
+        self.last = self.read_at = now
+        totals = {}
+        for pid, (rx, tx) in acc.items():
+            name = names.get(pid) or ("SYSTEM" if pid in (0, 4) else f"PID {pid}")
+            t = totals.setdefault(name, [0, 0])
+            t[0] += rx / dt
+            t[1] += tx / dt
+        for name in list(self.rates):
+            if name not in totals:
+                totals[name] = [0, 0]
+        out = {}
+        for name, (rx, tx) in totals.items():
+            prev = self.rates.get(name, (0, 0, now))
+            down, up = prev[0] * 0.4 + rx * 0.6, prev[1] * 0.4 + tx * 0.6
+            seen = now if rx or tx else prev[2]
+            if now - seen < 30:
+                out[name] = (down, up, seen)
+        self.rates = out
+        rows = sorted(out.items(), key=lambda kv: kv[1][0] + kv[1][1], reverse=True)
+        self.cache = [{"name": n, "down": d, "up": u} for n, (d, u, _) in rows[:30]]
+        return self.cache
+
+
 # --== GPU USERS (PDH) ==--
 
 class PDH_FMT_COUNTERVALUE_ITEM_W(ctypes.Structure):
@@ -854,6 +1024,8 @@ class Collector:
         self.table = ProcTable()
         self.cpu_users = CpuWatch()
         self.gpu_users = GpuWatch()
+        self.net_users = NetWatch()
+        STATE["net"] = self.net_users
         self.pinger = Pinger(cfg.get("ping_hosts") or [])
         self.last_ip = None
         self.sensors = {}
@@ -996,7 +1168,8 @@ class Collector:
             "ram": {"load": mem.percent, "used": mem.used, "free": mem.available,
                     "total": mem.total, "label": cfg["ram_label"], **self.swap()},
             "procs": self.procs.read(self.table),
-            "net": {**self.network(), "ping": self.pinger.read()},
+            "net": {**self.network(), "ping": self.pinger.read(),
+                    "users": self.net_users.read(self.procs.pid_names()), "users_status": self.net_users.status},
             "disks": self.storage(),
             "admin": is_admin(),
         }
@@ -1012,6 +1185,7 @@ class Collector:
     # -= Loop forever =-
     def loop(self):
         self.fps.start()
+        self.net_users.start()
         threading.Thread(target=self.pinger.loop, args=(lambda: self.last_ip,), daemon=True).start()
         while True:
             delay = max(self.cfg["refresh_ms"], 250) / 1000
@@ -1053,7 +1227,10 @@ class DemoCollector(Collector):
                     "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("pythonw.exe", 96))], "suspended": ["Spotify.exe"],
                     "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svchost.exe", 1450, 0, 78), ("pythonw.exe", 96, 0, 1))]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1],
-                    "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1)}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8)}]},
+                    "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1)}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8)}],
+                    "users_status": "on",
+                    "users": [{"name": n, "down": d, "up": u} for n, d, u in (("steam.exe", down * 0.7, w(4e4, 2e4)), ("game.exe", w(9e4, 3e4), w(6e4, 2e4)),
+                              ("chrome.exe", w(2e5, 1e5), w(2e4, 1e4)), ("Discord.exe", w(3e4, 2e4), w(5e4, 3e4)), ("Spotify.exe", w(4e4, 3e4), 800), ("svchost.exe", 1200, 600))]},
             "admin": False,
             "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12, "active": w(12, 20), "read": w(2.4e6, 2e6), "write": w(5e5, 4e5)},
                       {"mount": "D:\\", "pct": 88, "used": 1.76e12, "total": 2e12, "active": w(48, 30), "read": w(31e6, 20e6), "write": 0},
@@ -1383,6 +1560,8 @@ def shutdown():
     time.sleep(0.2)
     log("QUIT REQUESTED BY NEW INSTANCE")
     stop_tray()
+    if STATE.get("net"):
+        STATE["net"].stop()
     threading.Timer(3, lambda: os._exit(0)).start()
     api = WINDOW_API.get("api")
     if api:

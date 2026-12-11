@@ -58,6 +58,26 @@ function spawn(dt) {
   }
 }
 
+// -= Faint wavy haze rising off hot panels =-
+function drawHaze(ctx, t) {
+  for (const e of fx.emit) {
+    if (!e.ember) continue;
+    const b = e.box, rise = 70, sec = t / 1000;
+    ctx.strokeStyle = EMBER[1];
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 7; i++) {
+      const ph = (sec * 0.35 + i / 7) % 1, y = b.y + 30 - ph * rise;
+      ctx.globalAlpha = 0.1 * e.k * Math.sin(ph * Math.PI);
+      ctx.beginPath();
+      for (let x = b.x + 20; x <= b.x + b.w - 20; x += 16) {
+        const yy = y + Math.sin(x / 38 + sec * 2.4 + i * 1.7) * 3 + Math.sin(x / 13 - sec * 3.1) * 1.2;
+        x === b.x + 20 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+  }
+}
+
 // -= Move, fade and draw =-
 function drawSmoke(t) {
   if (!fx.cv) {
@@ -74,6 +94,7 @@ function drawSmoke(t) {
   spawn(dt);
   const ctx = fx.ctx;
   ctx.clearRect(0, 0, 1920, 1080);
+  drawHaze(ctx, t);
   fx.parts = fx.parts.filter((p) => (p.life += dt) < p.max);
   for (const p of fx.parts) {
     p.wob += dt * 2.2;
