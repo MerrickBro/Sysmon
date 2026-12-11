@@ -27,6 +27,7 @@ Clock, FPS with a frame graph, the top RAM user and fastest RAM riser, CPU and G
 
 - `Ctrl+Alt+M`: move to the next monitor from anywhere, even when Sysmon is not focused. The choice is saved to `config.json`. Change it with `hotkey` in the config.
 - `M`: same, while Sysmon is focused.
+- `move.bat`: same, from a script or a Stream Deck button.
 - `I`: show which display it is on.
 - `Esc`: close.
 
@@ -58,6 +59,10 @@ Run `list-sensors.bat` to see every sensor name LHM reports, for `cpu_fan` and f
 - `autostart.bat`: adds a logon task that runs the monitor with admin rights (run it as admin).
 - `python monitor.py --browser`: open in the browser instead of a window.
 - `python monitor.py --monitor 2`: override the monitor number once.
+
+## --== Troubleshooting ==--
+
+`sysmon.log` in the Sysmon folder lists the monitors found, each move and any hotkey errors.
 
 ## --== Font ==--
 
