@@ -91,7 +91,7 @@ svc.by_pid, svc.named, svc.notes, svc.lock = {}, set(), {}, threading.Lock()
 svc.by_pid = svc.scan()
 print("SERVICE HOSTS", len(svc.by_pid), "services", sum(len(v) for v in svc.by_pid.values()))
 assert sum(len(v) for v in svc.by_pid.values()) >= 20, svc.by_pid
-host = next(pid for pid, v in svc.by_pid.items() if any(n.lower() == "eventlog" for n, _ in v))
+host = next(pid for pid, v in svc.by_pid.items() if any(sv[0].lower() == "eventlog" for sv in v))
 print("EVENTLOG HOST", host, svc.by_pid[host], "NOTE", svc.note("EventLog")[:80])
 assert svc.note("EventLog"), "no service description"
 print("TITLES", svc.titles(["svc:" + svc.by_pid[host][0][0].lower(), "svc:other"]))
@@ -103,7 +103,13 @@ watch.snapshot(table)
 svc_rows = sorted(n for n in watch.pids if n.startswith("svc:"))
 print("SERVICE ROWS", svc_rows)
 assert svc_rows and "svchost.exe" not in watch.pids, list(watch.pids)
-assert watch.kill(svc_rows[0])["error"] == "PROTECTED"
+watch.services = svc
+assert svc.locked("svc:other", [1]) and svc.locked("svc:eventlog", [host]) and svc.locked("svc:nothing", [])
+assert watch.kill("svc:other")["error"] == "WINDOWS NEEDS THIS SERVICE"
+free = sorted(v[0][0] for pid, v in svc.by_pid.items() if not svc.locked("svc:" + v[0][0].lower(), [pid]))
+print("KILLABLE SERVICES", len(free), free[:40])
+print("USER SERVICES", sorted({sv[2] for v in svc.by_pid.values() for sv in v if sv[2] != sv[0]}))
+assert free, "every service is locked"
 c = SimpleNamespace(table=table, procs=watch, why={}, services=svc)
 for name in (svc_rows[0], "explorer.exe" if "explorer.exe" in watch.pids else next(iter(watch.pids))):
     print("INFO", monitor.Collector.info(c, name))
