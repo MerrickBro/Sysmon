@@ -102,8 +102,8 @@ function fpsSpec(s) {
       info: live.map((a) => [prog(a.name), `${fix(a.fps)} FPS`, a.name === f.app ? "ok" : ""]),
     },
     cards: [
-      { k: f.pin ? "PINNED" : "AUTO", key: "fps", fmt, c: "--ok", mm: stats("fps") },
-      ...apps.map((name, i) => ({ k: prog(name), key: `fpsapp.${name}`, fmt, c: FPS_COLORS[(i + 1) % FPS_COLORS.length], mm: stats(`fpsapp.${name}`), now: now[name] != null ? fmt(now[name]) : "IDLE" })),
+      { k: f.pin ? "PINNED" : "AUTO", key: "fps", fmt, c: "--ok", mm: stats("fps"), idle: true },
+      ...apps.map((name, i) => ({ k: prog(name), key: `fpsapp.${name}`, fmt, c: FPS_COLORS[(i + 1) % FPS_COLORS.length], mm: stats(`fpsapp.${name}`), now: now[name] != null ? fmt(now[name]) : "IDLE", idle: true })),
     ],
   };
 }
@@ -285,6 +285,16 @@ function srcOf(key) {
   return [histData.series[key] || [], histData.n];
 }
 
+// -= Idle FPS reads as 0 after an app's first frame, wherever Sysmon was running =-
+function idleZero(data) {
+  const alive = srcOf("cpu.load")[0], off = alive.length - data.length;
+  let seen = false;
+  return data.map((v, i) => {
+    if (v != null) { seen = true; return v; }
+    return seen && alive[i + off] != null ? 0 : null;
+  });
+}
+
 // -= Header with the range picker =-
 function renderRangeBar(log) {
   const pick = Object.entries(RANGES).map(([k]) => `<b class="rg${k === detailRange ? " on" : ""}" data-range="${k}">[${k.toUpperCase()}]</b>`).join(" ");
@@ -414,7 +424,8 @@ function drawDetailCards() {
     ctx.clearRect(0, 0, cv.width, cv.height);
     if (card.map) return paintMap(ctx, cv);
     grid(ctx, cv.width, cv.height, 24);
-    const [data, span] = card.key ? srcOf(card.key) : [[], 2];
+    const [raw, span] = card.key ? srcOf(card.key) : [[], 2];
+    const data = card.idle ? idleZero(raw) : raw;
     const [lo, hi] = range(data);
     if (!card.key || hi == null) return;
     const live = detailRange === "10m" || detailRange === "1m";
