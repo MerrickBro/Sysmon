@@ -48,6 +48,7 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 - A drive popout shows that drive's health from LHM's SMART data: life left, temperature, power-on hours, power cycles and total data written / read. Drives are matched to letters by physical drive number.
 - Popout graphs can show the last 1, 10 or 30 minutes, 1, 6, 12 or 24 hours, or 7 days: press `R` or click the range in the header. Sysmon keeps 5-second averages for an hour, 30-second averages for a day and 5-minute averages for a week in `history.json` (saved every 5 minutes and on exit). After a restart the 1M and 10M graphs fill in from that history, and time when Sysmon was closed shows as a faint dotted line.
 - Press `A` or click `[ A ] ALERTS` (or the red alert tag) for the alert log: every time CPU/GPU temp, RAM, a full drive or throttling crossed its limit, with the peak, how long it lasted and what was running. Kept in `history.json`, last 300 events.
+- OBS: turn on OBS's WebSocket server (Tools > WebSocket Server Settings), then put its password in Settings > Sources. While OBS is open, the clock panel swaps BOARD/TEMP for LIVE/REC time, frames LAGGED from rendering (R) and encoding (E), and network DROPPED frames. Counts are since going live or recording, otherwise since OBS started; they turn amber at 0.5% and pink at 2%. Click them for graphs, bitrate, congestion and OBS CPU.
 - A panel pulses red and the title bar shows `[ ALERT ]` when it passes a limit in `alerts`: CPU 90°C, GPU 85°C, RAM 90%, a drive 97% full.
 
 ## --== PROCS ==--

@@ -30,6 +30,8 @@ const SETTINGS = [
   ["SOURCES", [
     ["lhm_url", "LHM URL", "text"],
     ["presentmon", "PRESENTMON EXE", "text"],
+    ["obs_url", "OBS WEBSOCKET URL", "text"],
+    ["obs_password", "OBS PASSWORD", "secret"],
     ["ping_hosts", "PING HOSTS", "list"],
     ["nic", "NETWORK ADAPTER", "text"],
     ["drives", "DRIVES (EMPTY = ALL)", "list"],
@@ -72,6 +74,7 @@ function control([key, , kind, lo, hi, step], cfgNow) {
   }
   if (kind === "num") return `<span class="s-num"><button data-step="-${step}">-</button><input data-key="${key}" data-kind="num" type="number" min="${lo}" max="${hi}" step="${step}" value="${val}"><button data-step="${step}">+</button></span>`;
   const text = Array.isArray(val) ? val.join(", ") : val ?? "";
+  if (kind === "secret") return `<input data-key="${key}" data-kind="text" type="password" spellcheck="false" value="${String(text).replace(/"/g, "&quot;")}">`;
   return `<input data-key="${key}" data-kind="${kind}" type="text" spellcheck="false" value="${String(text).replace(/"/g, "&quot;")}">`;
 }
 

@@ -1,6 +1,8 @@
 import argparse
+import base64
 import csv
 import ctypes
+import hashlib
 import json
 import math
 import os
@@ -67,6 +69,8 @@ DEFAULT_CONFIG = {
     "nic": "",
     "drives": [],
     "presentmon": "PresentMon.exe",
+    "obs_url": "ws://127.0.0.1:4455",
+    "obs_password": "",
     "hotkey": "ctrl+alt+m",
     "ping_hosts": ["gateway", "1.1.1.1"],
     "alerts": {"cpu_temp": 90, "gpu_temp": 85, "ram": 90, "disk_full": 97},
@@ -1170,6 +1174,177 @@ class ProcWatch:
                 "suspended": frozen}
 
 
+# --== OBS ==--
+
+class ObsWatch:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.lock = threading.Lock()
+        self.data = None
+        self.status = "off"
+        self.sock = None
+        self.buf = b""
+
+    # -= Start the connect loop =-
+    def start(self):
+        threading.Thread(target=self.loop, daemon=True).start()
+
+    # -= Latest stats, or just the status =-
+    def read(self):
+        with self.lock:
+            return dict(self.data, status="on") if self.status == "on" and self.data else {"status": self.status}
+
+    # -= Reconnect forever, quietly while OBS is closed =-
+    def loop(self):
+        while True:
+            try:
+                self.session()
+            except PermissionError:
+                self.set_status("auth", "OBS PASSWORD REJECTED // SET IT IN SETTINGS > SOURCES")
+            except (OSError, ValueError, KeyError) as err:
+                was = self.status
+                self.set_status("off", f"OBS DISCONNECTED ({err})" if was == "on" else None)
+            finally:
+                try:
+                    self.sock and self.sock.close()
+                except OSError:
+                    pass
+                self.sock = None
+            time.sleep(30 if self.status == "auth" else 5)
+
+    # -= Change status and log it once =-
+    def set_status(self, status, msg=None):
+        with self.lock:
+            changed = status != self.status
+            self.status = status
+            if status != "on":
+                self.data = None
+        if changed and msg:
+            log(msg)
+
+    # -= Raw bytes from the socket =-
+    def take(self, n):
+        while len(self.buf) < n:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise ConnectionError("closed")
+            self.buf += chunk
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    # -= Send one masked text or control frame =-
+    def send_frame(self, payload, op=1):
+        head = bytes([0x80 | op])
+        n = len(payload)
+        head += bytes([0x80 | n]) if n < 126 else bytes([0xFE]) + n.to_bytes(2, "big") if n < 65536 else bytes([0xFF]) + n.to_bytes(8, "big")
+        mask = os.urandom(4)
+        self.sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+
+    # -= One JSON message =-
+    def send(self, op, d):
+        self.send_frame(json.dumps({"op": op, "d": d}).encode())
+
+    # -= Next JSON message, answering pings =-
+    def recv(self):
+        parts = []
+        while True:
+            b0, b1 = self.take(2)
+            n = b1 & 0x7F
+            n = int.from_bytes(self.take(2 if n == 126 else 8), "big") if n >= 126 else n
+            mask = self.take(4) if b1 & 0x80 else None
+            data = self.take(n)
+            if mask:
+                data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+            op = b0 & 0x0F
+            if op == 8:
+                code = int.from_bytes(data[:2], "big") if len(data) >= 2 else 0
+                if code in (4008, 4009):
+                    raise PermissionError(code)
+                raise ConnectionError(f"closed {code}")
+            if op == 9:
+                self.send_frame(data, 0xA)
+                continue
+            if op in (0, 1):
+                parts.append(data)
+                if b0 & 0x80:
+                    return json.loads(b"".join(parts))
+
+    # -= Connect, log in, then poll once a second =-
+    def session(self):
+        url = (self.cfg.get("obs_url") or "ws://127.0.0.1:4455").split("://", 1)[-1].strip("/")
+        host, _, port = url.partition(":")
+        self.buf = b""
+        self.sock = socket.create_connection((host or "127.0.0.1", int(port or 4455)), timeout=3)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall((f"GET / HTTP/1.1\r\nHost: {host}:{port or 4455}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                           f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: obswebsocket.json\r\n\r\n").encode())
+        while b"\r\n\r\n" not in self.buf:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("closed")
+            self.buf += chunk
+        head, self.buf = self.buf.split(b"\r\n\r\n", 1)
+        if b" 101 " not in head.split(b"\r\n")[0]:
+            raise ConnectionError("no websocket")
+        hello = self.recv()["d"]
+        ident = {"rpcVersion": 1, "eventSubscriptions": 0}
+        auth = hello.get("authentication")
+        if auth:
+            pw = self.cfg.get("obs_password") or ""
+            if not pw:
+                raise PermissionError("no password")
+            secret = base64.b64encode(hashlib.sha256((pw + auth["salt"]).encode()).digest())
+            ident["authentication"] = base64.b64encode(hashlib.sha256(secret + auth["challenge"].encode()).digest()).decode()
+        self.send(1, ident)
+        if self.recv().get("op") != 2:
+            raise ConnectionError("not identified")
+        self.set_status("on", f"OBS CONNECTED {host}:{port or 4455} (OBS {hello.get('obsWebSocketVersion', '?')})")
+        prev, base, n = None, {}, 0
+        while True:
+            t0 = time.time()
+            n += 1
+            for kind in ("GetStats", "GetStreamStatus", "GetRecordStatus"):
+                self.send(6, {"requestType": kind, "requestId": f"{kind}{n}"})
+            got = {}
+            while len(got) < 3:
+                msg = self.recv()
+                if msg.get("op") == 7 and msg["d"].get("requestId", "").endswith(str(n)):
+                    got[msg["d"]["requestType"]] = msg["d"].get("responseData") or {}
+            data, prev, base = self.shape(got, prev, base, t0)
+            with self.lock:
+                self.data = data
+            time.sleep(max(0.1, 1 - (time.time() - t0)))
+
+    # -= Turn the three replies into one snapshot with per second rates =-
+    def shape(self, got, prev, base, now):
+        st, sm, rc = got.get("GetStats", {}), got.get("GetStreamStatus", {}), got.get("GetRecordStatus", {})
+        live, rec = bool(sm.get("outputActive")), bool(rc.get("outputActive"))
+        cur = {"render": st.get("renderSkippedFrames", 0), "render_total": st.get("renderTotalFrames", 0),
+               "encode": st.get("outputSkippedFrames", 0), "encode_total": st.get("outputTotalFrames", 0),
+               "drop": sm.get("outputSkippedFrames", 0) if live else 0, "drop_total": sm.get("outputTotalFrames", 0) if live else 0,
+               "bytes": sm.get("outputBytes", 0) if live else 0, "t": now}
+        on = live or rec
+        if on and not base.get("on"):
+            base = {"on": True, **{k: cur[k] for k in ("render", "render_total", "encode", "encode_total")}}
+        elif not on:
+            base = {}
+        dt = max(0.2, now - prev["t"]) if prev else 1
+        per = lambda k: max(0, cur[k] - prev[k]) / dt if prev else 0
+        since = lambda k: cur[k] - base.get(k, 0)
+        pct = lambda a, b: round(100 * a / b, 2) if b else 0.0
+        out = {"live": live, "rec": rec, "paused": bool(rc.get("outputPaused")), "reconnecting": bool(sm.get("outputReconnecting")),
+               "live_ms": sm.get("outputDuration", 0) if live else 0, "rec_ms": rc.get("outputDuration", 0) if rec else 0,
+               "render": since("render"), "render_pct": pct(since("render"), since("render_total")),
+               "encode": since("encode"), "encode_pct": pct(since("encode"), since("encode_total")),
+               "drop": cur["drop"], "drop_pct": pct(cur["drop"], cur["drop_total"]),
+               "render_ps": round(per("render"), 2), "encode_ps": round(per("encode"), 2), "drop_ps": round(per("drop"), 2),
+               "kbps": round(per("bytes") * 8 / 1000, 1) if live else 0,
+               "congestion": round(100 * (sm.get("outputCongestion") or 0), 1) if live else 0,
+               "cpu": st.get("cpuUsage"), "fps": st.get("activeFps"), "frame_ms": st.get("averageFrameRenderTime"),
+               "mem": (st.get("memoryUsage") or 0) * 1048576, "disk_free": (st.get("availableDiskSpace") or 0) * 1048576}
+        return out, cur, base
+
+
 # --== COLLECTOR ==--
 
 class Collector:
@@ -1195,6 +1370,7 @@ class Collector:
         self.lhm_hw = []
         self.net_rate = (0.0, 0.0)
         self.cpu_throt = False
+        self.obs = ObsWatch(cfg)
         psutil.cpu_percent(None)
 
     # -= Choose network adapter =-
@@ -1368,6 +1544,7 @@ class Collector:
             "net": {**self.network(), "ping": self.pinger.read(),
                     "users": self.net_users.read(self.procs.pid_names()), "users_status": self.net_users.status},
             "disks": self.storage(),
+            "obs": self.obs.read(),
             "admin": is_admin(),
         }
 
@@ -1384,6 +1561,7 @@ class Collector:
         self.fps.start()
         self.net_users.start()
         self.gpu_limits.start()
+        self.obs.start()
         threading.Thread(target=self.pinger.loop, args=(lambda: self.last_ip,), daemon=True).start()
         diag = Diag()
         while True:
@@ -1441,6 +1619,10 @@ class DemoCollector(Collector):
                     "users": [{"name": n, "down": d, "up": u} for n, d, u in (("steam.exe", down * 0.7, w(4e4, 2e4)), ("game.exe", w(9e4, 3e4), w(6e4, 2e4)),
                               ("chrome.exe", w(2e5, 1e5), w(2e4, 1e4)), ("Discord.exe", w(3e4, 2e4), w(5e4, 3e4)), ("Spotify.exe", w(4e4, 3e4), 800), ("svchost.exe", 1200, 600))]},
             "admin": False,
+            "obs": {"status": "on", "live": True, "rec": False, "paused": False, "reconnecting": False, "live_ms": 5025000 + self.t * 500, "rec_ms": 0,
+                    "render": 12, "render_pct": 0.01, "encode": 0, "encode_pct": 0.0, "drop": 38 + self.t // 20, "drop_pct": 0.4,
+                    "render_ps": max(0, w(0.2, 1)), "encode_ps": 0, "drop_ps": max(0, w(0.3, 1.2)), "kbps": w(6000, 400), "congestion": w(4, 4),
+                    "cpu": w(3.2, 1), "fps": 60, "frame_ms": w(2.1, 0.6), "mem": 410 * 2**20, "disk_free": 380e9},
             "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12, "active": w(12, 20), "read": w(2.4e6, 2e6), "write": w(5e5, 4e5),
                        "health": {"model": "Samsung SSD 980 PRO 1TB", "temp": w(48, 2), "life": 96, "hours": 6120, "starts": 1830, "written": 38.2e12, "read": 51.9e12}},
                       {"mount": "D:\\", "pct": 88, "used": 1.76e12, "total": 2e12, "active": w(48, 30), "read": w(31e6, 20e6), "write": 0,
@@ -1554,6 +1736,10 @@ def flatten(s):
            "fps": (s.get("fps") or {}).get("fps")}
     for p in n.get("ping") or []:
         out[f"ping.{p['name']}"] = p.get("ms")
+    o = s.get("obs") or {}
+    if o.get("status") == "on":
+        out.update({"obs.render": o.get("render_ps"), "obs.encode": o.get("encode_ps"), "obs.drop": o.get("drop_ps"),
+                    "obs.kbps": o.get("kbps"), "obs.cpu": o.get("cpu"), "obs.frame": o.get("frame_ms")})
     for d in s.get("disks") or []:
         k = d["mount"][:2]
         out.update({f"disk.{k}.act": d.get("active"), f"disk.{k}.read": d.get("read"),
@@ -1723,7 +1909,7 @@ HISTORY = History()
 
 EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "cpu_limit",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
-            "cpu_fan", "nic", "drives", "board_label", "ram_label", "port"]
+            "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "presentmon", "ping_hosts", "port"}
 LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16)}
 
