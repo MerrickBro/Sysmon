@@ -386,38 +386,120 @@ class Pinger:
         return [{"name": "ROUTER" if h == "gateway" else h, **self.results[h]} for h in self.hosts if h in self.results]
 
 
+# --== PROCESS TABLE ==--
+
+class ProcTable:
+    SKIP = {"system idle process", "idle", ""}
+
+    def __init__(self):
+        self.rows = {}
+        self.nt = IS_WIN and ctypes.sizeof(ctypes.c_void_p) == 8
+        self.size = 1 << 20
+        self.mode = None
+
+    # -= One NtQuerySystemInformation call for every process =-
+    def nt_scan(self):
+        ntdll = ctypes.windll.ntdll
+        need = ctypes.c_ulong(0)
+        while True:
+            buf = ctypes.create_string_buffer(self.size)
+            status = ntdll.NtQuerySystemInformation(5, buf, self.size, ctypes.byref(need)) & 0xFFFFFFFF
+            if status == 0xC0000004:
+                self.size = max(self.size * 2, need.value + 65536)
+                continue
+            if status != 0:
+                raise OSError(f"NtQuerySystemInformation {status:#x}")
+            break
+        return self.parse(buf)
+
+    # -= Walk SYSTEM_PROCESS_INFORMATION entries (x64 layout) =-
+    def parse(self, buf):
+        raw, off, rows = buf.raw, 0, {}
+        u32 = lambda o: int.from_bytes(raw[o:o + 4], "little")
+        u64 = lambda o: int.from_bytes(raw[o:o + 8], "little")
+        while True:
+            nthreads = u32(off + 4)
+            cpu = u64(off + 40) + u64(off + 48)
+            nlen = int.from_bytes(raw[off + 56:off + 58], "little")
+            nptr = u64(off + 64)
+            name = ctypes.string_at(nptr, nlen).decode("utf-16-le", "replace") if nptr and nlen else ""
+            pid = u64(off + 80)
+            rss = u64(off + 144)
+            susp = nthreads > 0
+            for t in range(nthreads):
+                to = off + 256 + t * 80
+                if not (u32(to + 68) == 5 and u32(to + 72) == 5):
+                    susp = False
+                    break
+            rows[pid] = (name, rss, cpu / 1e7, susp)
+            nxt = u32(off)
+            if not nxt:
+                break
+            off += nxt
+            if off >= len(raw):
+                break
+        return rows
+
+    # -= psutil fallback =-
+    def ps_scan(self):
+        rows = {}
+        for proc in psutil.process_iter(["name", "memory_info", "cpu_times"]):
+            info = proc.info
+            mem, ct = info.get("memory_info"), info.get("cpu_times")
+            rows[proc.pid] = (info.get("name") or "", mem.rss if mem else 0,
+                              (ct.user + ct.system) if ct else 0.0, False)
+        return rows
+
+    # -= Refresh the table =-
+    def scan(self):
+        rows = None
+        if self.nt:
+            try:
+                rows = self.nt_scan()
+                if len(rows) < 5:
+                    raise OSError("too few processes")
+                if self.mode is None:
+                    me = rows.get(os.getpid(), ("",))[0].lower()
+                    if me != psutil.Process().name().lower():
+                        raise OSError(f"self check failed ({me!r})")
+            except Exception as err:
+                log(f"NT SCAN FAILED, USING PSUTIL: {err}")
+                self.nt = False
+                rows = None
+        if rows is None:
+            rows = self.ps_scan()
+        mode = "nt" if self.nt else "psutil"
+        if mode != self.mode:
+            self.mode = mode
+            log(f"PROCS VIA {mode.upper()} ({len(rows)} processes)")
+        self.rows = {pid: r for pid, r in rows.items() if r[0].strip().lower() not in self.SKIP}
+        self.time = time.time()
+        return self.rows
+
+
 # --== CPU USERS ==--
 
 class CpuWatch:
     def __init__(self):
-        self.procs = {}
+        self.prev = None
         self.count = psutil.cpu_count() or 1
 
     # -= Top programs by CPU share =-
-    def read(self):
-        seen, totals = {}, {}
-        for proc in psutil.process_iter(["name"]):
-            name = (proc.info.get("name") or "").strip()
-            if not name or name.lower() in ("system idle process", "idle"):
+    def read(self, table):
+        now = (table.time, {pid: r[2] for pid, r in table.rows.items()})
+        prev, self.prev = self.prev, now
+        if not prev or now[0] <= prev[0]:
+            return []
+        span = (now[0] - prev[0]) * self.count
+        totals = {}
+        for pid, cpu in now[1].items():
+            old = prev[1].get(pid)
+            if old is None or cpu < old:
                 continue
-            cached = self.procs.get(proc.pid)
-            if cached is None or cached.info.get("name") != name:
-                cached = proc
-                try:
-                    cached.cpu_percent(None)
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    continue
-                seen[proc.pid] = cached
-                continue
-            try:
-                pct = cached.cpu_percent(None) / self.count
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                continue
-            seen[proc.pid] = cached
-            totals[name] = totals.get(name, 0) + pct
-        self.procs = seen
+            name = table.rows[pid][0]
+            totals[name] = totals.get(name, 0) + (cpu - old) / span * 100
         ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:30]
-        return [{"name": n, "pct": p} for n, p in ranked]
+        return [{"name": n, "pct": min(100.0, p)} for n, p in ranked]
 
 
 # --== GPU USERS (PDH) ==--
@@ -459,10 +541,18 @@ class GpuWatch:
         items = ctypes.cast(buf, ctypes.POINTER(PDH_FMT_COUNTERVALUE_ITEM_W))
         return [(items[i].szName or "", items[i].FmtValue.doubleValue) for i in range(count.value)]
 
-    # -= Programs by GPU load and VRAM =-
-    def read(self, names):
+    # -= Programs by GPU load and VRAM, every few seconds =-
+    def read(self, names, every=3):
         if not self.query:
             return []
+        if time.time() - getattr(self, "last", 0) < every:
+            return self.cache
+        self.last = time.time()
+        self.cache = self.fresh(names)
+        return self.cache
+
+    # -= Read the counters now =-
+    def fresh(self, names):
         self.pdh.PdhCollectQueryData(self.query)
         engines, vram = {}, {}
         for inst, val in self.array(self.util):
@@ -586,19 +676,19 @@ class ProcWatch:
         self.window = window
         self.samples = deque()
         self.pids = {}
+        self.frozen = None
 
     # -= RAM per program name =-
-    def snapshot(self):
-        totals, pids = {}, {}
-        for proc in psutil.process_iter(["name", "memory_info"]):
-            info = proc.info
-            mem = info.get("memory_info")
-            name = (info.get("name") or "").strip()
-            if not mem or name.lower() in self.SKIP:
+    def snapshot(self, table):
+        totals, pids, susp = {}, {}, {}
+        for pid, (name, rss, _, frozen) in table.rows.items():
+            if name.lower() in self.SKIP:
                 continue
-            totals[name] = totals.get(name, 0) + mem.rss
-            pids.setdefault(name, []).append(proc.pid)
+            totals[name] = totals.get(name, 0) + rss
+            pids.setdefault(name, []).append(pid)
+            susp[name] = susp.get(name, True) and frozen
         self.pids = pids
+        self.frozen = {n for n, f in susp.items() if f} if table.mode == "nt" else None
         return totals
 
     # -= pid -> program name from the last snapshot =-
@@ -607,6 +697,8 @@ class ProcWatch:
 
     # -= True when every process of a program is suspended =-
     def suspended(self, name):
+        if self.frozen is not None:
+            return name in self.frozen
         states = []
         for pid in self.pids.get(name, []):
             try:
@@ -637,9 +729,9 @@ class ProcWatch:
         return {"ok": True, "killed": killed, "denied": denied}
 
     # -= Top user and biggest riser =-
-    def read(self):
+    def read(self, table):
         now = time.time()
-        cur = self.snapshot()
+        cur = self.snapshot(table)
         self.samples.append((now, cur))
         while len(self.samples) > 1 and now - self.samples[1][0] >= self.window:
             self.samples.popleft()
@@ -673,6 +765,7 @@ class Collector:
         self.disk_act = DiskActivity()
         self.procs = ProcWatch(3)
         STATE["procs"] = self.procs
+        self.table = ProcTable()
         self.cpu_users = CpuWatch()
         self.gpu_users = GpuWatch()
         self.pinger = Pinger(cfg.get("ping_hosts") or [])
@@ -765,6 +858,7 @@ class Collector:
         }
         STATE["sensors"] = self.sensors
 
+        self.table.scan()
         mem = psutil.virtual_memory()
         cpu_load = psutil.cpu_percent(None)
         freq = psutil.cpu_freq()
@@ -811,11 +905,11 @@ class Collector:
             "host": {"board": cfg["board_label"] or (board_hw["name"] if board_hw else self.names["board"]),
                      "board_temp": board_temp, "hostname": socket.gethostname(), "uptime": uptime},
             "fps": {"fps": fps, "app": fps_app, "hz": refresh_rate(), "status": self.fps.status},
-            "cpu": {**cpu, "threads": psutil.cpu_percent(None, percpu=True), "users": self.cpu_users.read()},
+            "cpu": {**cpu, "threads": psutil.cpu_percent(None, percpu=True), "users": self.cpu_users.read(self.table)},
             "gpu": {**gpu, "users": self.gpu_users.read(self.procs.pid_names())} if gpu else None,
             "ram": {"load": mem.percent, "used": mem.used, "free": mem.available,
                     "total": mem.total, "label": cfg["ram_label"], **self.swap()},
-            "procs": self.procs.read(),
+            "procs": self.procs.read(self.table),
             "net": {**self.network(), "ping": self.pinger.read()},
             "disks": self.storage(),
             "admin": is_admin(),
@@ -825,7 +919,7 @@ class Collector:
     def swap(self):
         try:
             sw = psutil.swap_memory()
-            return {"swap_used": sw.used, "swap_total": sw.total, "procs": len(psutil.pids())}
+            return {"swap_used": sw.used, "swap_total": sw.total, "procs": len(self.table.rows)}
         except Exception:
             return {}
 
@@ -932,6 +1026,11 @@ class Handler(SimpleHTTPRequestHandler):
 
     # -= Kill a program, token required =-
     def do_POST(self):
+        if self.path.startswith("/api/quit") and self.headers.get("X-Sysmon-Quit") == "1":
+            self.send_response(200)
+            self.end_headers()
+            threading.Thread(target=shutdown, daemon=True).start()
+            return
         if not self.path.startswith("/api/kill"):
             self.send_error(404)
             return
@@ -1069,6 +1168,34 @@ def raise_window():
         user32.SetForegroundWindow(hwnd)
 
 
+TRAY = {}
+
+
+# -= Remove the tray icon =-
+def stop_tray():
+    icon = TRAY.pop("icon", None)
+    if icon:
+        try:
+            icon.stop()
+        except Exception:
+            pass
+
+
+# -= Close cleanly when a new copy starts =-
+def shutdown():
+    time.sleep(0.2)
+    log("QUIT REQUESTED BY NEW INSTANCE")
+    stop_tray()
+    api = WINDOW_API.get("api")
+    if api:
+        try:
+            api.close()
+            return
+        except Exception:
+            pass
+    os._exit(0)
+
+
 # -= Notification area icon =-
 def tray_loop(api):
     try:
@@ -1087,6 +1214,7 @@ def tray_loop(api):
     )
     icon = pystray.Icon("MerrickBroSysmon", Image.open(ICON_PATH), TITLE, menu)
     log("TRAY ICON ON")
+    TRAY["icon"] = icon
     icon.run()
 
 
@@ -1225,7 +1353,60 @@ def open_window(cfg, url):
                 hide_taskbar(hwnd)
 
     webview.start(on_shown)
+    stop_tray()
     return True
+
+
+# --== SINGLE INSTANCE ==--
+
+PID_FILE = APP_DIR / "sysmon.pid"
+
+
+# -= True when this process is a Sysmon =-
+def is_sysmon(proc):
+    try:
+        if proc.name().lower() == "sysmon.exe":
+            return True
+        return any(a.lower().endswith("monitor.py") for a in proc.cmdline())
+    except (psutil.NoSuchProcess, psutil.AccessDenied):
+        return False
+
+
+# -= Close the copy that is already running, then claim the pid file =-
+def replace_running():
+    try:
+        old = int(PID_FILE.read_text().strip())
+    except (OSError, ValueError):
+        old = None
+    if old and old != os.getpid() and psutil.pid_exists(old):
+        proc = psutil.Process(old)
+        if is_sysmon(proc):
+            log(f"CLOSING OLD INSTANCE {old}")
+            try:
+                req = urllib.request.Request(f"http://127.0.0.1:{CFG['port']}/api/quit", data=b"", method="POST",
+                                             headers={"X-Sysmon-Quit": "1"})
+                urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=1).close()
+                proc.wait(4)
+            except Exception:
+                pass
+            try:
+                if proc.is_running():
+                    proc.terminate()
+                    proc.wait(3)
+            except psutil.TimeoutExpired:
+                proc.kill()
+            except psutil.NoSuchProcess:
+                pass
+    for _ in range(30):
+        try:
+            with socket.create_connection(("127.0.0.1", CFG["port"]), timeout=0.2):
+                time.sleep(0.1)
+        except OSError:
+            break
+    try:
+        PID_FILE.write_text(str(os.getpid()))
+    except OSError:
+        pass
 
 
 # --== MAIN ==--
@@ -1263,6 +1444,7 @@ def main():
                 print(f"    {s['group']:<14} {s['name']:<32} {s['raw']}")
         return
 
+    replace_running()
     collector = DemoCollector(CFG) if args.demo else Collector(CFG)
     threading.Thread(target=collector.loop, daemon=True).start()
 

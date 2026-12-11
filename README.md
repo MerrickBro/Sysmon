@@ -41,6 +41,7 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 - CPU, GPU and RAM views list every program's usage. Click a program twice to kill it.
 - RAM view has a memory map: each block is a slice of RAM, colored by program. Hover a program to light up its blocks.
 - Drive views graph used space, zoomed in so small changes show.
+- Running start.bat (or Sysmon.exe) again closes the copy that is already running and starts fresh.
 - The window has no taskbar button. Its icon sits in the tray (hidden icons): double-click to show, right-click for Next monitor or Quit.
 - CPU shows a bar per thread and the top CPU user. NET pings your router (the `.1` of your subnet) and 1.1.1.1; the dashed amber line on its graph is ping.
 - A panel pulses red and the title bar shows `[ ALERT ]` when it passes a limit in `alerts`: CPU 90°C, GPU 85°C, RAM 90%, a drive 97% full.
