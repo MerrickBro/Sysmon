@@ -59,3 +59,10 @@ time.sleep(3)
 titles = book.read(pids)
 print("TITLES", len(titles), "of", len(pids), dict(list(titles.items())[:12]))
 assert len(titles) >= 5, titles
+
+where = book.where
+print("PLACES", {k: sum(1 for v in where.values() if v == k) for k in ("win", "game", "")})
+assert where.get("svchost.exe") == "win" and sum(1 for v in where.values() if v == "win") >= 5, where
+hangs = monitor.HangWatch()
+hangs.scan()
+print("WINDOWED PIDS", len(hangs.windowed), sorted({table.rows[p][0] for p in hangs.windowed if p in table.rows}))

@@ -470,7 +470,7 @@ function renderDetailProcs(p) {
     if (box._html !== html) { box.innerHTML = html; box._html = html; }
     return;
   }
-  const head = `<div class="ph"><span class="sw"></span><span class="n">PROGRAM</span><span class="bar" style="background:none"></span>${p.head.map((h) => `<span class="c">${h}</span>`).join("")}</div>`;
+  const head = `<div class="ph"><span class="sw"></span><span class="kd"></span><span class="n">PROGRAM</span><span class="bar" style="background:none"></span>${p.head.map((h) => `<span class="c">${h}</span>`).join("")}</div>`;
   const fit = 80;
   let list = p.list.slice(0, fit);
   if (procsIn || detailArmed) {
@@ -483,18 +483,22 @@ function renderDetailProcs(p) {
   const rows = list.map((x) => {
     const armedRow = detailArmed === x.name;
     const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", hungs.has(x.name) ? "hung" : "", detailHover === x.name ? "hov" : ""].join(" ");
-    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="n" title="${x.name.replace(/"/g, "")}">${title(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
+    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="kd kd-${kindOf(x.name)}"></span><span class="n" title="${x.name.replace(/"/g, "")}">${title(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
   });
   if (!rows.length) rows.push(`<div class="dim">${p.empty || "NO DATA"}</div>`);
   if (box._html !== "list") {
-    box.innerHTML = '<div class="ph"></div><div class="rows"></div><div class="hint"></div>';
+    box.innerHTML = `<div class="ph"></div><div class="rows"></div><div class="kinds">${KINDS.map(([k, t]) => `<span><span class="kd kd-${k}"></span>${t}</span>`).join("")}</div><div class="hint"></div>`;
     box._html = "list";
   }
-  const [headEl, rowsEl, hintEl] = box.children;
+  const [headEl, rowsEl, , hintEl] = box.children;
   if (headEl._html !== head) { headEl.outerHTML = head; box.children[0]._html = head; }
   setText(hintEl, `${list.length} PROGRAMS // SCROLL // CLICK TWICE TO KILL`);
   patchRows(rowsEl, rows);
 }
+
+// -= Kind of a program, for the symbol beside its name =-
+const KINDS = [["game", "GAME"], ["app", "APP"], ["bg", "BACKGROUND"], ["win", "WINDOWS"], ["self", "MERSYSMON"]];
+const kindOf = (name) => lastStats?.kinds?.[name] || "bg";
 
 // -= Windows description of a program when it has one, else its file name =-
 const title = (name) => (lastStats?.titles?.[name] || "").replace(/[<>&]/g, "").toUpperCase() || prog(name);
