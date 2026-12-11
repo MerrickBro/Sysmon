@@ -159,10 +159,11 @@ function series(ctx, w, h, data, max, stroke, fill, span = HISTORY, gaps = false
   if (!data.length) return;
   const dx = w / (span - 1);
   const x0 = w - (data.length - 1) * dx - (gaps ? 0 : scrollPhase) * dx;
-  let lastY = h, pen = false;
+  let lastY = h, pen = false, miss = 0;
   ctx.beginPath();
   data.forEach((v, n) => {
-    if (gaps && v == null) { pen = false; return; }
+    if (gaps && v == null) { if (++miss > 4) pen = false; return; }
+    miss = 0;
     lastY = h - 3 - (Math.min(v || 0, max) / max) * (h - 8);
     pen ? ctx.lineTo(x0 + n * dx, lastY) : ctx.moveTo(x0 + n * dx, lastY);
     pen = true;

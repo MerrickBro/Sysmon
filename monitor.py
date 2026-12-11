@@ -1577,12 +1577,15 @@ class History:
             if name in self.tiers:
                 self.tiers[name]["cur"] = t.get("cur")
                 self.tiers[name]["series"] = {k: list(v) for k, v in (t.get("series") or {}).items()}
+                self.tiers[name]["acc"] = {k: [avg] * min(int(cnt), 60) for k, (avg, cnt) in (t.get("acc") or {}).items()}
         self.alerts = data.get("alerts") or []
 
     # -= Write history.json =-
     def save(self):
         with self.lock:
-            data = {"tiers": {n: {"cur": t["cur"], "series": t["series"]} for n, t in self.tiers.items()},
+            data = {"tiers": {n: {"cur": t["cur"], "series": t["series"],
+                                  "acc": {k: [round(sum(v) / len(v), 2), len(v)] for k, v in t["acc"].items() if v}}
+                              for n, t in self.tiers.items()},
                     "alerts": self.alerts[-300:]}
         try:
             tmp = self.FILE.with_suffix(".tmp")
