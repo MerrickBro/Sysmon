@@ -708,6 +708,95 @@ class FpsReader:
         return counts[pid], names.get(pid, "?")
 
 
+# --== RAM CONSUMERS ==--
+
+class ProcWatch:
+    SKIP = {"system idle process", "system", "registry", "memory compression", ""}
+    PROTECTED = {"csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "smss.exe",
+                 "svchost.exe", "dwm.exe", "fontdrvhost.exe", "lsaiso.exe", "sihost.exe", "ctfmon.exe"}
+
+    def __init__(self, window=3):
+        self.window = window
+        self.samples = deque()
+        self.pids = {}
+        self.frozen = None
+
+    # -= RAM per program name =-
+    def snapshot(self, table):
+        totals, pids, susp = {}, {}, {}
+        for pid, (name, rss, _, frozen) in table.rows.items():
+            if name.lower() in self.SKIP:
+                continue
+            totals[name] = totals.get(name, 0) + rss
+            pids.setdefault(name, []).append(pid)
+            susp[name] = susp.get(name, True) and frozen
+        self.pids = pids
+        self.frozen = {n for n, f in susp.items() if f} if table.mode == "nt" else None
+        return totals
+
+    # -= pid -> program name from the last snapshot =-
+    def pid_names(self):
+        return {pid: name for name, pids in self.pids.items() for pid in pids}
+
+    # -= True when every process of a program is suspended =-
+    def suspended(self, name):
+        if self.frozen is not None:
+            return name in self.frozen
+        states = []
+        for pid in self.pids.get(name, []):
+            try:
+                states.append(psutil.Process(pid).status())
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        return bool(states) and all(st == psutil.STATUS_STOPPED for st in states)
+
+    # -= Kill every process with this name =-
+    def kill(self, name):
+        if not name or name.lower() in self.PROTECTED or name.lower() in self.SKIP:
+            return {"ok": False, "error": "PROTECTED"}
+        me = os.getpid()
+        killed, denied = 0, 0
+        for proc in psutil.process_iter(["name"]):
+            if proc.info.get("name") != name or proc.pid == me:
+                continue
+            try:
+                proc.kill()
+                killed += 1
+            except psutil.NoSuchProcess:
+                pass
+            except psutil.AccessDenied:
+                denied += 1
+        log(f"KILL {name}: {killed} killed, {denied} denied")
+        if not killed:
+            return {"ok": False, "error": "ACCESS DENIED" if denied else "NOT RUNNING"}
+        return {"ok": True, "killed": killed, "denied": denied}
+
+    # -= Top user and biggest riser =-
+    def read(self, table):
+        now = time.time()
+        cur = self.snapshot(table)
+        self.samples.append((now, cur))
+        while len(self.samples) > 1 and now - self.samples[1][0] >= self.window:
+            self.samples.popleft()
+        top = max(cur.items(), key=lambda kv: kv[1], default=(None, 0))
+        old_t, old = self.samples[0]
+        rise = (None, 0)
+        if now - old_t >= self.window - 0.5:
+            for name, used in cur.items():
+                delta = used - old.get(name, 0)
+                if delta > rise[1]:
+                    rise = (name, delta)
+        full = sorted(cur.items(), key=lambda kv: kv[1], reverse=True)
+        ranked = full[:6]
+        shown = {n for n, _ in ranked} | ({rise[0]} if rise[0] else set())
+        frozen = sorted(n for n in shown if self.suspended(n))
+        return {"top": top[0], "top_bytes": top[1], "rise": rise[0], "rise_bytes": rise[1],
+                "rise_total": cur.get(rise[0], 0) if rise[0] else 0,
+                "list": [{"name": n, "bytes": b} for n, b in ranked],
+                "all": [{"name": n, "bytes": b, "delta": b - old.get(n, b), "count": len(self.pids.get(n, []))} for n, b in full[:30]],
+                "suspended": frozen}
+
+
 # --== COLLECTOR ==--
 
 class Collector:
