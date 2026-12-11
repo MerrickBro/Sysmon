@@ -736,6 +736,12 @@ def version_strings(path, keys):
 
 class ServiceMap:
     BIG = 8 * 2**20
+    CRITICAL = {"rpcss", "rpceptmapper", "dcomlaunch", "plugplay", "power", "lsm", "brokerinfrastructure", "systemeventsbroker", "gpsvc",
+                "profsvc", "schedule", "coremessagingregistrar", "usermanager", "samss", "eventlog", "eventsystem", "nsi", "bfe", "mpssvc",
+                "dhcp", "dnscache", "nlasvc", "netprofm", "wcmsvc", "staterepository", "timebrokersvc", "keyiso", "vaultsvc", "sens",
+                "wudfsvc", "deviceinstall", "winmgmt", "cryptsvc", "lanmanworkstation", "lanmanserver", "appinfo", "wscsvc", "sgrmbroker",
+                "textinputmanagementservice", "userdatasvc", "cdpusersvc", "wpnuserservice"}
+    USER_TAIL = re.compile(r"_[0-9a-f]{4,8}$", re.I)
 
     def __init__(self):
         self.by_pid = {}
@@ -762,17 +768,23 @@ class ServiceMap:
         if not scm:
             raise OSError("OpenSCManager failed")
         try:
-            size, out = 256 * 1024, {}
-            while True:
-                buf = ctypes.create_string_buffer(size)
-                need, count, resume = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_ulong()
-                ok = adv.EnumServicesStatusExW(scm, 0, 0x30, 1, buf, size, ctypes.byref(need), ctypes.byref(count), ctypes.byref(resume), None)
-                if ok or ctypes.GetLastError() != 234 or need.value <= size:
+            size, out, ok = 256 * 1024, {}, False
+            for kinds in (0xF0, 0x30):
+                while True:
+                    buf = ctypes.create_string_buffer(size)
+                    need, count, resume = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_ulong()
+                    ok = adv.EnumServicesStatusExW(scm, 0, kinds, 1, buf, size, ctypes.byref(need), ctypes.byref(count), ctypes.byref(resume), None)
+                    if ok or ctypes.GetLastError() != 234 or need.value <= size:
+                        break
+                    size = need.value + 4096
+                if ok:
                     break
-                size = need.value + 4096
+            if not ok:
+                raise OSError("EnumServicesStatusEx failed")
+            tail = self.USER_TAIL
             for e in ctypes.cast(buf, ctypes.POINTER(ESSP))[:count.value]:
                 if e.status.pid:
-                    out.setdefault(e.status.pid, []).append((e.name or "", e.display or e.name or ""))
+                    out.setdefault(e.status.pid, []).append((tail.sub("", e.name or ""), tail.sub("", e.display or e.name or ""), e.name or ""))
             return {pid: sorted(v, key=lambda x: x[0].lower()) for pid, v in out.items()}
         finally:
             adv.CloseServiceHandle(scm)
@@ -797,6 +809,16 @@ class ServiceMap:
         if private >= self.BIG:
             self.named.add(key)
         return key if key in self.named else "svc:other"
+
+    # -= True when a service row must not be killed: unknown, shared leftovers, or anything Windows cannot run without =-
+    def locked(self, name, pids):
+        if name == "svc:other" or not pids:
+            return True
+        for pid in pids:
+            svcs = self.by_pid.get(pid)
+            if not svcs or any(sv[0].lower() in self.CRITICAL for sv in svcs):
+                return True
+        return False
 
     # -= Display names for service rows =-
     def titles(self, names):
@@ -1517,6 +1539,7 @@ class ProcWatch:
         self.window = window
         self.samples = deque()
         self.pids = {}
+        self.services = None
         self.frozen = None
         self.states = {}
         self.rise, self.deltas, self.rise_at = (None, 0), {}, 0
@@ -1561,8 +1584,10 @@ class ProcWatch:
 
     # -= Kill every process with this name =-
     def kill(self, name):
-        if not name or name.lower() in self.PROTECTED or name.lower() in self.SKIP or name.startswith("svc:"):
+        if not name or name.lower() in self.PROTECTED or name.lower() in self.SKIP:
             return {"ok": False, "error": "PROTECTED"}
+        if name.startswith("svc:") and (not self.services or self.services.locked(name, self.pids.get(name, []))):
+            return {"ok": False, "error": "WINDOWS NEEDS THIS SERVICE"}
         me = os.getpid()
         killed, denied = 0, 0
         for pid in self.pids.get(name, []):
@@ -2008,6 +2033,7 @@ class Collector:
         self.apps = set()
         self.services = ServiceMap()
         self.table.services = self.services
+        self.procs.services = self.services
         self.why = {}
         STATE["info"] = self.info
         self.nic_cache = (0, None, "-")
@@ -2278,7 +2304,7 @@ class Collector:
             return {"name": name, "gone": True}
         lead = table.lead.get(name)
         lead = lead if lead in pids else pids[0]
-        out = {"name": name, "kind": self.why.get(name, ""), "count": len(pids), "locked": name.startswith("svc:") or name.lower() in ProcWatch.PROTECTED}
+        out = {"name": name, "kind": self.why.get(name, ""), "count": len(pids), "locked": self.services.locked(name, pids) if name.startswith("svc:") else name.lower() in ProcWatch.PROTECTED}
         helpers = {}
         for pid in pids:
             raw = table.raw.get(pid, "")
@@ -2301,7 +2327,7 @@ class Collector:
             pass
         if name.startswith("svc:"):
             svcs = [sv for pid in pids for sv in self.services.by_pid.get(pid, [])]
-            out["services"] = [{"name": n, "display": d, "note": self.services.note(n) if len(svcs) <= 4 else ""} for n, d in svcs[:12]]
+            out["services"] = [{"name": n, "display": d, "note": self.services.note(full) if len(svcs) <= 4 else ""} for n, d, full in svcs[:12]]
             out["more"] = max(0, len(svcs) - 12)
         return out
 
@@ -2843,7 +2869,7 @@ def restart_app():
 # -= Hover card details for demo mode =-
 def demo_info(name):
     if name.startswith("svc:"):
-        return {"name": name, "kind": "WINDOWS SERVICE", "count": 1, "locked": True, "parts": [["svchost.exe", 1]], "started": time.time() - 8000,
+        return {"name": name, "kind": "WINDOWS SERVICE", "count": 1, "locked": name == "svc:other", "parts": [["svchost.exe", 1]], "started": time.time() - 8000,
                 "path": "C:\\Windows\\System32\\svchost.exe", "companyname": "Microsoft Corporation", "fileversion": "10.0.19041.5794", "user": "SYSTEM",
                 "services": [{"name": "DPS", "display": "Diagnostic Policy Service", "note": "The Diagnostic Policy Service enables problem detection, troubleshooting and resolution for Windows components."}], "more": 0}
     return {"name": name, "kind": "HAS AN OPEN WINDOW", "count": 6, "locked": False, "parts": [[name, 4], ["conhost.exe", 2]], "started": time.time() - 3600,
