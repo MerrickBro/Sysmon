@@ -44,7 +44,7 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 - Drive views graph used space, zoomed in so small changes show.
 - Running start.bat (or Sysmon.exe) again closes the copy that is already running and starts fresh.
 - The window has no taskbar button. Its icon sits in the tray (hidden icons): double-click to show, right-click for Next monitor or Quit.
-- CPU shows a bar per thread and the top CPU user. NET pings your router (the `.1` of your subnet) and 1.1.1.1; the dashed amber line on its graph is ping.
+- CPU shows a bar per thread and the top CPU user. NET pings your router (the `.1` of your subnet) and 1.1.1.1; the dashed amber line on its graph is ping. The NET popout lists programs by download and upload, read from the Windows kernel network trace (needs Sysmon running as admin, same as FPS).
 - A panel pulses red and the title bar shows `[ ALERT ]` when it passes a limit in `alerts`: CPU 90°C, GPU 85°C, RAM 90%, a drive 97% full.
 
 ## --== PROCS ==--
@@ -66,7 +66,7 @@ Settings live in `config.json`. Copy `config.example.json` to `config.json` and 
 | `refresh_ms` | How often readings update (default 500). |
 | `anim_fps` | Frame rate for the smooth graph and gauge motion (default 25, `0` = off). |
 | `fps_ms` | How often the FPS number updates, separate from the other readings (default 125). The FPS graph still moves with `refresh_ms`. |
-| `smoke` | Pixel smoke rising off panels that run hot or full: CPU/GPU between `temp_warn` and `temp_hot` (with embers near the top), RAM in the last 10% before `alerts.ram`, drives by activity (ACT from 50% up, full strength at 95%) (default on). |
+| `smoke` | Pixel smoke rising off panels that run hot or full: CPU/GPU between `temp_warn` and `temp_hot` (with embers and a faint heat haze), RAM in the last 10% before `alerts.ram`, drives by activity (ACT from 50% up, full strength at 95%) (default on). |
 | `tray` | `true` = tray icon only, no taskbar button. |
 | `ram_label` | Text beside RAM, like `DDR4-3800`. Blank shows the size. |
 | `board_label` | Override the motherboard name. |

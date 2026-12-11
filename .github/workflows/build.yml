@@ -25,6 +25,9 @@ jobs:
       - name: Smoke test
         run: python -c "import time, monitor; c = monitor.Collector(monitor.CFG); c.collect(); time.sleep(1); s = c.collect(); assert s['ok'] and s['procs']['list'] and s['cpu']['users'], s; print('OK', len(s['procs']['list']))"
 
+      - name: Net trace test
+        run: python -c "import time, urllib.request, psutil, monitor; n = monitor.NetWatch(); n.start(); time.sleep(3); print('STATUS', n.status); urllib.request.urlopen('https://github.com').read(); time.sleep(2); names = {p.pid: p.name() for p in psutil.process_iter()}; rows = n.read(names, every=0); print(rows[:5]); n.stop(); assert n.status == 'on' and any(r['down'] > 0 for r in rows), rows"
+
       - name: Build
         run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name Sysmon --icon assets\sysmon.ico --add-data "ui;ui" --add-data "assets;assets" --collect-all webview --hidden-import pystray._win32 monitor.py
 

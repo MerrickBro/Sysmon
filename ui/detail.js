@@ -35,6 +35,7 @@ const DETAIL = {
   net: (s) => ({
     title: `> NET :: ${(s.net?.name || "-").toUpperCase()}  ${s.net?.ip || ""}`,
     sensors: null,
+    procs: netProcs(s.net || {}),
     cards: [
       { k: "DOWNLOAD", key: "net.down", fmt: (v) => rate(v).join(" "), c: "--ok" },
       { k: "UPLOAD", key: "net.up", fmt: (v) => rate(v).join(" "), c: "--up" },
@@ -53,6 +54,17 @@ const DETAIL = {
   }),
   ram: (s) => ramSpec(s),
 };
+
+// -= Programs by bandwidth =-
+function netProcs(n) {
+  const list = n.users || [];
+  const top = Math.max(1, ...list.map((x) => x.down + x.up));
+  const empty = { admin: "RUN SYSMON AS ADMIN FOR PER-PROGRAM TRAFFIC", error: "NETWORK TRACE FAILED // SEE SYSMON.LOG", off: "NETWORK TRACE OFF" }[n.users_status] || "NO TRAFFIC";
+  return {
+    head: ["DOWN", "UP"], empty,
+    list: list.map((x) => ({ name: x.name, pct: ((x.down + x.up) / top) * 100, v: rate(x.down).join(" ").replace("/s", ""), x: rate(x.up).join(" ").replace("/s", "") })),
+  };
+}
 
 // -= Used space card, zoomed so small changes show =-
 function diskSpace(s, arg) {
@@ -225,7 +237,7 @@ function renderDetailProcs(p) {
     const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", detailHover === x.name ? "hov" : ""].join(" ");
     return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="n">${prog(x.name)}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div><span class="c">${armedRow ? "KILL?" : x.v}</span>${h2 ? `<span class="m ${x.xc || ""}">${x.x}</span>` : ""}</div>`;
   }).join("");
-  const html = head + (rows || '<div class="dim">NO DATA</div>') + '<div class="hint">CLICK A PROGRAM TWICE TO KILL IT</div>';
+  const html = head + (rows || `<div class="dim">${p.empty || "NO DATA"}</div>`) + '<div class="hint">CLICK A PROGRAM TWICE TO KILL IT</div>';
   if (box._html !== html) { box.innerHTML = html; box._html = html; }
 }
 
