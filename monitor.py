@@ -12,6 +12,7 @@ import random
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -505,51 +506,51 @@ class ProcTable:
         self.mine = set()
         self.nt = IS_WIN and ctypes.sizeof(ctypes.c_void_p) == 8
         self.size = 1 << 20
+        self.buf = None
         self.mode = None
+        self.retry = (0, 0)
+        self.nt_ok = False
+        self.time = 0
 
-    # -= One NtQuerySystemInformation call for every process =-
+    # -= One NtQuerySystemInformation call for every process, into a buffer kept between scans =-
     def nt_scan(self):
         ntdll = ctypes.windll.ntdll
         need = ctypes.c_ulong(0)
         while True:
-            buf = ctypes.create_string_buffer(self.size)
-            status = ntdll.NtQuerySystemInformation(5, buf, self.size, ctypes.byref(need)) & 0xFFFFFFFF
+            if self.buf is None or len(self.buf) < self.size:
+                self.buf = None
+                self.buf = ctypes.create_string_buffer(self.size)
+            status = ntdll.NtQuerySystemInformation(5, self.buf, self.size, ctypes.byref(need)) & 0xFFFFFFFF
             if status == 0xC0000004:
                 self.size = max(self.size * 2, need.value + 65536)
                 continue
             if status != 0:
                 raise OSError(f"NtQuerySystemInformation {status:#x}")
             break
-        return self.parse(buf)
+        return self.parse(self.buf, min(need.value or self.size, self.size))
 
-    # -= Walk SYSTEM_PROCESS_INFORMATION entries (x64 layout) =-
-    def parse(self, buf):
-        raw, off, rows, parents, created = buf.raw, 0, {}, {}, {}
-        u32 = lambda o: int.from_bytes(raw[o:o + 4], "little")
-        u64 = lambda o: int.from_bytes(raw[o:o + 8], "little")
-        while True:
-            nthreads = u32(off + 4)
-            cpu = u64(off + 40) + u64(off + 48)
-            nlen = int.from_bytes(raw[off + 56:off + 58], "little")
-            nptr = u64(off + 64)
+    # -= Walk SYSTEM_PROCESS_INFORMATION entries (x64 layout) in place =-
+    ENTRY = struct.Struct("<II24xQQQH6xQ8xQQ48xQ")
+    THREAD = struct.Struct("<II")
+
+    def parse(self, buf, end):
+        off, rows, parents, created = 0, {}, {}, {}
+        entry, thread = self.ENTRY.unpack_from, self.THREAD.unpack_from
+        while off + 152 <= end:
+            nxt, nthreads, born, user, kernel, nlen, nptr, pid, parent, rss = entry(buf, off)
             name = ctypes.string_at(nptr, nlen).decode("utf-16-le", "replace") if nptr and nlen else ""
-            pid = u64(off + 80)
-            parents[pid] = u64(off + 88)
-            created[pid] = u64(off + 32)
-            rss = u64(off + 144)
+            parents[pid] = parent
+            created[pid] = born
             susp = nthreads > 0
             for t in range(nthreads):
-                to = off + 256 + t * 80
-                if not (u32(to + 68) == 5 and u32(to + 72) == 5):
+                to = off + 324 + t * 80
+                if to + 8 > end or thread(buf, to) != (5, 5):
                     susp = False
                     break
-            rows[pid] = (name, rss, cpu / 1e7, susp)
-            nxt = u32(off)
+            rows[pid] = (name, rss, (user + kernel) / 1e7, susp)
             if not nxt:
                 break
             off += nxt
-            if off >= len(raw):
-                break
         self.parents, self.created = parents, created
         return rows
 
@@ -586,25 +587,46 @@ class ProcTable:
                     todo.append(kid)
         return mine
 
-    # -= Refresh the table =-
+    # -= NT scan, checked against our own name until it has worked once =-
+    def try_nt(self):
+        rows = self.nt_scan()
+        if len(rows) < 5:
+            raise OSError("too few processes")
+        if not self.nt_ok:
+            me = rows.get(os.getpid(), ("",))[0].lower()
+            if me != psutil.Process().name().lower():
+                raise OSError(f"self check failed ({me!r})")
+            self.nt_ok = True
+        return rows
+
+    # -= Refresh the table: a failed NT scan after it once worked is retried after a backoff =-
     def scan(self):
-        rows = None
-        if self.nt:
+        rows, mode, now = None, "psutil", time.time()
+        if self.nt and now >= self.retry[0]:
             try:
-                rows = self.nt_scan()
-                if len(rows) < 5:
-                    raise OSError("too few processes")
-                if self.mode is None:
-                    me = rows.get(os.getpid(), ("",))[0].lower()
-                    if me != psutil.Process().name().lower():
-                        raise OSError(f"self check failed ({me!r})")
+                rows, mode = self.try_nt(), "nt"
+                if self.retry[1]:
+                    log(f"NT SCAN WORKING AGAIN AFTER {self.retry[1]} FAILURES")
+                    self.retry = (0, 0)
             except Exception as err:
-                log(f"NT SCAN FAILED, USING PSUTIL: {err}")
-                self.nt = False
                 rows = None
+                pressure = isinstance(err, MemoryError) or getattr(err, "winerror", None) in (8, 14, 1455)
+                if not (self.nt_ok or pressure):
+                    log(f"NT SCAN FAILED, USING PSUTIL: {err!r}")
+                    self.nt = False
+                else:
+                    fails = self.retry[1] + 1
+                    wait = min(15 * 2 ** (fails - 1), 120)
+                    self.retry = (now + wait, fails)
+                    log(f"NT SCAN FAILED ({err!r}), PSUTIL FOR {wait} S")
         if rows is None:
-            rows = self.ps_scan()
-        mode = "nt" if self.nt else "psutil"
+            try:
+                rows = self.ps_scan()
+            except Exception as err:
+                if not self.rows:
+                    raise
+                log(f"PROCESS SCAN FAILED ({err!r}), KEEPING THE LAST LIST")
+                return self.rows
         if mode != self.mode:
             self.mode = mode
             log(f"PROCS VIA {mode.upper()} ({len(rows)} processes)")
@@ -993,6 +1015,10 @@ class FpsReader:
         self.seen = {}
         self.read_lock = threading.Lock()
         self.last = (0, (None, None))
+        self.want = threading.Event()
+        self.done = threading.Event()
+        self.worker = None
+        self.focus_ms = 0
         self.pin = None
         self.counts = {}
         self.lead = (None, 0)
@@ -1085,22 +1111,45 @@ class FpsReader:
     def focused_pid(self):
         if not IS_WIN:
             return None
+        t0 = time.perf_counter()
         user32 = ctypes.windll.user32
         user32.GetForegroundWindow.restype = ctypes.c_void_p
         user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
         hwnd = user32.GetForegroundWindow()
-        if not hwnd:
-            return None
         pid = ctypes.c_ulong(0)
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if hwnd:
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        self.focus_ms = (time.perf_counter() - t0) * 1000
         return pid.value or None
 
-    # -= Cached read, safe from any thread =-
+    # -= Cached read, safe from any thread: waits at most 250 ms, then hands back the last value =-
     def read(self):
-        with self.read_lock:
-            if time.time() - self.last[0] > 0.05:
-                self.last = (time.time(), self.compute())
+        if time.time() - self.last[0] <= 0.05:
             return self.last[1]
+        with self.read_lock:
+            if self.worker is None:
+                self.worker = threading.Thread(target=self.work, daemon=True)
+                self.worker.start()
+        self.done.clear()
+        self.want.set()
+        self.done.wait(0.25)
+        return self.last[1]
+
+    # -= Compute on request in its own thread, so a stuck system call never holds up a snapshot =-
+    def work(self):
+        while True:
+            self.want.wait()
+            self.want.clear()
+            t0 = time.perf_counter()
+            try:
+                self.last = (time.time(), self.compute())
+            except Exception as err:
+                log(f"FPS READ FAILED: {err!r}")
+                self.last = (time.time(), (None, None))
+            self.done.set()
+            ms = (time.perf_counter() - t0) * 1000
+            if ms > 1000:
+                log(f"SLOW FPS READ {ms:.0f} ms (focus check {self.focus_ms:.0f} ms)")
 
     # -= FPS of the focused app, else the busiest other app =-
     def compute(self):
@@ -1186,8 +1235,7 @@ class FpsReader:
     # -= Follow one app by name, or None for automatic =-
     def set_pin(self, name):
         self.pin = (name or "").strip().lower() or None
-        with self.read_lock:
-            self.last = (0, self.last[1])
+        self.last = (0, self.last[1])
         log(f"FPS PINNED TO {name}" if self.pin else "FPS BACK TO AUTO")
 
 
@@ -1204,6 +1252,7 @@ class ProcWatch:
         self.samples = deque()
         self.pids = {}
         self.frozen = None
+        self.states = {}
         self.rise, self.deltas, self.rise_at = (None, 0), {}, 0
 
     # -= RAM per program name =-
@@ -1223,17 +1272,26 @@ class ProcWatch:
     def pid_names(self):
         return {pid: name for name, pids in self.pids.items() for pid in pids}
 
-    # -= True when every process of a program is suspended =-
+    # -= True when every process of a program is suspended (psutil path: stops at the first running one, cached 10 s) =-
     def suspended(self, name):
         if self.frozen is not None:
             return name in self.frozen
-        states = []
+        now = time.time()
+        hit = self.states.get(name)
+        if hit and now - hit[0] < 10:
+            return hit[1]
+        stopped = None
         for pid in self.pids.get(name, []):
             try:
-                states.append(psutil.Process(pid).status())
+                if psutil.Process(pid).status() != psutil.STATUS_STOPPED:
+                    stopped = False
+                    break
+                stopped = True
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
-        return bool(states) and all(st == psutil.STATUS_STOPPED for st in states)
+        self.states = {n: v for n, v in self.states.items() if now - v[0] < 10}
+        self.states[name] = (now, bool(stopped))
+        return bool(stopped)
 
     # -= Kill every process with this name =-
     def kill(self, name):
