@@ -203,7 +203,10 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .spark-g > span { position: absolute; right: 0; top: 4px; font-size: 18px; white-space: nowrap; }
 
 /* --== PING ==-- */
-.ping { display: flex; gap: 26px; font-size: 22px; color: var(--dim); margin-top: 4px; }
+.ping { display: flex; gap: 18px; font-size: 22px; color: var(--dim); margin-top: 4px; white-space: nowrap; }
+.ping i { font-style: normal; font-size: 17px; color: var(--muted); margin-left: 6px; }
+.ping i.warn { color: var(--warn); }
+.ping i.hot { color: var(--hot); }
 .ping b { font-weight: normal; color: var(--warn); display: inline-block; min-width: 5ch; text-align: right; }
 .ping b.bad { color: var(--hot); }
 .ping b.down { color: var(--red); }

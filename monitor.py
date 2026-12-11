@@ -441,6 +441,7 @@ class Pinger:
     def __init__(self, hosts):
         self.hosts = hosts
         self.results = {}
+        self.seen = {}
         self.handle = None
         if IS_WIN:
             self.icmp = ctypes.windll.iphlpapi
@@ -476,14 +477,20 @@ class Pinger:
         except OSError:
             return None
 
-    # -= Ping every host forever =-
+    # -= Ping every host forever, keeping a minute of replies for the loss rate =-
     def loop(self, get_ip):
         while True:
             ip = get_ip()
             for host in self.hosts:
                 addr = self.resolve(host, ip)
                 if addr:
-                    self.results[host] = {"addr": addr, "ms": self.ping(addr)}
+                    ms, now = self.ping(addr), time.time()
+                    seen = self.seen.setdefault(host, deque())
+                    seen.append((now, ms is not None))
+                    while seen and now - seen[0][0] > 60:
+                        seen.popleft()
+                    lost = sum(1 for _, ok in seen if not ok)
+                    self.results[host] = {"addr": addr, "ms": ms, "loss": lost * 100 / len(seen), "sent": len(seen)}
             time.sleep(1)
 
     # -= Latest results =-
@@ -2031,7 +2038,7 @@ class DemoCollector(Collector):
                     "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("MerSysmon.exe", 96))], "suspended": ["Spotify.exe"],
                     "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svchost.exe", 1450, 0, 78), ("MerSysmon.exe", 210, 0, 9))]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1],
-                    "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1)}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8)}],
+                    "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1), "loss": 0}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8), "loss": 3.4 if self.t % 40 < 15 else 0}],
                     "users_status": "on",
                     "users": [{"name": n, "down": d, "up": u} for n, d, u in (("steam.exe", down * 0.7, w(4e4, 2e4)), ("game.exe", w(9e4, 3e4), w(6e4, 2e4)),
                               ("chrome.exe", w(2e5, 1e5), w(2e4, 1e4)), ("Discord.exe", w(3e4, 2e4), w(5e4, 3e4)), ("Spotify.exe", w(4e4, 3e4), 800), ("svchost.exe", 1200, 600))]},
