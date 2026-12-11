@@ -486,9 +486,13 @@ class Pinger:
 
 class ProcTable:
     SKIP = {"system idle process", "idle", ""}
+    SELF = "MerSysmon.exe"
+    LAUNCHERS = {"pyw.exe", "py.exe", "cmd.exe"}
 
     def __init__(self):
         self.rows = {}
+        self.parents = {}
+        self.mine = set()
         self.nt = IS_WIN and ctypes.sizeof(ctypes.c_void_p) == 8
         self.size = 1 << 20
         self.mode = None
@@ -510,7 +514,7 @@ class ProcTable:
 
     # -= Walk SYSTEM_PROCESS_INFORMATION entries (x64 layout) =-
     def parse(self, buf):
-        raw, off, rows = buf.raw, 0, {}
+        raw, off, rows, parents = buf.raw, 0, {}, {}
         u32 = lambda o: int.from_bytes(raw[o:o + 4], "little")
         u64 = lambda o: int.from_bytes(raw[o:o + 8], "little")
         while True:
@@ -520,6 +524,7 @@ class ProcTable:
             nptr = u64(off + 64)
             name = ctypes.string_at(nptr, nlen).decode("utf-16-le", "replace") if nptr and nlen else ""
             pid = u64(off + 80)
+            parents[pid] = u64(off + 88)
             rss = u64(off + 144)
             susp = nthreads > 0
             for t in range(nthreads):
@@ -534,17 +539,39 @@ class ProcTable:
             off += nxt
             if off >= len(raw):
                 break
+        self.parents = parents
         return rows
 
     # -= psutil fallback =-
     def ps_scan(self):
-        rows = {}
-        for proc in psutil.process_iter(["name", "memory_info", "cpu_times"]):
+        rows, parents = {}, {}
+        for proc in psutil.process_iter(["name", "memory_info", "cpu_times", "ppid"]):
             info = proc.info
+            parents[proc.pid] = info.get("ppid") or 0
             mem, ct = info.get("memory_info"), info.get("cpu_times")
             rows[proc.pid] = (info.get("name") or "", mem.rss if mem else 0,
                               (ct.user + ct.system) if ct else 0.0, False)
+        self.parents = parents
         return rows
+
+    # -= Our own process tree: this process, its launcher, WebView2, nvidia-smi, PresentMon =-
+    def own_tree(self, rows):
+        me = os.getpid()
+        mine = {me}
+        up = self.parents.get(me)
+        if up in rows and rows[up][0].lower() in self.LAUNCHERS:
+            mine.add(up)
+        kids = {}
+        for pid, parent in self.parents.items():
+            if pid != parent and pid in rows:
+                kids.setdefault(parent, []).append(pid)
+        todo = [me]
+        while todo:
+            for kid in kids.get(todo.pop(), []):
+                if kid not in mine:
+                    mine.add(kid)
+                    todo.append(kid)
+        return mine
 
     # -= Refresh the table =-
     def scan(self):
@@ -568,7 +595,16 @@ class ProcTable:
         if mode != self.mode:
             self.mode = mode
             log(f"PROCS VIA {mode.upper()} ({len(rows)} processes)")
-        self.rows = {pid: r for pid, r in rows.items() if r[0].strip().lower() not in self.SKIP}
+        rows = {pid: r for pid, r in rows.items() if r[0].strip().lower() not in self.SKIP}
+        mine = self.own_tree(rows)
+        names = {rows[p][0] for p in mine if p in rows}
+        if names != self.mine:
+            log(f"MERSYSMON TREE: {', '.join(sorted(names))}")
+            self.mine = names
+        for pid in mine:
+            if pid in rows:
+                rows[pid] = (self.SELF,) + rows[pid][1:]
+        self.rows = rows
         self.time = time.time()
         return self.rows
 
@@ -1117,7 +1153,8 @@ class FpsReader:
 class ProcWatch:
     SKIP = {"system idle process", "system", "registry", "memory compression", ""}
     PROTECTED = {"csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "smss.exe",
-                 "svchost.exe", "dwm.exe", "fontdrvhost.exe", "lsaiso.exe", "sihost.exe", "ctfmon.exe"}
+                 "svchost.exe", "dwm.exe", "fontdrvhost.exe", "lsaiso.exe", "sihost.exe", "ctfmon.exe",
+                 ProcTable.SELF.lower()}
 
     def __init__(self, window=3):
         self.window = window
@@ -1794,8 +1831,8 @@ class DemoCollector(Collector):
                     "users": [{"name": "game.exe", "pct": w(88, 6), "vram": 4.1 * 2**30}, {"name": "dwm.exe", "pct": 3.2, "vram": 310 * 2**20}, {"name": "chrome.exe", "pct": 1.4, "vram": 520 * 2**20}, {"name": "Discord.exe", "pct": 0.6, "vram": 140 * 2**20}]},
             "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800", "swap_used": w(2.1, 0.2) * 2**30, "swap_total": 8 * 2**30, "procs": 214},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
-                    "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("pythonw.exe", 96))], "suspended": ["Spotify.exe"],
-                    "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svchost.exe", 1450, 0, 78), ("pythonw.exe", 96, 0, 1))]},
+                    "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("MerSysmon.exe", 96))], "suspended": ["Spotify.exe"],
+                    "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svchost.exe", 1450, 0, 78), ("MerSysmon.exe", 210, 0, 9))]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1],
                     "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1)}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8)}],
                     "users_status": "on",

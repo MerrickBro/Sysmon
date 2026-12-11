@@ -56,6 +56,7 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 ## --== PROCS ==--
 
 - Click a program name, then click it again within 3 seconds to kill every process with that name. Windows system processes like `svchost` are protected.
+- Sysmon's own processes (pythonw or Sysmon.exe, its WebView2 window, nvidia-smi and PresentMon) are grouped as one program named `MERSYSMON` in every list, so its real total use is easy to spot. Other apps' WebView2 processes stay under `MSEDGEWEBVIEW2`. It can't kill itself from the list.
 - Killing programs that run as admin needs Sysmon to run as admin, which `autostart.bat` sets up.
 - Names turn red when the program is suspended (every process of it is paused, like a sleeping Store app).
 
