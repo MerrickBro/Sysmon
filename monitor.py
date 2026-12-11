@@ -929,6 +929,8 @@ class FpsReader:
         self.seen = {}
         self.read_lock = threading.Lock()
         self.last = (0, (None, None))
+        self.pin = None
+        self.counts = {}
 
     # -= Locate PresentMon =-
     def find(self):
@@ -1070,7 +1072,16 @@ class FpsReader:
         for pid, (_, t) in list(self.seen.items()):
             if now - t > 10:
                 del self.seen[pid]
-        if self.focus in self.seen:
+        by_name = {}
+        for p, f in counts.items():
+            by_name[self.seen[p][0]] = max(f, by_name.get(self.seen[p][0], 0))
+        self.counts = by_name
+        mine = {p: f for p, f in counts.items() if self.pin and self.seen[p][0].lower() == self.pin}
+        if mine:
+            pid = max(mine, key=mine.get)
+        elif self.pin and any(n.lower() == self.pin for n, _ in self.seen.values()):
+            return 0, next(n for n, _ in self.seen.values() if n.lower() == self.pin)
+        elif self.focus in self.seen:
             pid = self.focus
         elif self.shown in counts:
             pid = self.shown
@@ -1080,6 +1091,18 @@ class FpsReader:
             return None, None
         self.shown = pid
         return round(counts.get(pid, 0)), self.seen[pid][0]
+
+
+    # -= Apps presenting frames right now, busiest first =-
+    def apps(self):
+        return [{"name": n, "fps": round(f)} for n, f in sorted(self.counts.items(), key=lambda x: -x[1])][:12]
+
+    # -= Follow one app by name, or None for automatic =-
+    def set_pin(self, name):
+        self.pin = (name or "").strip().lower() or None
+        with self.read_lock:
+            self.last = (0, self.last[1])
+        log(f"FPS PINNED TO {name}" if self.pin else "FPS BACK TO AUTO")
 
 
 # --== RAM CONSUMERS ==--
@@ -1535,7 +1558,7 @@ class Collector:
             "lhm": bool(lhm),
             "host": {"board": cfg["board_label"] or (board_hw["name"] if board_hw else self.names["board"]),
                      "board_temp": board_temp, "hostname": socket.gethostname(), "uptime": uptime},
-            "fps": {"fps": fps, "app": fps_app, "hz": refresh_rate(), "status": self.fps.status},
+            "fps": {"fps": fps, "app": fps_app, "hz": refresh_rate(), "status": self.fps.status, "pin": self.fps.pin},
             "cpu": {**cpu, "threads": psutil.cpu_percent(None, percpu=True), "users": self.cpu_users.read(self.table)},
             "gpu": {**gpu, "users": self.gpu_users.read(self.procs.pid_names())} if gpu else None,
             "ram": {"load": mem.percent, "used": mem.used, "free": mem.available,
@@ -1999,9 +2022,14 @@ class Handler(SimpleHTTPRequestHandler):
             reader = STATE.get("fps")
             if reader:
                 fps, app = reader.read()
-                data = {"fps": fps, "app": app, "status": reader.status}
+                data = {"fps": fps, "app": app, "status": reader.status, "pin": reader.pin, "apps": reader.apps()}
+            elif STATE.get("demo"):
+                pin = STATE.get("demo_pin")
+                apps = [{"name": "game.exe", "fps": int(119 + 14 * (random.random() - 0.5))}, {"name": "Discord.exe", "fps": 30}, {"name": "obs64.exe", "fps": 60}]
+                cur = next((a for a in apps if a["name"].lower() == pin), apps[0])
+                data = {"fps": cur["fps"], "app": cur["name"], "status": "on", "pin": pin, "apps": apps}
             else:
-                data = {"fps": int(119 + 14 * (random.random() - 0.5)), "app": "game.exe", "status": "on"} if STATE.get("demo") else {}
+                data = {}
             body = json.dumps(data).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -2059,7 +2087,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -2071,6 +2099,13 @@ class Handler(SimpleHTTPRequestHandler):
                 data = json.loads(self.rfile.read(length) or b"{}")
                 if self.path.startswith("/api/restart"):
                     restart_app()
+                    result = {"ok": True}
+                elif self.path.startswith("/api/fps-pin"):
+                    reader = STATE.get("fps")
+                    if reader:
+                        reader.set_pin(data.get("name"))
+                    else:
+                        STATE["demo_pin"] = (data.get("name") or "").lower() or None
                     result = {"ok": True}
                 else:
                     result = save_settings(data)

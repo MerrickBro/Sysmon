@@ -10,7 +10,7 @@ let cfg = { refresh_ms: 500, anim_fps: 25, fps_ms: 125, temp_warn: { cpu: 70, gp
 let armed = null, armTimer, lastProcs = null, shownProcs = null, procHover = false, lastStats = null;
 let scrollPhase = 0, lastSample = 0, lastFrame = 0;
 const hist = { fps: [], cpu: [], gpu: [], down: [], up: [], ping: [] };
-let fpsLive = 0;
+let fpsLive = 0, fpsApps = [], fpsPin = null;
 let LONG = 600, longStart = 0, longCount = 0;
 const long = {};
 
@@ -579,9 +579,39 @@ function render(s) {
 
 // -= FPS number and source =-
 function renderFps(f) {
+  if (f.apps) fpsApps = f.apps;
+  fpsPin = f.pin || null;
   setText($("#fps"), f.fps == null ? "---" : f.fps);
   const appText = { missing: "> PRESENTMON NOT FOUND", error: "> PRESENTMON FAILED", exited: "> PRESENTMON RESTARTING", admin: "> RUN SYSMON AS ADMIN FOR FPS" }[f.status];
-  setText($("#fps-app"), f.app ? `> ${f.app.toUpperCase()}` : appText || "> NO FRAMES");
+  setText($("#fps-app"), f.app ? `> ${f.app.toUpperCase()}${fpsPin ? " // PINNED" : ""}` : appText || "> NO FRAMES");
+  if ($("#fps-pick").classList.contains("open")) renderFpsPick();
+}
+
+// -= List of apps the FPS counter can follow =-
+function renderFpsPick() {
+  const rows = [`<div data-pin="" class="${fpsPin ? "" : "on"}"><span>[ AUTO ]</span><span>FOCUSED APP</span></div>`]
+    .concat(fpsApps.map((a) => `<div data-pin="${a.name.replace(/"/g, "")}" class="${fpsPin === a.name.toLowerCase() ? "on" : ""}"><span>${prog(a.name)}</span><span>${a.fps} FPS</span></div>`));
+  if (!fpsApps.length) rows.push('<div class="hint">NO OTHER APPS DRAWING FRAMES</div>');
+  const el = $("#fps-pick"), html = rows.join("");
+  if (el._html !== html) { el.innerHTML = html; el._html = html; }
+}
+
+// -= Open or close the app picker, or pick one =-
+async function onFpsPick(e) {
+  const pick = $("#fps-pick");
+  const row = e.target.closest("[data-pin]");
+  if (row) {
+    pick.classList.remove("open");
+    fpsPin = row.dataset.pin.toLowerCase() || null;
+    try {
+      await fetch("/api/fps-pin", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify({ name: row.dataset.pin || null }) });
+    } catch {}
+    return;
+  }
+  if (e.target.closest("#fps-app")) {
+    pick.classList.toggle("open");
+    if (pick.classList.contains("open")) renderFpsPick();
+  }
 }
 
 // --== LOOP ==--
@@ -719,6 +749,8 @@ async function onKey(e) {
 addEventListener("mousemove", wake);
 addEventListener("keydown", onKey);
 $(".p-proc").addEventListener("click", onProcClick);
+$(".p-fps").addEventListener("click", onFpsPick);
+document.addEventListener("click", (e) => { if (!e.target.closest(".p-fps")) $("#fps-pick").classList.remove("open"); });
 $(".p-proc").addEventListener("mouseenter", () => { procHover = true; });
 $(".p-proc").addEventListener("mouseleave", () => { procHover = false; if (lastProcs) renderProcs(...lastProcs); });
 wake();
