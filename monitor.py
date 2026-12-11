@@ -138,6 +138,7 @@ def lhm_hardware(tree):
             elif group:
                 out.append({
                     "group": group,
+                    "id": child.get("SensorId") or "",
                     "name": child.get("Text", ""),
                     "type": child.get("Type") or group,
                     "value": num(child.get("Value")),
@@ -157,6 +158,8 @@ def lhm_hardware(tree):
     walk(tree)
     for hw in found:
         del hw["node"]
+        sid = next((x["id"] for x in hw["sensors"] if x["id"]), "")
+        hw["id"] = "/".join(sid.split("/")[:3])
     return found
 
 
@@ -185,7 +188,57 @@ def pick_mb(sensors, *names):
     return None
 
 
+# -= LHM value string to bytes =-
+def to_bytes(value, raw):
+    if value is None:
+        return None
+    unit = str(raw).upper()
+    for tag, mult in (("TB", 1e12), ("GB", 1e9), ("MB", 1e6), ("KB", 1e3)):
+        if tag in unit:
+            return value * mult
+    return value * 1e9
+
+
+# -= SMART summary from an LHM storage device =-
+def drive_health(hw):
+    s = hw["sensors"]
+    life = pick(s, "level", r"life", r"remaining")
+    used_pct = pick(s, "level", r"percentage used")
+    if life is None and used_pct is not None:
+        life = max(0, 100 - used_pct)
+    data = {x["name"].lower(): x for x in s if x["group"].lower().startswith("data")}
+    grab = lambda key: to_bytes(data[key]["value"], data[key]["raw"]) if key in data else None
+    return {"model": hw["name"].strip(), "temp": pick(s, "temp", r"."), "life": life,
+            "hours": pick(s, "factor", r"power on hours"), "starts": pick(s, "factor", r"power on count"),
+            "written": grab("data written"), "read": grab("data read"),
+            "used_pct": pick(s, "load", r"used space"), "num": int(hw["id"].rsplit("/", 1)[-1]) if hw["id"][-1:].isdigit() else None}
+
+
 # --== WINDOWS INFO ==--
+
+# -= Physical drive number behind a drive letter =-
+DRIVE_NUM = {}
+def drive_number(letter):
+    if not IS_WIN:
+        return None
+    if letter in DRIVE_NUM:
+        return DRIVE_NUM[letter]
+    num = None
+    k32 = ctypes.windll.kernel32
+    k32.CreateFileW.restype = ctypes.c_void_p
+    k32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    k32.DeviceIoControl.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32,
+                                    ctypes.POINTER(ctypes.c_uint32), ctypes.c_void_p]
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k32.CreateFileW(f"\\\\.\\{letter}", 0, 3, None, 3, 0, None)
+    if h and h != ctypes.c_void_p(-1).value:
+        buf, ret = (ctypes.c_uint32 * 3)(), ctypes.c_uint32(0)
+        if k32.DeviceIoControl(h, 0x2D1080, None, 0, buf, 12, ctypes.byref(ret), None):
+            num = buf[1]
+        k32.CloseHandle(h)
+    DRIVE_NUM[letter] = num
+    return num
+
 
 class DEVMODEW(ctypes.Structure):
     _fields_ = [
@@ -1085,6 +1138,7 @@ class Collector:
         self.last_ip = None
         self.sensors = {}
         self.disk_prev = None
+        self.lhm_hw = []
         psutil.cpu_percent(None)
 
     # -= Choose network adapter =-
@@ -1135,6 +1189,7 @@ class Collector:
             out.append({"mount": mount, "pct": use.percent, "used": use.used, "total": use.total,
                         "active": None, "read": None, "write": None})
         out = out[:4]
+        self.attach_health(out)
         if IS_WIN:
             act = self.disk_act.sample([d["mount"][:2].upper() for d in out])
             for d in out:
@@ -1142,6 +1197,18 @@ class Collector:
         else:
             self.io_fallback(out)
         return out
+
+    # -= Match LHM storage devices to drive letters =-
+    def attach_health(self, out):
+        devs = [drive_health(h) for h in self.lhm_hw if h["kind"] == "disk"]
+        for d in out:
+            num = drive_number(d["mount"][:2].upper())
+            hit = next((x for x in devs if num is not None and x["num"] == num), None)
+            if hit is None and not IS_WIN:
+                hit = min(devs, key=lambda x: abs((x["used_pct"] or -99) - d["pct"]), default=None)
+                hit = hit if hit and hit["used_pct"] is not None and abs(hit["used_pct"] - d["pct"]) < 2 else None
+            if hit:
+                d["health"] = {k: v for k, v in hit.items() if k not in ("num", "used_pct")}
 
     # -= Whole-system IO rate when PDH is missing =-
     def io_fallback(self, out):
@@ -1159,6 +1226,7 @@ class Collector:
         cfg = self.cfg
         lhm = fetch_lhm(cfg["lhm_url"])
         hw = lhm_hardware(lhm) if lhm else []
+        self.lhm_hw = hw
         cpu_hw = next((h for h in hw if h["kind"] == "cpu"), None)
         gpus = [h for h in hw if h["kind"] == "gpu"]
         gpus.sort(key=lambda h: (pick_mb(h["sensors"], r"memory total") or 0, "intel" not in h["img"]), reverse=True)
@@ -1296,8 +1364,10 @@ class DemoCollector(Collector):
                     "users": [{"name": n, "down": d, "up": u} for n, d, u in (("steam.exe", down * 0.7, w(4e4, 2e4)), ("game.exe", w(9e4, 3e4), w(6e4, 2e4)),
                               ("chrome.exe", w(2e5, 1e5), w(2e4, 1e4)), ("Discord.exe", w(3e4, 2e4), w(5e4, 3e4)), ("Spotify.exe", w(4e4, 3e4), 800), ("svchost.exe", 1200, 600))]},
             "admin": False,
-            "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12, "active": w(12, 20), "read": w(2.4e6, 2e6), "write": w(5e5, 4e5)},
-                      {"mount": "D:\\", "pct": 88, "used": 1.76e12, "total": 2e12, "active": w(48, 30), "read": w(31e6, 20e6), "write": 0},
+            "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12, "active": w(12, 20), "read": w(2.4e6, 2e6), "write": w(5e5, 4e5),
+                       "health": {"model": "Samsung SSD 980 PRO 1TB", "temp": w(48, 2), "life": 96, "hours": 6120, "starts": 1830, "written": 38.2e12, "read": 51.9e12}},
+                      {"mount": "D:\\", "pct": 88, "used": 1.76e12, "total": 2e12, "active": w(48, 30), "read": w(31e6, 20e6), "write": 0,
+                       "health": {"model": "WDC WD20EZRZ-00Z5HB0", "temp": 41, "life": None, "hours": 21844, "starts": 912, "written": None, "read": None}},
                       {"mount": "E:\\", "pct": 41, "used": 410e9, "total": 1e12, "active": 0, "read": 0, "write": 0},
                       {"mount": "F:\\", "pct": 0, "used": 2.6e6, "total": 3.6e9, "active": 0, "read": 0, "write": 0}],
         }

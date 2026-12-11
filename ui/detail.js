@@ -46,8 +46,9 @@ const DETAIL = {
     ],
   }),
   disk: (s, arg) => ({
-    title: `> DRIVE :: ${arg}`,
+    title: `> DRIVE :: ${arg}${healthOf(s, arg)?.model ? `  ${healthOf(s, arg).model.toUpperCase()}` : ""}`,
     sensors: null,
+    procs: diskHealth(healthOf(s, arg)),
     cards: [
       { k: "ACTIVE TIME", key: `disk.${arg}.act`, max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "READ", key: `disk.${arg}.read`, fmt: (v) => rate(v).join(" "), c: "--ok" },
@@ -66,6 +67,30 @@ function netProcs(n) {
   return {
     head: ["DOWN", "UP"], empty,
     list: list.map((x) => ({ name: x.name, pct: ((x.down + x.up) / top) * 100, v: rate(x.down).join(" ").replace("/s", ""), x: rate(x.up).join(" ").replace("/s", "") })),
+  };
+}
+
+// -= SMART summary for one drive =-
+function healthOf(s, arg) {
+  return (s.disks || []).find((x) => x.mount.slice(0, 2) === arg)?.health || null;
+}
+
+// -= Health rows for the side panel =-
+function diskHealth(h) {
+  const tb = (v) => (v == null ? "-" : v >= 1e12 ? `${fix(v / 1e12, 1)} TB` : `${fix(v / 1e9)} GB`);
+  const lvl = (v, warn, hot, up) => (v == null ? "" : up ? (v >= hot ? "hot" : v >= warn ? "warn" : "") : v <= hot ? "hot" : v <= warn ? "warn" : "");
+  if (!h) return { title: "HEALTH", info: [], empty: "NO SMART DATA FROM LHM FOR THIS DRIVE" };
+  const days = h.hours == null ? "-" : `${fix(h.hours)} H // ${fix(h.hours / 24 / 365, 1)} YR`;
+  return {
+    title: "HEALTH",
+    info: [
+      ["LIFE LEFT", h.life == null ? "N/A (HDD)" : `${fix(h.life)}%`, lvl(h.life, 30, 10)],
+      ["TEMPERATURE", h.temp == null ? "-" : `${fix(h.temp)}°C`, lvl(h.temp, 55, 65, true)],
+      ["POWERED ON", days, ""],
+      ["POWER CYCLES", h.starts == null ? "-" : fix(h.starts), ""],
+      ["DATA WRITTEN", tb(h.written), ""],
+      ["DATA READ", tb(h.read), ""],
+    ],
   };
 }
 
@@ -233,6 +258,12 @@ function drawDetailCards() {
 function renderDetailProcs(p) {
   const box = $("#d-procs");
   if (!p) { box.innerHTML = ""; box._html = ""; return; }
+  if (p.info) {
+    const rows = p.info.map(([k, v, c]) => `<div class="kvr"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("");
+    const html = `<div class="ph"><span class="n">${p.title || ""}</span></div>` + (rows || `<div class="dim">${p.empty}</div>`);
+    if (box._html !== html) { box.innerHTML = html; box._html = html; }
+    return;
+  }
   const [h1, h2] = p.head;
   const head = `<div class="ph"><span class="sw"></span><span class="n">PROGRAM</span><span class="bar" style="background:none"></span><span class="c">${h1}</span>${h2 ? `<span class="m">${h2}</span>` : ""}</div>`;
   const rows = p.list.slice(0, 26).map((x) => {
