@@ -485,6 +485,7 @@ function render(s) {
   scrollPhase = 0;
   if (!(typeof detailOpen === "function" && detailOpen())) drawGraphs(f.hz);
   renderAlerts(s);
+  if (typeof updateSmoke === "function") updateSmoke(s);
   recordLong(s);
   lastStats = s;
   if (typeof renderDetail === "function") renderDetail();
@@ -537,7 +538,10 @@ function frame(t) {
   scrollPhase = Math.min(1, (performance.now() - lastSample) / cfg.refresh_ms);
   animGauges();
   if (typeof detailOpen === "function" && detailOpen()) drawDetailCards();
-  else drawGraphs(lastStats.fps?.hz);
+  else {
+    drawGraphs(lastStats.fps?.hz);
+    if (typeof drawSmoke === "function") drawSmoke(t);
+  }
 }
 
 // -= Scale 1920x1080 stage to window =-
