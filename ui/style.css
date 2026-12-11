@@ -173,6 +173,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 
 /* --== CPU EXTRAS ==-- */
 .hdr-top { color: var(--muted); margin-right: 14px; }
+.pk { color: var(--text); }
 .hdr-top b { font-weight: normal; color: var(--ok); }
 .split-spark { display: flex; gap: 16px; }
 .threads { display: flex; gap: 3px; align-items: flex-end; height: 100%; padding: 6px 0 2px; flex: none; }

@@ -2,7 +2,8 @@ name: Build Sysmon.exe
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["monitor.py", "ui/**", "assets/**", "requirements.txt", "*.bat", "config.example.json", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -38,8 +39,12 @@ jobs:
           path: Sysmon-windows.zip
 
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Sysmon v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
           files: Sysmon-windows.zip
           generate_release_notes: true
+          make_latest: true

@@ -15,7 +15,7 @@ Clock, FPS with a frame graph, the top RAM user and fastest RAM riser, CPU and G
 
 ## --== Quick install (no Python) ==--
 
-Download `Sysmon-windows.zip` from the [latest release](https://github.com/MerrickBro/Sysmon/releases/latest), extract it, and run `Sysmon.exe`. LibreHardwareMonitor setup below still applies. `build.bat` builds the exe yourself.
+Download `Sysmon-windows.zip` from the [latest release](https://github.com/MerrickBro/Sysmon/releases/latest), extract it, and run `Sysmon.exe`. LibreHardwareMonitor setup below still applies. Every update to `main` publishes a new release automatically. `build.bat` builds the exe yourself.
 
 ## --== Setup ==--
 
