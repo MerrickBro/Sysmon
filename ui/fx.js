@@ -22,14 +22,14 @@ function stageBox(el) {
   return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k };
 }
 
-// -= Spark a corner when a load climbs 75+ points within 3 s =-
+// -= Spark a corner when a load climbs over 50 points within 2 s =-
 function watchJump(key, el, v, now) {
   if (v == null || !el) return;
   const j = jumps[key] || (jumps[key] = { hist: [], at: -1e9 });
   j.hist.push([now, v]);
-  while (j.hist.length && now - j.hist[0][0] > 3000) j.hist.shift();
+  while (j.hist.length && now - j.hist[0][0] > 2000) j.hist.shift();
   const low = Math.min(...j.hist.map((h) => h[1]));
-  if (v - low >= 75 && now - j.at > 4000) {
+  if (v - low > 50 && now - j.at > 4000) {
     j.at = now;
     j.hist = [[now, v]];
     burst(stageBox(el));
