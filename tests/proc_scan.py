@@ -22,10 +22,10 @@ for proc in psutil.process_iter(["name", "ppid"]):
     row = table.rows.get(proc.pid)
     if not row or proc.pid in table.own or not proc.info["name"]:
         continue
-    if row[0].lower() == proc.info["name"].lower() and table.parents.get(proc.pid) == proc.info["ppid"]:
+    if table.raw[proc.pid].lower() == proc.info["name"].lower() and table.parents.get(proc.pid) == proc.info["ppid"]:
         ok += 1
     else:
-        bad.append((proc.pid, row[0], table.parents.get(proc.pid), proc.info))
+        bad.append((proc.pid, table.raw[proc.pid], table.parents.get(proc.pid), proc.info))
 print("MISMATCHES", bad)
 assert ok > 20 and len(bad) <= max(3, ok // 20), (ok, bad)
 mine = table.rows[os.getpid()][1]
