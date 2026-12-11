@@ -39,6 +39,10 @@ jobs:
           python -c "import monitor; h = monitor.HangWatch(); p = h.scan(); print('HUNG PIDS', p); assert isinstance(p, set)"
       - name: Process scan test
         run: python tests/proc_scan.py
+      - name: WebView2 memory report
+        continue-on-error: true
+        timeout-minutes: 6
+        run: python tests/webview_mem.py
 
       - name: Stamp version
         shell: pwsh
