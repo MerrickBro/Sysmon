@@ -20,6 +20,7 @@
   --warn: #ffe0b0;
   --hot: #ffb0c0;
   --up: #d0b0ff;
+  --red: #ff5f6d;
   --dash: linear-gradient(to right, var(--text) 75%, transparent 25%);
   --font: "3270", "IBM 3270", Consolas, monospace;
   --seg: 10px;
@@ -162,6 +163,10 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .pline { display: flex; align-items: center; gap: 14px; font-size: 26px; }
 .pline .bar { flex: 1; height: 14px; --seg: 6px; --gap: 3px; }
 #p-rise-v.up { color: var(--warn); }
+.p-proc [data-name]:not([data-name=""]) { cursor: pointer; }
+.p-proc [data-name]:not([data-name=""]):hover { text-shadow: 0 0 10px currentColor; }
+.p-proc .susp, .p-proc .susp span { color: var(--red) !important; }
+.p-proc .armed, .p-proc .armed span { color: var(--hot) !important; animation: blink 0.6s steps(1) infinite; }
 .plist { border-top: 2px solid var(--frame); padding-top: 8px; display: flex; flex-direction: column; gap: 2px; font-size: 20px; overflow: hidden; flex: 1; min-height: 0; }
 .plist div { display: flex; gap: 10px; color: var(--dim); }
 .plist span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }

@@ -46,7 +46,8 @@ DEFAULT_CONFIG = {
     "temp_hot": {"cpu": 85, "gpu": 85},
 }
 
-STATE = {"stats": {}, "lock": threading.Lock()}
+STATE = {"stats": {}, "lock": threading.Lock(), "procs": None}
+TOKEN = os.urandom(16).hex()
 WINDOW_API = {}
 NUM_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
 
@@ -383,14 +384,17 @@ class FpsReader:
 
 class ProcWatch:
     SKIP = {"system idle process", "system", "registry", "memory compression", ""}
+    PROTECTED = {"csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "smss.exe",
+                 "svchost.exe", "dwm.exe", "fontdrvhost.exe", "lsaiso.exe", "sihost.exe", "ctfmon.exe"}
 
     def __init__(self, window=3):
         self.window = window
         self.samples = deque()
+        self.pids = {}
 
     # -= RAM per program name =-
     def snapshot(self):
-        totals = {}
+        totals, pids = {}, {}
         for proc in psutil.process_iter(["name", "memory_info"]):
             info = proc.info
             mem = info.get("memory_info")
@@ -398,7 +402,40 @@ class ProcWatch:
             if not mem or name.lower() in self.SKIP:
                 continue
             totals[name] = totals.get(name, 0) + mem.rss
+            pids.setdefault(name, []).append(proc.pid)
+        self.pids = pids
         return totals
+
+    # -= True when every process of a program is suspended =-
+    def suspended(self, name):
+        states = []
+        for pid in self.pids.get(name, []):
+            try:
+                states.append(psutil.Process(pid).status())
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        return bool(states) and all(st == psutil.STATUS_STOPPED for st in states)
+
+    # -= Kill every process with this name =-
+    def kill(self, name):
+        if not name or name.lower() in self.PROTECTED or name.lower() in self.SKIP:
+            return {"ok": False, "error": "PROTECTED"}
+        me = os.getpid()
+        killed, denied = 0, 0
+        for proc in psutil.process_iter(["name"]):
+            if proc.info.get("name") != name or proc.pid == me:
+                continue
+            try:
+                proc.kill()
+                killed += 1
+            except psutil.NoSuchProcess:
+                pass
+            except psutil.AccessDenied:
+                denied += 1
+        log(f"KILL {name}: {killed} killed, {denied} denied")
+        if not killed:
+            return {"ok": False, "error": "ACCESS DENIED" if denied else "NOT RUNNING"}
+        return {"ok": True, "killed": killed, "denied": denied}
 
     # -= Top user and biggest riser =-
     def read(self):
@@ -416,9 +453,12 @@ class ProcWatch:
                 if delta > rise[1]:
                     rise = (name, delta)
         ranked = sorted(cur.items(), key=lambda kv: kv[1], reverse=True)[:6]
+        shown = {n for n, _ in ranked} | ({rise[0]} if rise[0] else set())
+        frozen = sorted(n for n in shown if self.suspended(n))
         return {"top": top[0], "top_bytes": top[1], "rise": rise[0], "rise_bytes": rise[1],
                 "rise_total": cur.get(rise[0], 0) if rise[0] else 0,
-                "list": [{"name": n, "bytes": b} for n, b in ranked]}
+                "list": [{"name": n, "bytes": b} for n, b in ranked],
+                "suspended": frozen}
 
 
 # --== COLLECTOR ==--
@@ -431,6 +471,7 @@ class Collector:
         self.fps = FpsReader(cfg["presentmon"])
         self.disk_act = DiskActivity()
         self.procs = ProcWatch(3)
+        STATE["procs"] = self.procs
         self.disk_prev = None
         psutil.cpu_percent(None)
 
@@ -603,7 +644,7 @@ class DemoCollector(Collector):
             "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": 92, "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "vram_used": 5943, "vram_total": 16368},
             "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800"},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
-                    "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("pythonw.exe", 96))]},
+                    "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("pythonw.exe", 96))], "suspended": ["Spotify.exe"]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1]},
             "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12, "active": w(12, 20), "read": w(2.4e6, 2e6), "write": w(5e5, 4e5)},
                       {"mount": "D:\\", "pct": 88, "used": 1.76e12, "total": 2e12, "active": w(48, 30), "read": w(31e6, 20e6), "write": 0},
@@ -645,13 +686,34 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path.startswith("/api/config"):
-            body = json.dumps({k: CFG[k] for k in ("refresh_ms", "temp_warn", "temp_hot")}).encode()
+            body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "temp_warn", "temp_hot")}, "token": TOKEN}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(body)
             return
         super().do_GET()
+
+    # -= Kill a program, token required =-
+    def do_POST(self):
+        if not self.path.startswith("/api/kill"):
+            self.send_error(404)
+            return
+        if self.headers.get("X-Sysmon-Token") != TOKEN:
+            self.send_error(403)
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            name = json.loads(self.rfile.read(length) or b"{}").get("name")
+        except ValueError:
+            name = None
+        watch = STATE.get("procs")
+        result = watch.kill(name) if watch else {"ok": False, "error": "DEMO MODE"}
+        body = json.dumps(result).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(body)
 
     def log_message(self, *args):
         pass

@@ -31,6 +31,12 @@ Clock, FPS with a frame graph, the top RAM user and fastest RAM riser, CPU and G
 - `I`: show which display it is on.
 - `Esc`: close.
 
+## --== PROCS ==--
+
+- Click a program name, then click it again within 3 seconds to kill every process with that name. Windows system processes like `svchost` are protected.
+- Killing programs that run as admin needs Sysmon to run as admin, which `autostart.bat` sets up.
+- Names turn red when the program is suspended (every process of it is paused, like a sleeping Store app).
+
 ## --== Config ==--
 
 Settings live in `config.json`. Copy `config.example.json` to `config.json` and edit it. Pressing `M` creates it for you. It is not tracked by git, so `git pull` never overwrites it.
