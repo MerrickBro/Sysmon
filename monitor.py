@@ -20,6 +20,7 @@ import time
 import traceback
 import urllib.error
 import urllib.request
+import zlib
 from collections import deque
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -732,6 +733,65 @@ def version_strings(path, keys):
                     out[key] = text
                     break
     return out
+
+
+# -= Minimal PNG writer for 8-bit RGBA pixels =-
+def png_bytes(width, height, rgba):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    rows = b"".join(b"\0" + bytes(rgba[y * width * 4:(y + 1) * width * 4]) for y in range(height))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b"")
+
+
+# -= An exe's own icon as a PNG, or None when it has none =-
+def exe_icon(path, size=64):
+    if not IS_WIN:
+        return None
+
+    class ICONINFO(ctypes.Structure):
+        _fields_ = [("icon", ctypes.c_int), ("x", ctypes.c_ulong), ("y", ctypes.c_ulong), ("mask", ctypes.c_void_p), ("color", ctypes.c_void_p)]
+
+    user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+    user32.PrivateExtractIconsW.argtypes = [ctypes.c_wchar_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p),
+                                            ctypes.POINTER(ctypes.c_uint), ctypes.c_uint, ctypes.c_uint]
+    user32.GetIconInfo.argtypes = [ctypes.c_void_p, ctypes.POINTER(ICONINFO)]
+    user32.DestroyIcon.argtypes = [ctypes.c_void_p]
+    user32.GetDC.restype = ctypes.c_void_p
+    user32.GetDC.argtypes = [ctypes.c_void_p]
+    user32.ReleaseDC.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    gdi32.GetDIBits.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint]
+    gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+    hicon, iid = ctypes.c_void_p(), ctypes.c_uint()
+    got = user32.PrivateExtractIconsW(path, 0, size, size, ctypes.byref(hicon), ctypes.byref(iid), 1, 0)
+    if got in (0, 0xFFFFFFFF) or not hicon.value:
+        return None
+    info, dc = ICONINFO(), None
+    try:
+        if not user32.GetIconInfo(hicon, ctypes.byref(info)) or not info.color:
+            return None
+        dc = user32.GetDC(None)
+        header = struct.pack("<IiiHHIIiiII", 40, size, -size, 1, 32, 0, 0, 0, 0, 0, 0)
+
+        def bits(bitmap):
+            buf = ctypes.create_string_buffer(size * size * 4)
+            bmi = ctypes.create_string_buffer(header, 64)
+            return bytearray(buf.raw) if gdi32.GetDIBits(dc, bitmap, 0, size, buf, bmi, 0) else None
+
+        px = bits(info.color)
+        if px is None:
+            return None
+        if not any(px[3::4]):
+            mask = bits(info.mask) if info.mask else None
+            px[3::4] = bytes(0 if m else 255 for m in mask[0::4]) if mask else b"\xff" * (size * size)
+        px[0::4], px[2::4] = px[2::4], px[0::4]
+        return png_bytes(size, size, px) if any(px[3::4]) else None
+    finally:
+        if dc:
+            user32.ReleaseDC(None, dc)
+        for handle in (info.color, info.mask):
+            if handle:
+                gdi32.DeleteObject(handle)
+        user32.DestroyIcon(hicon)
 
 
 class ServiceMap:
@@ -2036,6 +2096,8 @@ class Collector:
         self.procs.services = self.services
         self.why = {}
         STATE["info"] = self.info
+        STATE["icon"] = self.icon
+        self.icons = {}
         self.nic_cache = (0, None, "-")
         self.cpu_users = CpuWatch()
         self.gpu_users = GpuWatch()
@@ -2296,6 +2358,25 @@ class Collector:
                 out[name], why[name] = "bg", "NO WINDOW, NOT PART OF WINDOWS"
         self.why = why
         return out
+
+    # -= PNG icon of a program's main exe, cached per path =-
+    def icon(self, name):
+        pids = self.procs.pids.get(name, [])
+        if not pids or name.startswith("svc:"):
+            return None
+        lead = self.table.lead.get(name)
+        try:
+            path = psutil.Process(lead if lead in pids else pids[0]).exe()
+        except (psutil.Error, OSError):
+            return None
+        key = path.lower()
+        if key not in self.icons:
+            try:
+                self.icons[key] = exe_icon(path)
+            except Exception as err:
+                log(f"ICON FAILED for {path}: {err!r}")
+                self.icons[key] = None
+        return self.icons[key]
 
     # -= Details for the hover card of one program row =-
     def info(self, name):
@@ -2866,6 +2947,21 @@ def restart_app():
 
 # --== HTTP SERVER ==--
 
+# -= A stand-in icon for demo mode: a rounded tile in a colour picked from the name =-
+def demo_icon(name, size=64):
+    if name.startswith("svc:"):
+        return None
+    r, g, b = [(hashlib.md5(name.encode()).digest()[i] // 2) + 110 for i in range(3)]
+    px = bytearray()
+    for y in range(size):
+        for x in range(size):
+            dx, dy = max(10 - x, x - (size - 11), 0), max(10 - y, y - (size - 11), 0)
+            inside = dx * dx + dy * dy <= 100
+            ring = 14 <= x < size - 14 and 14 <= y < size - 14 and not (22 <= x < size - 22 and 22 <= y < size - 22)
+            px += bytes((255, 255, 255, 255) if inside and ring else (r, g, b, 255) if inside else (0, 0, 0, 0))
+    return png_bytes(size, size, px)
+
+
 # -= Hover card details for demo mode =-
 def demo_info(name):
     if name.startswith("svc:"):
@@ -2891,6 +2987,18 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
+            return
+        if self.path.startswith("/api/icon"):
+            from urllib.parse import parse_qs, urlparse
+            name = (parse_qs(urlparse(self.path).query).get("name") or [""])[0]
+            icon = STATE.get("icon")
+            body = icon(name) if icon else demo_icon(name) if STATE.get("demo") else None
+            self.send_response(200 if body else 404)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Cache-Control", "max-age=600" if body else "no-store")
+            self.send_header("Content-Length", str(len(body or b"")))
+            self.end_headers()
+            self.wfile.write(body or b"")
             return
         if self.path.startswith("/api/info"):
             from urllib.parse import parse_qs, urlparse
