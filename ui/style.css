@@ -67,6 +67,9 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
   display: flex; align-items: center; gap: 16px; font-size: 26px;
   padding-bottom: 6px; position: relative;
 }
+.titlebar > span { white-space: nowrap; flex: none; }
+.titlebar > .spacer { flex: 1 1 0; }
+.titlebar > .tag.hung, .titlebar > .tag.alert { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .titlebar::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
   background: var(--dash); background-size: 40px 2px; opacity: 0.6;
@@ -209,6 +212,9 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .panel.alerting { animation: alertPulse 1.2s steps(2) infinite; }
 .tag.alert { color: var(--red); animation: blink 1s steps(1) infinite; }
 .tag.alert:empty { display: none; }
+.tag.hung { color: var(--warn); white-space: nowrap; animation: blink 1s steps(1) infinite; }
+.tag.hung:empty, #host.gone { display: none; }
+.p-proc .hung, .p-proc .hung span, #d-procs .pr.hung .n { color: var(--warn) !important; }
 .breath-glow { position: absolute; pointer-events: none; z-index: 4; opacity: 0; will-change: opacity; display: none; }
 .breath-glow.warn { display: block; border: 2px solid var(--warn); box-shadow: 0 0 22px -8px var(--warn); animation: breathGlow 2.6s ease-in-out infinite; }
 .breath-glow.hot { display: block; border: 2px solid var(--hot); box-shadow: 0 0 26px -6px var(--hot); animation: breathGlow 1.8s ease-in-out infinite; }
