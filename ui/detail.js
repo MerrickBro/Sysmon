@@ -11,7 +11,7 @@ const MAP_COLORS = ["#b0ffe0", "#b0e0ff", "#d0b0ff", "#ffe0b0", "#ffb0c0", "#80c
 const gb = (v) => `${fix(v / GB, 1)} GB`;
 const DETAIL = {
   cpu: (s) => ({
-    title: `> CPU :: ${(s.cpu?.name || "-").toUpperCase()}`,
+    title: `> CPU :: ${(s.cpu?.name || "-").toUpperCase()}${s.cpu?.throttle ? `  // THROTTLING AT ${s.cpu.limit}°C${s.cpu.tctl != null ? " TCTL" : ""}` : ""}`,
     sensors: "cpu",
     procs: { list: (s.cpu?.users || []).map((x) => ({ ...x, v: `${fix(x.pct, 1)}%` })), head: ["LOAD"] },
     cards: [
@@ -22,14 +22,17 @@ const DETAIL = {
     ],
   }),
   gpu: (s) => ({
-    title: `> GPU :: ${(s.gpu?.name || "-").toUpperCase()}`,
+    title: `> GPU :: ${(s.gpu?.name || "-").toUpperCase()}${s.gpu?.limits?.length ? `  // LIMIT: ${s.gpu.limits.join(" + ")}` : ""}`,
     sensors: "gpu",
+    layout: "six",
     procs: { list: (s.gpu?.users || []).map((x) => ({ ...x, v: `${fix(x.pct, 1)}%`, x: bytes(x.vram) })), head: ["LOAD", "VRAM"] },
     cards: [
       { k: "LOAD", key: "gpu.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
-      { k: "TEMPERATURE", key: "gpu.temp", max: 100, fmt: (v) => `${fix(v)}°C`, c: "--warn" },
-      { k: "CLOCK", key: "gpu.clock", fmt: (v) => `${fix(v)} MHz`, c: "--ok" },
+      { k: "TEMPERATURE", key: "gpu.temp", max: 110, fmt: (v) => `${fix(v)}°C`, c: "--warn" },
+      { k: "HOT SPOT", key: "gpu.hot", max: 110, fmt: (v) => `${fix(v)}°C`, c: "--hot" },
+      { k: "CLOCK", mm: s.gpu?.mem_clock ? `MEMORY ${fix(s.gpu.mem_clock)} MHz` : undefined, key: "gpu.clock", fmt: (v) => `${fix(v)} MHz`, c: "--ok" },
       { k: "POWER", key: "gpu.power", fmt: (v) => `${fix(v, 1)} W`, c: "--up" },
+      { k: "FAN", key: "gpu.fan", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
     ],
   }),
   net: (s) => ({

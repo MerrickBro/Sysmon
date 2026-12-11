@@ -360,3 +360,9 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 
 /* --== SMOKE ==-- */
 #fx { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; z-index: 5; }
+
+/* --== THROTTLE ==-- */
+.row .k.throt { white-space: nowrap; color: var(--hot); animation: blink 1s steps(1) infinite; }
+#d-grid[data-layout="six"] { grid-template-columns: 1fr 1fr 1fr; }
+#d-grid[data-layout="six"] .d-top { font-size: 22px; }
+#d-grid[data-layout="six"] .d-now { font-size: 28px; }
