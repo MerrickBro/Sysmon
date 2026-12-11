@@ -22,10 +22,10 @@ for proc in psutil.process_iter(["name", "ppid"]):
     row = table.rows.get(proc.pid)
     if not row or proc.pid in table.own or not proc.info["name"]:
         continue
-    if row[0].lower() == proc.info["name"].lower() and table.parents.get(proc.pid) == proc.info["ppid"]:
+    if table.raw[proc.pid].lower() == proc.info["name"].lower() and table.parents.get(proc.pid) == proc.info["ppid"]:
         ok += 1
     else:
-        bad.append((proc.pid, row[0], table.parents.get(proc.pid), proc.info))
+        bad.append((proc.pid, table.raw[proc.pid], table.parents.get(proc.pid), proc.info))
 print("MISMATCHES", bad)
 assert ok > 20 and len(bad) <= max(3, ok // 20), (ok, bad)
 mine = table.rows[os.getpid()][1]
@@ -66,3 +66,20 @@ assert where.get("svchost.exe") == "win" and sum(1 for v in where.values() if v 
 hangs = monitor.HangWatch()
 hangs.scan()
 print("WINDOWED PIDS", len(hangs.windowed), sorted({table.rows[p][0] for p in hangs.windowed if p in table.rows}))
+
+fake = monitor.ProcTable()
+names = {1: "explorer.exe", 10: "rstudio.exe", 11: "rsession.exe", 12: "conhost.exe", 20: "steam.exe", 21: "steamwebhelper.exe", 22: "game.exe",
+         30: "svchost.exe", 31: "backgroundTaskHost.exe", 40: "old.exe", 41: "reused.exe"}
+fake.parents = {1: 0, 10: 1, 11: 10, 12: 11, 20: 1, 21: 20, 22: 20, 30: 0, 31: 30, 40: 1, 41: 40}
+fake.created = {pid: pid for pid in names}
+fake.created[40] = 99
+fake.solo = {"game.exe"}
+got = {pid: r[0] for pid, r in fake.grouped({pid: (n, 1, 0.0, False) for pid, n in names.items()}, set()).items()}
+print("GROUPS", got)
+assert got == {**names, 11: "rstudio.exe", 12: "rstudio.exe", 21: "steam.exe"}, got
+assert fake.lead["rstudio.exe"] == 10 and fake.lead["steam.exe"] == 20, fake.lead
+live = {}
+for pid, row in table.rows.items():
+    if row[0] != table.raw.get(pid):
+        live.setdefault(row[0], set()).add(table.raw.get(pid))
+print("LIVE GROUPS", {k: sorted(v) for k, v in live.items()})
