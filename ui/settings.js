@@ -1,6 +1,7 @@
 // --== VARIABLES ==--
 
 let settingsData = null;
+let settingsTab = 0;
 const SETTINGS = [
   ["DISPLAY", [
     ["monitor", "MONITOR", "monitor"],
@@ -13,13 +14,15 @@ const SETTINGS = [
     ["refresh_ms", "READINGS EVERY (MS)", "num", 250, 5000, 250],
     ["anim_fps", "ANIMATION FPS (0 = OFF)", "num", 0, 60, 5],
     ["fps_ms", "FPS COUNTER EVERY (MS)", "num", 50, 2000, 25],
+    ["debug_log", "DEBUG LOG (VERBOSE)", "bool"],
+  ]],
+  ["MOTION", [
     ["smoke", "SMOKE WHEN HOT OR FULL", "bool"],
     ["sparks", "SPARK ON 50% JUMPS", "bool"],
     ["roll_numbers", "ROLLING NUMBERS (CPU COST)", "bool"],
     ["breathe", "BREATHING BORDERS", "bool"],
     ["spring_gauges", "SPRINGY GAUGES", "bool"],
     ["typewriter", "TYPEWRITER NAMES", "bool"],
-    ["debug_log", "DEBUG LOG (VERBOSE)", "bool"],
   ]],
   ["TEMPERATURES", [
     ["temp_warn.cpu", "CPU WARN °C", "num", 30, 110, 1],
@@ -88,9 +91,20 @@ function control([key, , kind, lo, hi, step], cfgNow) {
 // -= Build the screen from current config =-
 function renderSettings() {
   const c = settingsData.config, restart = new Set(settingsData.restart);
-  $("#s-body").innerHTML = SETTINGS.map(([title, rows]) => `<section class="s-group"><h3>&gt; ${title}</h3>${rows.map((r) =>
-    `<label class="s-row"><span class="s-k">${r[1]}${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`).join("")}</section>`).join("");
+  const tabs = SETTINGS.map(([title, rows], i) => `<button class="s-tab" data-tab="${i}"><span>${title}</span><span class="dim">${rows.length}</span></button>`).join("");
+  const groups = SETTINGS.map(([title, rows], i) => `<section class="s-group" data-group="${i}"><h3>&gt; ${title}</h3><div class="s-rows">${rows.map((r) =>
+    `<label class="s-row"><span class="s-k">${r[1]}${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`).join("")}</div></section>`).join("");
+  $("#s-body").innerHTML = `<nav id="s-tabs">${tabs}<span class="hint dim">UP / DOWN TO SWITCH</span></nav>${groups}`;
+  showTab(settingsTab);
   setText($("#s-status"), "* = APPLIES AFTER RESTART");
+}
+
+
+// -= Show one section =-
+function showTab(i) {
+  settingsTab = (i + SETTINGS.length) % SETTINGS.length;
+  document.querySelectorAll("#s-body .s-tab").forEach((el) => el.classList.toggle("on", +el.dataset.tab === settingsTab));
+  document.querySelectorAll("#s-body .s-group").forEach((el) => el.classList.toggle("on", +el.dataset.group === settingsTab));
 }
 
 
@@ -159,6 +173,8 @@ async function saveSettings(restart) {
 
 // -= Clicks inside the settings screen =-
 function onSettingsClick(e) {
+  const tab = e.target.closest(".s-tab");
+  if (tab) return showTab(+tab.dataset.tab);
   const tog = e.target.closest(".s-tog");
   if (tog) {
     e.preventDefault();
@@ -184,4 +200,11 @@ function onSettingsClick(e) {
 // --== START ==--
 
 $("#settings").addEventListener("click", onSettingsClick);
+document.addEventListener("keydown", (e) => {
+  if (!settingsOpen() || /INPUT|SELECT/.test(e.target.tagName)) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    showTab(settingsTab + (e.key === "ArrowDown" ? 1 : -1));
+  }
+});
 $("#set-btn").addEventListener("click", openSettings);
