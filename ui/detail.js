@@ -3,7 +3,7 @@
 let detailKind = null;
 let sensorCache = {};
 let sensorTime = 0;
-let detailArmed = null, detailArmTimer, detailHover = null;
+let detailArmed = null, detailArmTimer, detailHover = null, detailSpec = null, mapState = null;
 
 const MB = 1048576;
 const GB = 1073741824;
@@ -114,6 +114,7 @@ function openDetail(kind, arg = null) {
   $("#detail").classList.add("open");
   $("#d-grid").innerHTML = "";
   sensorTime = 0;
+  sizeEpoch++;
   renderDetail();
 }
 
@@ -121,6 +122,7 @@ function openDetail(kind, arg = null) {
 function closeDetail() {
   detailKind = null;
   $("#detail").classList.remove("open");
+  sizeEpoch++;
   if (lastStats) drawGraphs(lastStats.fps?.hz);
 }
 
@@ -149,7 +151,7 @@ async function renderDetail() {
   if (!detailKind || !lastStats) return;
   const [kind, arg] = detailKind;
   const spec = DETAIL[kind](lastStats, arg);
-  $("#d-title").textContent = spec.title;
+  setText($("#d-title"), spec.title);
 
   const box = $("#d-grid");
   box.dataset.layout = spec.layout || "";
@@ -158,18 +160,43 @@ async function renderDetail() {
   }
   spec.cards.forEach((card, i) => {
     const el = box.children[i];
-    $(".k", el).textContent = card.k;
+    setText($(".k", el), card.k);
     const meter = $(".d-meter", el);
     meter.style.display = card.meter == null ? "none" : "";
     if (card.meter != null) setBar(meter, card.meter, card.meter >= 90 ? "hot" : card.meter >= 75 ? "warn" : "info");
-    const cv = $("canvas", el), ctx = fitCanvas(cv);
+    if (card.map) return drawMap(el, $("canvas", el), card.map);
+    const data = card.key ? long[card.key] || [] : [];
+    const [lo, hi] = range(data);
+    setText($(".d-now", el), card.now ?? card.fmt(data[data.length - 1]));
+    setText($(".d-mm", el), card.mm ?? (hi != null ? `MIN ${card.fmt(lo)} // MAX ${card.fmt(hi)} // 10 MIN` : ""));
+  });
+  detailSpec = spec;
+  drawDetailCards();
+
+  renderDetailProcs(spec.procs);
+
+  const sens = $("#d-sens");
+  if (spec.sensors) {
+    await loadSensors();
+    const rows = sensorCache[spec.sensors] || [];
+    const html = rows.map(([g, n, v]) => `<div><span>${g.toUpperCase()}</span><span>${n}</span><span>${v ?? "-"}</span></div>`).join("");
+    if (sens._html !== html) { sens.innerHTML = html; sens._html = html; sizeEpoch++; }
+  } else if (sens._html) {
+    sens.innerHTML = ""; sens._html = ""; sizeEpoch++;
+  }
+}
+
+// -= Draw every card canvas, called each frame =-
+function drawDetailCards() {
+  const spec = detailSpec, box = $("#d-grid");
+  if (!spec || !detailKind || box.children.length !== spec.cards.length) return;
+  spec.cards.forEach((card, i) => {
+    const cv = $("canvas", box.children[i]), ctx = fitCanvas(cv);
     ctx.clearRect(0, 0, cv.width, cv.height);
-    if (card.map) return drawMap(el, cv, ctx, card.map);
+    if (card.map) return paintMap(ctx, cv);
     grid(ctx, cv.width, cv.height, 24);
     const data = card.key ? long[card.key] || [] : [];
     const [lo, hi] = range(data);
-    $(".d-now", el).textContent = card.now ?? card.fmt(data[data.length - 1]);
-    $(".d-mm", el).textContent = card.mm ?? (hi != null ? `MIN ${card.fmt(lo)} // MAX ${card.fmt(hi)} // 10 MIN` : "");
     if (!card.key || hi == null) return;
     let base = 0, top = card.max || Math.max(1, hi * 1.15);
     if (card.zoom) {
@@ -183,18 +210,6 @@ async function renderDetail() {
     axis(ctx, cv.width, cv.height, top, fmt, base > 0);
     peakLabel(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), LONG, 20);
   });
-
-  renderDetailProcs(spec.procs);
-
-  const sens = $("#d-sens");
-  if (spec.sensors) {
-    await loadSensors();
-    const rows = sensorCache[spec.sensors] || [];
-    const html = rows.map(([g, n, v]) => `<div><span>${g.toUpperCase()}</span><span>${n}</span><span>${v ?? "-"}</span></div>`).join("");
-    if (sens._html !== html) { sens.innerHTML = html; sens._html = html; }
-  } else if (sens._html) {
-    sens.innerHTML = ""; sens._html = "";
-  }
 }
 
 
@@ -214,7 +229,8 @@ function renderDetailProcs(p) {
 }
 
 // -= Block map of RAM by program =-
-function drawMap(el, cv, ctx, m) {
+function drawMap(el, cv, m) {
+  fitCanvas(cv);
   const cell = 22, gap = 4, step = cell + gap;
   const cols = Math.floor((cv.width + gap) / step), rows = Math.floor((cv.height + gap) / step);
   const n = cols * rows, per = m.total / n;
@@ -229,26 +245,33 @@ function drawMap(el, cv, ctx, m) {
   });
   const other = Math.max(0, Math.round(((m.used || 0) - shown) / per));
   for (let j = 0; j < other; j++) blocks.push({ c: color("--dim"), name: null });
-  const t = Date.now() / 1000;
+  mapState = { blocks, n, cols, ox, step, cell };
+  setText($(".d-now", el), `${n} BLOCKS // 1 = ${bytes(per)}`);
+  setText($(".d-mm", el), "");
+  const legend = top.map((x, i) => `<span><i style="background:${MAP_COLORS[i]}"></i>${prog(x.name)} ${bytes(x.bytes)}</span>`).join("")
+    + `<span><i style="background:var(--dim)"></i>OTHER ${bytes(Math.max(0, (m.used || 0) - shown))}</span><span><i class="free"></i>FREE ${bytes(m.total - (m.used || 0))}</span>`;
+  const leg = $(".d-legend", el);
+  if (leg._html !== legend) { leg.innerHTML = legend; leg._html = legend; }
+}
+
+// -= Paint the map with a travelling glow =-
+function paintMap(ctx, cv) {
+  const st = mapState;
+  if (!st) return;
+  const { blocks, n, cols, ox, step, cell } = st;
+  const t = performance.now() / 1000;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(176, 224, 255, 0.12)";
   for (let i = 0; i < n; i++) {
     const x = ox + (i % cols) * step, y = Math.floor(i / cols) * step;
     const b = blocks[i];
-    if (!b) {
-      ctx.strokeStyle = "rgba(176, 224, 255, 0.12)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
-      continue;
-    }
+    if (!b) { ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1); continue; }
     const lit = !detailHover || detailHover === b.name;
-    ctx.globalAlpha = lit ? 0.55 + 0.35 * Math.max(0, Math.sin(t * 2 - i * 0.05)) : 0.12;
+    ctx.globalAlpha = lit ? 0.5 + 0.45 * Math.max(0, Math.sin(t * 4 - i * 0.08)) ** 3 : 0.12;
     ctx.fillStyle = b.c;
     ctx.fillRect(x, y, cell, cell);
   }
   ctx.globalAlpha = 1;
-  $(".d-now", el).textContent = `${n} BLOCKS // 1 = ${bytes(per)}`;
-  $(".d-mm", el).textContent = "";
-  $(".d-legend", el).innerHTML = top.map((x, i) => `<span><i style="background:${MAP_COLORS[i]}"></i>${prog(x.name)} ${bytes(x.bytes)}</span>`).join("")
-    + `<span><i style="background:var(--dim)"></i>OTHER ${bytes(Math.max(0, (m.used || 0) - shown))}</span><span><i class="free"></i>FREE ${bytes(m.total - (m.used || 0))}</span>`;
 }
 
 // -= Arm or kill from the detail list =-

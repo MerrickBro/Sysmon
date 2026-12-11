@@ -30,7 +30,8 @@ IS_WIN = sys.platform == "win32"
 
 DEFAULT_CONFIG = {
     "port": 8790,
-    "refresh_ms": 1000,
+    "refresh_ms": 500,
+    "anim_fps": 25,
     "lhm_url": "http://localhost:8085/data.json",
     "monitor": 2,
     "fullscreen": True,
@@ -1023,7 +1024,7 @@ class DemoCollector(Collector):
         while True:
             with STATE["lock"]:
                 STATE["stats"] = self.collect()
-            time.sleep(1)
+            time.sleep(max(self.cfg["refresh_ms"], 250) / 1000)
 
 
 # --== HTTP SERVER ==--
@@ -1059,7 +1060,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path.startswith("/api/config"):
-            body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "temp_warn", "temp_hot", "alerts")}, "token": TOKEN}).encode()
+            body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "anim_fps", "temp_warn", "temp_hot", "alerts")}, "token": TOKEN}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
