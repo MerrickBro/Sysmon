@@ -497,3 +497,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-tip .svc b { font-weight: normal; color: var(--bright); }
 #d-tip .svc em { font-style: normal; color: var(--dim); }
 #d-tip .svc p { margin: 4px 0 0; color: var(--muted); }
+
+#d-procs .find { display: flex; gap: 10px; align-items: center; padding: 2px 0 8px; margin-bottom: 4px; border-bottom: 2px dashed var(--frame); color: var(--dim); cursor: text; }
+#d-procs .find input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; padding: 0; font: inherit; color: var(--bright); caret-color: var(--ok); text-transform: uppercase; }
+#d-procs .find input::placeholder { color: var(--dim); }
+#d-procs .find:focus-within { color: var(--ok); border-bottom-color: var(--ok); }
