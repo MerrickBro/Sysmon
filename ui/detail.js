@@ -112,7 +112,12 @@ async function renderDetail() {
     const cv = $("canvas", el), ctx = fitCanvas(cv);
     ctx.clearRect(0, 0, cv.width, cv.height);
     grid(ctx, cv.width, cv.height, 24);
-    if (card.key) series(ctx, cv.width, cv.height, data, card.max || Math.max(1, (hi || 0) * 1.15), color(card.c), "rgba(176, 224, 255, 0.06)", LONG);
+    if (card.key) {
+      const top = card.max || Math.max(1, (hi || 0) * 1.15);
+      series(ctx, cv.width, cv.height, data, top, color(card.c), "rgba(176, 224, 255, 0.06)", LONG);
+      axis(ctx, cv.width, cv.height, top, card.fmt);
+      peakLabel(ctx, cv.width, cv.height, data, top, card.fmt, color(card.c), LONG, 20);
+    }
   });
 
   const sens = $("#d-sens");
@@ -123,6 +128,23 @@ async function renderDetail() {
   } else {
     sens.innerHTML = "";
   }
+}
+
+
+// -= Scale labels at top, middle and bottom =-
+function axis(ctx, w, h, top, fmt) {
+  ctx.font = canvasFont(18);
+  ctx.textAlign = "left";
+  ctx.fillStyle = color("--dim");
+  ctx.strokeStyle = "rgba(176, 224, 255, 0.18)";
+  ctx.setLineDash([4, 6]);
+  for (const f of [1, 0.5]) {
+    const y = h - 3 - f * (h - 8);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    ctx.textBaseline = "top";
+    ctx.fillText(fmt(top * f), 6, y + 4);
+  }
+  ctx.setLineDash([]);
 }
 
 

@@ -144,6 +144,41 @@ function series(ctx, w, h, data, max, stroke, fill, span = HISTORY) {
   }
 }
 
+// -= Canvas font in the theme font =-
+const canvasFont = (px) => `${px}px ${getComputedStyle(document.body).fontFamily}`;
+
+// -= Scale value at the top left =-
+function scaleText(ctx, text, px = 16, y = 4) {
+  ctx.font = canvasFont(px);
+  ctx.textBaseline = "top";
+  ctx.textAlign = "left";
+  ctx.fillStyle = color("--dim");
+  ctx.fillText(text, 6, y);
+}
+
+// -= Mark and label the highest point =-
+function peakLabel(ctx, w, h, data, max, fmt, stroke, span = HISTORY, px = 16) {
+  let best = -1, val = -Infinity;
+  data.forEach((v, n) => { if (v != null && v > val) { val = v; best = n; } });
+  if (best < 0 || val <= 0) return;
+  const dx = w / (span - 1);
+  const x = w - (data.length - 1 - best) * dx;
+  const y = h - 3 - (Math.min(val, max) / max) * (h - 8);
+  ctx.fillStyle = stroke;
+  ctx.fillRect(x - 3, y - 3, 6, 6);
+  ctx.font = canvasFont(px);
+  const text = fmt(val);
+  const tw = ctx.measureText(text).width;
+  const tx = Math.min(Math.max(x - tw / 2, 2), w - tw - 2);
+  const below = y < px + 8;
+  ctx.textAlign = "left";
+  ctx.textBaseline = below ? "top" : "bottom";
+  ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+  ctx.fillRect(tx - 3, below ? y + 6 : y - px - 8, tw + 6, px + 2);
+  ctx.fillStyle = stroke;
+  ctx.fillText(text, tx, below ? y + 7 : y - 6);
+}
+
 // -= Redraw all graphs =-
 function drawGraphs(hz) {
   const fcv = $("#fps-graph"), fctx = fitCanvas(fcv);
@@ -159,12 +194,16 @@ function drawGraphs(hz) {
     fctx.setLineDash([]);
   }
   series(fctx, fcv.width, fcv.height, hist.fps, fmax, color("--ok"), "rgba(176, 255, 224, 0.06)");
+  peakLabel(fctx, fcv.width, fcv.height, hist.fps, fmax, (v) => `${fix(v)} FPS`, color("--ok"));
 
   for (const id of ["cpu", "gpu"]) {
     const cv = $(`#${id} .spark canvas`), ctx = fitCanvas(cv);
     ctx.clearRect(0, 0, cv.width, cv.height);
     grid(ctx, cv.width, cv.height, 16);
     series(ctx, cv.width, cv.height, hist[id], 100, color("--text"), "rgba(176, 224, 255, 0.08)");
+    scaleText(ctx, "100%", 14, 2);
+    const pk = Math.max(0, ...hist[id].filter((v) => v != null));
+    $(`#${id} .pk`).textContent = ` // PEAK ${fix(pk)}%`;
   }
 
   const ncv = $("#net-graph"), nctx = fitCanvas(ncv);
@@ -177,6 +216,9 @@ function drawGraphs(hz) {
   nctx.setLineDash([6, 4]);
   series(nctx, ncv.width, ncv.height, hist.ping, pmax, "rgba(255, 224, 176, 0.7)", null);
   nctx.setLineDash([]);
+  scaleText(nctx, `${rate(nmax).join(" ")}  //  PING ${fix(pmax)}ms`, 15);
+  const nPeak = Math.max(...hist.down) >= Math.max(...hist.up) ? [hist.down, color("--ok")] : [hist.up, color("--up")];
+  peakLabel(nctx, ncv.width, ncv.height, nPeak[0], nmax, (v) => rate(v).join(" "), nPeak[1], HISTORY, 15);
 }
 
 
