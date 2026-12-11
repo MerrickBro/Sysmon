@@ -502,3 +502,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-procs .find input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; padding: 0; font: inherit; color: var(--bright); caret-color: var(--ok); text-transform: uppercase; }
 #d-procs .find input::placeholder { color: var(--dim); }
 #d-procs .find:focus-within { color: var(--ok); border-bottom-color: var(--ok); }
+
+.pblock.top { position: relative; }
+#p-top-icon { position: absolute; right: 0; top: 4px; width: 56px; height: 56px; opacity: 0; transition: opacity 0.2s; pointer-events: none; filter: drop-shadow(0 0 8px rgba(176, 224, 255, 0.25)); }
+#p-top-icon.on { opacity: 1; }
+.pblock.top:has(#p-top-icon.on) #p-top { padding-right: 68px; }

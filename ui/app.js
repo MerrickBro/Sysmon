@@ -506,6 +506,12 @@ function renderProcs(p, total, force = false) {
     return name && armed === name ? `KILL ${prog(name)}?` : prog(name);
   };
   typeText($("#p-top"), tag($("#p-top"), p.top));
+  const icon = $("#p-top-icon");
+  if (icon.dataset.name !== (p.top || "")) {
+    icon.dataset.name = p.top || "";
+    icon.classList.remove("on");
+    if (p.top) icon.src = `/api/icon?name=${encodeURIComponent(p.top)}`;
+  }
   setText($("#p-top-v"), p.top ? bytes(p.top_bytes) : "-");
   setBar($(".p-proc .bar"), total ? (p.top_bytes / total) * 100 : 0, "info");
   const rising = p.rise && p.rise_bytes >= 1048576;
@@ -999,6 +1005,8 @@ async function onKey(e) {
 addEventListener("mousemove", wake);
 addEventListener("keydown", onKey);
 $(".p-proc").addEventListener("click", onProcClick);
+$("#p-top-icon").addEventListener("load", (e) => e.target.classList.add("on"));
+$("#p-top-icon").addEventListener("error", (e) => e.target.classList.remove("on"));
 $(".p-fps").addEventListener("click", onFpsPick);
 document.addEventListener("click", (e) => { if (!e.target.closest(".p-fps")) $("#fps-pick").classList.remove("open"); });
 $(".p-proc").addEventListener("mouseenter", () => { procHover = true; });

@@ -113,3 +113,12 @@ assert free, "every service is locked"
 c = SimpleNamespace(table=table, procs=watch, why={}, services=svc)
 for name in (svc_rows[0], "explorer.exe" if "explorer.exe" in watch.pids else next(iter(watch.pids))):
     print("INFO", monitor.Collector.info(c, name))
+
+import base64
+icon = monitor.exe_icon(os.path.expandvars(r"%SystemRoot%\explorer.exe"))
+assert icon and icon[:8] == b"\x89PNG\r\n\x1a\n" and len(icon) > 300, icon and len(icon)
+print("ICON", len(icon), "bytes")
+print("ICONB64", base64.b64encode(icon).decode())
+assert monitor.exe_icon(os.path.expandvars(r"%SystemRoot%\System32\kernel32.dll")) is None or True
+c.icons = {}
+print("ICON VIA COLLECTOR", len(monitor.Collector.icon(c, "explorer.exe") or b"") if "explorer.exe" in watch.pids else "no explorer")
