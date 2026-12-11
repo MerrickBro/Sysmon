@@ -114,7 +114,12 @@ const gauges = new Set();
 function animGauges() {
   for (const panel of gauges) {
     const diff = panel._gTarget - panel._gCur;
-    panel._gCur = Math.abs(diff) < 0.3 ? panel._gTarget : panel._gCur + diff * 0.2;
+    if (cfg.spring_gauges) {
+      panel._gVel = ((panel._gVel || 0) + diff * 0.14) * 0.74;
+      panel._gCur = Math.abs(diff) < 0.2 && Math.abs(panel._gVel) < 0.2 ? panel._gTarget : Math.max(0, Math.min(100, panel._gCur + panel._gVel));
+    } else {
+      panel._gCur = Math.abs(diff) < 0.3 ? panel._gTarget : panel._gCur + diff * 0.2;
+    }
     const lit = Math.round((panel._gCur / 100) * TICKS);
     if (lit !== panel._gLit) {
       const lines = panel.querySelectorAll(".gauge line");
@@ -123,6 +128,25 @@ function animGauges() {
       panel._gLit = lit;
     }
     setText($(".g-val", panel), fix(panel._gCur));
+  }
+}
+
+// -= Roll a number toward its reading, or write it at once when rolling is off =-
+const rolls = new Map();
+function roll(key, value, draw) {
+  if (!cfg.roll_numbers || value == null || !cfg.anim_fps) { rolls.delete(key); return draw(value); }
+  const r = rolls.get(key);
+  if (!r) return rolls.set(key, { cur: value, to: value, draw }), draw(value);
+  r.to = value; r.draw = draw;
+}
+
+// -= Step every rolling number =-
+function animRolls() {
+  for (const r of rolls.values()) {
+    if (r.cur === r.to) continue;
+    const d = r.to - r.cur;
+    r.cur = Math.abs(d) <= Math.abs(r.to) * 0.002 + 0.05 ? r.to : r.cur + d * 0.22;
+    r.draw(r.cur);
   }
 }
 
@@ -367,7 +391,10 @@ function renderHw(id, data, warn, hot) {
   for (const [k, [pct, text, cls]] of Object.entries(rows)) {
     const row = $(`.row[data-k="${k}"]`, panel);
     setBar($(".bar", row), pct, cls);
-    setText($(".v", row), text);
+    const raw = { temp: data.temp, clock: data.clock, fan: data.fan }[k];
+    const unit = { temp: "°C", clock: " MHz", fan: " RPM" }[k];
+    if (raw == null) setText($(".v", row), text);
+    else roll(`${id}.${k}`, raw, (v) => setText($(".v", row), `${fix(v)}${unit}`));
   }
 }
 
@@ -466,6 +493,41 @@ function renderAlerts(s) {
   const full = (s.disks || []).filter((d) => d.pct >= (a.disk_full ?? 97));
   flag(".p-disk", full.length, `${full.map((d) => d.mount.slice(0, 2)).join(" ")} FULL`);
   setText($("#alert"), out.length ? `[ ALERT: ${out.join(" // ")} ]` : "");
+  const on = cfg.breathe;
+  const breathe = (sel, lvl) => { const el = $(sel); el?.classList.toggle("breath-warn", on && lvl === "warn"); el?.classList.toggle("breath-hot", on && lvl === "hot"); };
+  const lv = (v, w, h) => (v == null ? "" : v >= h ? "hot" : v >= w ? "warn" : "");
+  breathe("#cpu", lv(s.cpu?.temp, cfg.temp_warn.cpu, cfg.temp_hot.cpu));
+  breathe("#gpu", lv(s.gpu?.temp, cfg.temp_warn.gpu, cfg.temp_hot.gpu));
+  breathe(".p-ram", lv(s.ram?.load, 75, 90));
+  breathe(".p-disk", lv(Math.max(0, ...(s.disks || []).map((d) => d.pct || 0)), 90, a.disk_full ?? 97));
+}
+
+// -= Packets streaming past the NET arrows =-
+const netFlow = { down: 0, up: 0, dots: { down: [], up: [] }, last: 0, acc: { down: 0, up: 0 } };
+function drawFlow(t) {
+  const dt = Math.min(0.2, (t - (netFlow.last || t)) / 1000);
+  netFlow.last = t;
+  document.querySelectorAll(".rate .flow").forEach((cv) => {
+    const dir = cv.dataset.dir, ctx = fitCanvas(cv), w = cv.width, h = cv.height;
+    const bps = netFlow[dir], mag = bps > 0 ? Math.max(0, Math.log10(bps) - 2) : 0;
+    const dots = netFlow.dots[dir];
+    netFlow.acc[dir] += mag * mag * 1.6 * dt;
+    while (netFlow.acc[dir] >= 1) {
+      netFlow.acc[dir] -= 1;
+      if (dots.length < 40) dots.push({ x: 8 + Math.random() * (w - 16), y: dir === "down" ? -4 : h + 4, v: 30 + mag * 22 + Math.random() * 20 });
+    }
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = color(dir === "down" ? "--ok" : "--up");
+    for (let i = dots.length - 1; i >= 0; i--) {
+      const d = dots[i];
+      d.y += (dir === "down" ? 1 : -1) * d.v * dt;
+      if (d.y < -6 || d.y > h + 6) { dots.splice(i, 1); continue; }
+      const edge = Math.min(d.y, h - d.y) / (h * 0.3);
+      ctx.globalAlpha = Math.max(0, Math.min(0.75, edge));
+      ctx.fillRect(Math.round(d.x), Math.round(d.y), 3, 3);
+    }
+    ctx.globalAlpha = 1;
+  });
 }
 
 // -= Fill the 10 minutes before launch from saved history =-
@@ -536,7 +598,7 @@ function render(s) {
   const r = s.ram || {};
   setText($("#ram-label"), (r.label || bytes(r.total)).toUpperCase());
   setBar($("#ram-row .bar"), r.load, r.load >= 90 ? "hot" : r.load >= 75 ? "warn" : "");
-  setText($("#ram-pct"), `${fix(r.load)}%`);
+  roll("ram.load", r.load, (v) => setText($("#ram-pct"), `${fix(v)}%`));
   setText($("#ram-used"), gb1(r.used));
   setText($("#ram-free"), gb1(r.free));
   setText($("#ram-total"), gb1(r.total));
@@ -547,8 +609,9 @@ function render(s) {
   setText($("#net-name"), (n.name || "-").toUpperCase());
   setText($("#net-ip"), n.ip || "-");
   const [dv, du] = rate(n.down), [uv, uu] = rate(n.up);
-  setText($("#net-down"), dv); setText($("#net-down-u"), du);
-  setText($("#net-up"), uv); setText($("#net-up-u"), uu);
+  roll("net.down", n.down, (v) => { const [a, b] = rate(v); setText($("#net-down"), a); setText($("#net-down-u"), b); });
+  roll("net.up", n.up, (v) => { const [a, b] = rate(v); setText($("#net-up"), a); setText($("#net-up-u"), b); });
+  netFlow.down = n.down || 0; netFlow.up = n.up || 0;
   setText($("#net-dt"), `${bytes(n.down_total)} D`);
   setText($("#net-ut"), `${bytes(n.up_total)} U`);
   renderPing(n.ping || []);
@@ -666,9 +729,11 @@ function frame(t) {
   lastFrame = t;
   scrollPhase = Math.min(1, (performance.now() - lastSample) / cfg.refresh_ms);
   animGauges();
+  animRolls();
   if (typeof detailOpen === "function" && detailOpen()) drawDetailCards();
   else {
     drawGraphs(lastStats.fps?.hz);
+    drawFlow(t);
     if (typeof drawSmoke === "function") drawSmoke(t);
   }
 }

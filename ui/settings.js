@@ -14,6 +14,9 @@ const SETTINGS = [
     ["anim_fps", "ANIMATION FPS (0 = OFF)", "num", 0, 60, 5],
     ["fps_ms", "FPS COUNTER EVERY (MS)", "num", 50, 2000, 25],
     ["smoke", "SMOKE WHEN HOT OR FULL", "bool"],
+    ["roll_numbers", "ROLLING NUMBERS (CPU COST)", "bool"],
+    ["breathe", "BREATHING BORDERS", "bool"],
+    ["spring_gauges", "SPRINGY GAUGES", "bool"],
   ]],
   ["TEMPERATURES", [
     ["temp_warn.cpu", "CPU WARN °C", "num", 30, 110, 1],
