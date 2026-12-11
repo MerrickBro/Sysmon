@@ -46,7 +46,7 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 - The window has no taskbar button. Its icon sits in the tray (hidden icons): double-click to show, right-click for Next monitor or Quit.
 - CPU shows a bar per thread and the top CPU user. NET pings your router (the `.1` of your subnet) and 1.1.1.1; the dashed amber line on its graph is ping. The NET popout lists programs by download and upload, read from the Windows kernel network trace (needs Sysmon running as admin, same as FPS).
 - A drive popout shows that drive's health from LHM's SMART data: life left, temperature, power-on hours, power cycles and total data written / read. Drives are matched to letters by physical drive number.
-- Popout graphs can show the last 10 minutes, 24 hours or 7 days: press `R` or click the range in the header. Sysmon keeps 30-second averages for a day and 5-minute averages for a week in `history.json` (saved every 5 minutes and on exit; gaps show while it was closed).
+- Popout graphs can show the last 1 minute, 10 minutes, 24 hours or 7 days: press `R` or click the range in the header. Sysmon keeps 30-second averages for a day and 5-minute averages for a week in `history.json` (saved every 5 minutes and on exit; gaps show while it was closed).
 - Press `A` or click `[ A ] ALERTS` (or the red alert tag) for the alert log: every time CPU/GPU temp, RAM, a full drive or throttling crossed its limit, with the peak, how long it lasted and what was running. Kept in `history.json`, last 300 events.
 - A panel pulses red and the title bar shows `[ ALERT ]` when it passes a limit in `alerts`: CPU 90°C, GPU 85°C, RAM 90%, a drive 97% full.
 
@@ -66,7 +66,7 @@ Settings live in `config.json`. Copy `config.example.json` to `config.json` and 
 | `monitor` | Windows display number, as shown in Settings > Display > Identify. `list-monitors.bat` prints them. |
 | `fullscreen` | Borderless fullscreen on that monitor. |
 | `on_top` | Keep above other windows. |
-| `refresh_ms` | How often readings update (default 500). |
+| `refresh_ms` | How often readings update (default 500). Network speed always updates once a second and FASTEST RISE once every 3 seconds, to match their units. |
 | `anim_fps` | Frame rate for the smooth graph and gauge motion (default 25, `0` = off). |
 | `fps_ms` | How often the FPS number updates, separate from the other readings (default 125). The FPS graph still moves with `refresh_ms`. |
 | `smoke` | Pixel smoke rising off panels that run hot or full: CPU/GPU between `temp_warn` and `temp_hot` (with embers and a faint heat haze), RAM in the last 10% before `alerts.ram`, drives by activity (ACT from 50% up, full strength at 95%) (default on). |

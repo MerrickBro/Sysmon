@@ -5,7 +5,7 @@ let sensorCache = {};
 let sensorTime = 0;
 let detailArmed = null, detailArmTimer, detailHover = null, detailSpec = null, mapState = null;
 let detailRange = "10m", histData = null, histAt = 0, alertCache = [], alertAt = 0;
-const RANGES = { "10m": "LAST 10 MIN", "24h": "LAST 24 H", "7d": "LAST 7 DAYS" };
+const RANGES = { "1m": "LAST 1 MIN", "10m": "LAST 10 MIN", "24h": "LAST 24 H", "7d": "LAST 7 DAYS" };
 
 const MB = 1048576;
 const GB = 1073741824;
@@ -193,7 +193,7 @@ async function loadSensors() {
 
 // -= Day / week history from the backend =-
 async function loadHistory() {
-  if (detailRange === "10m") return;
+  if (detailRange === "10m" || detailRange === "1m") return;
   if (histData?.range === detailRange && Date.now() - histAt < 30000) return;
   histAt = Date.now();
   try {
@@ -204,6 +204,10 @@ async function loadHistory() {
 // -= Series and width for the chosen range =-
 function srcOf(key) {
   if (detailRange === "10m") return [long[key] || [], LONG];
+  if (detailRange === "1m") {
+    const n = Math.round(60000 / cfg.refresh_ms);
+    return [(long[key] || []).slice(-n), n];
+  }
   if (histData?.range !== detailRange) return [[], 2];
   return [histData.series[key] || [], histData.n];
 }
@@ -300,7 +304,7 @@ function drawDetailCards() {
     const [data, span] = card.key ? srcOf(card.key) : [[], 2];
     const [lo, hi] = range(data);
     if (!card.key || hi == null) return;
-    const live = detailRange === "10m";
+    const live = detailRange === "10m" || detailRange === "1m";
     let base = 0, top = card.max || Math.max(1, hi * 1.15);
     if (card.zoom) {
       const pad = Math.max((hi - lo) * 0.25, card.zoom / 2);
