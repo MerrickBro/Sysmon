@@ -586,8 +586,12 @@ class FpsReader:
     def __init__(self, exe):
         self.exe = exe
         self.frames = {}
+        self.names = {}
         self.lock = threading.Lock()
         self.status = "off"
+        self.own = set()
+        self.own_time = 0
+        self.focus = None
 
     # -= Locate PresentMon =-
     def find(self):
@@ -640,9 +644,14 @@ class FpsReader:
             app = rec.get("application", "?")
             if not ms or ms <= 0 or app.lower() in ("dwm.exe", "explorer.exe"):
                 continue
+            try:
+                pid = int(rec.get("processid") or 0)
+            except ValueError:
+                pid = 0
             now = time.time()
             with self.lock:
-                q = self.frames.setdefault(app, deque())
+                self.names[pid] = app
+                q = self.frames.setdefault(pid, deque())
                 q.append(now)
                 while q and now - q[0] > 1.0:
                     q.popleft()
@@ -650,108 +659,53 @@ class FpsReader:
         err = (proc.stderr.read() or "").strip().replace("\n", " | ")
         log(f"PRESENTMON EXITED ({proc.wait()}): {err[:300]}")
 
-    # -= Current FPS of busiest app =-
+    # -= Sysmon and its webview processes =-
+    def own_pids(self):
+        if time.time() - self.own_time > 5:
+            self.own_time = time.time()
+            me = psutil.Process()
+            try:
+                self.own = {me.pid} | {c.pid for c in me.children(recursive=True)}
+            except psutil.Error:
+                self.own = {me.pid}
+        return self.own
+
+    # -= Process that owns the focused window =-
+    def focused_pid(self):
+        if not IS_WIN:
+            return None
+        user32 = ctypes.windll.user32
+        user32.GetForegroundWindow.restype = ctypes.c_void_p
+        user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return None
+        pid = ctypes.c_ulong(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return pid.value or None
+
+    # -= FPS of the focused app, else the busiest other app =-
     def read(self):
         now = time.time()
-        best_app, best = None, 0
+        own = self.own_pids()
+        fg = self.focused_pid()
+        if fg and fg not in own:
+            self.focus = fg
+        counts = {}
         with self.lock:
-            for app, q in list(self.frames.items()):
+            for pid, q in list(self.frames.items()):
                 while q and now - q[0] > 1.0:
                     q.popleft()
                 if not q:
-                    del self.frames[app]
-                elif len(q) > best:
-                    best_app, best = app, len(q)
-        return best if best_app else None, best_app
-
-
-# --== RAM CONSUMERS ==--
-
-class ProcWatch:
-    SKIP = {"system idle process", "system", "registry", "memory compression", ""}
-    PROTECTED = {"csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "smss.exe",
-                 "svchost.exe", "dwm.exe", "fontdrvhost.exe", "lsaiso.exe", "sihost.exe", "ctfmon.exe"}
-
-    def __init__(self, window=3):
-        self.window = window
-        self.samples = deque()
-        self.pids = {}
-        self.frozen = None
-
-    # -= RAM per program name =-
-    def snapshot(self, table):
-        totals, pids, susp = {}, {}, {}
-        for pid, (name, rss, _, frozen) in table.rows.items():
-            if name.lower() in self.SKIP:
-                continue
-            totals[name] = totals.get(name, 0) + rss
-            pids.setdefault(name, []).append(pid)
-            susp[name] = susp.get(name, True) and frozen
-        self.pids = pids
-        self.frozen = {n for n, f in susp.items() if f} if table.mode == "nt" else None
-        return totals
-
-    # -= pid -> program name from the last snapshot =-
-    def pid_names(self):
-        return {pid: name for name, pids in self.pids.items() for pid in pids}
-
-    # -= True when every process of a program is suspended =-
-    def suspended(self, name):
-        if self.frozen is not None:
-            return name in self.frozen
-        states = []
-        for pid in self.pids.get(name, []):
-            try:
-                states.append(psutil.Process(pid).status())
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                continue
-        return bool(states) and all(st == psutil.STATUS_STOPPED for st in states)
-
-    # -= Kill every process with this name =-
-    def kill(self, name):
-        if not name or name.lower() in self.PROTECTED or name.lower() in self.SKIP:
-            return {"ok": False, "error": "PROTECTED"}
-        me = os.getpid()
-        killed, denied = 0, 0
-        for proc in psutil.process_iter(["name"]):
-            if proc.info.get("name") != name or proc.pid == me:
-                continue
-            try:
-                proc.kill()
-                killed += 1
-            except psutil.NoSuchProcess:
-                pass
-            except psutil.AccessDenied:
-                denied += 1
-        log(f"KILL {name}: {killed} killed, {denied} denied")
-        if not killed:
-            return {"ok": False, "error": "ACCESS DENIED" if denied else "NOT RUNNING"}
-        return {"ok": True, "killed": killed, "denied": denied}
-
-    # -= Top user and biggest riser =-
-    def read(self, table):
-        now = time.time()
-        cur = self.snapshot(table)
-        self.samples.append((now, cur))
-        while len(self.samples) > 1 and now - self.samples[1][0] >= self.window:
-            self.samples.popleft()
-        top = max(cur.items(), key=lambda kv: kv[1], default=(None, 0))
-        old_t, old = self.samples[0]
-        rise = (None, 0)
-        if now - old_t >= self.window - 0.5:
-            for name, used in cur.items():
-                delta = used - old.get(name, 0)
-                if delta > rise[1]:
-                    rise = (name, delta)
-        full = sorted(cur.items(), key=lambda kv: kv[1], reverse=True)
-        ranked = full[:6]
-        shown = {n for n, _ in ranked} | ({rise[0]} if rise[0] else set())
-        frozen = sorted(n for n in shown if self.suspended(n))
-        return {"top": top[0], "top_bytes": top[1], "rise": rise[0], "rise_bytes": rise[1],
-                "rise_total": cur.get(rise[0], 0) if rise[0] else 0,
-                "list": [{"name": n, "bytes": b} for n, b in ranked],
-                "all": [{"name": n, "bytes": b, "delta": b - old.get(n, b), "count": len(self.pids.get(n, []))} for n, b in full[:30]],
-                "suspended": frozen}
+                    del self.frames[pid]
+                    self.names.pop(pid, None)
+                elif pid not in own:
+                    counts[pid] = len(q)
+            names = dict(self.names)
+        if not counts:
+            return None, None
+        pid = self.focus if self.focus in counts else max(counts, key=counts.get)
+        return counts[pid], names.get(pid, "?")
 
 
 # --== COLLECTOR ==--
