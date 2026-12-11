@@ -6,6 +6,7 @@
   "refresh_ms": 500,
   "anim_fps": 25,
   "fps_ms": 125,
+  "smoke": true,
   "lhm_url": "http://localhost:8085/data.json",
   "ram_label": "",
   "board_label": "",

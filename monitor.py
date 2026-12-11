@@ -33,6 +33,7 @@ DEFAULT_CONFIG = {
     "refresh_ms": 500,
     "anim_fps": 25,
     "fps_ms": 125,
+    "smoke": True,
     "lhm_url": "http://localhost:8085/data.json",
     "monitor": 2,
     "fullscreen": True,
@@ -1070,7 +1071,7 @@ class DemoCollector(Collector):
 
 # --== SETTINGS ==--
 
-EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms",
+EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "presentmon", "ping_hosts", "port"}
@@ -1195,7 +1196,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path.startswith("/api/config"):
-            body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "anim_fps", "fps_ms", "temp_warn", "temp_hot", "alerts")}, "token": TOKEN}).encode()
+            body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "anim_fps", "fps_ms", "smoke", "temp_warn", "temp_hot", "alerts")}, "token": TOKEN}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()

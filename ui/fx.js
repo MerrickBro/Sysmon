@@ -1,0 +1,92 @@
+// --== VARIABLES ==--
+
+const FX_MAX = 260;
+const fx = { cv: null, ctx: null, parts: [], emit: [], drawn: false, last: 0 };
+const SMOKE = ["#33383d", "#4a5158", "#5d6670", "#7a8794"];
+const EMBER = ["#ffb0c0", "#ffe0b0"];
+
+
+// --== EMITTERS ==--
+
+// -= 0 below warn, 1 at hot =-
+function heat(v, warn, hot) {
+  if (v == null || !(hot > warn)) return 0;
+  return Math.max(0, Math.min(1, (v - warn) / (hot - warn)));
+}
+
+// -= Element box in stage pixels =-
+function stageBox(el) {
+  const s = $("#screen").getBoundingClientRect(), r = el.getBoundingClientRect(), k = s.width / 1920;
+  return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k };
+}
+
+// -= Work out what is smoking from a snapshot =-
+function updateSmoke(s) {
+  fx.emit = [];
+  if (cfg.smoke === false) return;
+  const a = cfg.alerts || {}, tw = cfg.temp_warn || {}, th = cfg.temp_hot || {};
+  const add = (el, k, ember) => { if (el && k > 0) fx.emit.push({ box: stageBox(el), k, ember }); };
+  add($("#cpu"), heat(s.cpu?.temp, tw.cpu ?? 70, th.cpu ?? 85), true);
+  add($("#gpu"), heat(s.gpu?.temp, tw.gpu ?? 75, th.gpu ?? 85), true);
+  add($(".p-ram"), heat(s.ram?.load, (a.ram ?? 90) - 10, a.ram ?? 90), false);
+  const rows = $("#disks").children;
+  (s.disks || []).forEach((d, i) => {
+    const full = a.disk_full ?? 97;
+    if (rows[i]) add($(".bar", rows[i]), heat(d.pct, full - 7, full), false);
+  });
+}
+
+
+// --== PARTICLES ==--
+
+// -= Spawn puffs along the top of each emitter =-
+function spawn(dt) {
+  for (const e of fx.emit) {
+    let n = e.k * dt * 28;
+    while (n > 0 && fx.parts.length < FX_MAX) {
+      if (n < 1 && Math.random() > n) break;
+      n -= 1;
+      const b = e.box, spark = e.ember && e.k > 0.5 && Math.random() < 0.18;
+      fx.parts.push({
+        x: b.x + 10 + Math.random() * (b.w - 20), y: b.y + (b.h < 40 ? 0 : 4),
+        vx: (Math.random() - 0.5) * 14, vy: -(spark ? 70 : 26) - Math.random() * 30 * (0.5 + e.k),
+        size: spark ? 3 : 6 + Math.random() * 8, grow: spark ? 0 : 10 + Math.random() * 10,
+        life: 0, max: spark ? 0.9 + Math.random() * 0.6 : 1.6 + Math.random() * 1.6 * (0.6 + e.k),
+        color: spark ? EMBER[Math.random() < 0.6 ? 0 : 1] : SMOKE[Math.floor(Math.random() * SMOKE.length)],
+        alpha: spark ? 0.95 : 0.18 + 0.24 * e.k, wob: Math.random() * 6.28,
+      });
+    }
+  }
+}
+
+// -= Move, fade and draw =-
+function drawSmoke(t) {
+  if (!fx.cv) {
+    fx.cv = $("#fx");
+    fx.ctx = fx.cv.getContext("2d");
+  }
+  const dt = Math.min(0.1, fx.last ? (t - fx.last) / 1000 : 0);
+  fx.last = t;
+  if (!fx.emit.length && !fx.parts.length) {
+    if (fx.drawn) fx.ctx.clearRect(0, 0, 1920, 1080);
+    fx.drawn = false;
+    return;
+  }
+  spawn(dt);
+  const ctx = fx.ctx;
+  ctx.clearRect(0, 0, 1920, 1080);
+  fx.parts = fx.parts.filter((p) => (p.life += dt) < p.max);
+  for (const p of fx.parts) {
+    p.wob += dt * 2.2;
+    p.x += (p.vx + Math.sin(p.wob) * 10) * dt;
+    p.y += p.vy * dt;
+    p.vy *= 1 - dt * 0.35;
+    p.size += p.grow * dt;
+    const f = p.life / p.max, s = Math.round(p.size / 2) * 2;
+    ctx.globalAlpha = p.alpha * (f < 0.15 ? f / 0.15 : 1 - (f - 0.15) / 0.85);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x / 2) * 2 - s / 2, Math.round(p.y / 2) * 2 - s / 2, s, s);
+  }
+  ctx.globalAlpha = 1;
+  fx.drawn = true;
+}

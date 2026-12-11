@@ -357,3 +357,6 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .s-foot { display: flex; align-items: center; gap: 16px; font-size: 22px; }
 .s-foot button { font-size: 24px !important; }
 #s-restart.hl { color: var(--warn); border-color: var(--warn); animation: blink 1s steps(1) infinite; }
+
+/* --== SMOKE ==-- */
+#fx { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; z-index: 5; }
