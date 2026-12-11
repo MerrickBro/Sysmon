@@ -665,6 +665,7 @@ async function seedLong(tries = 3) {
   const gap = LONG - Math.min(longCount, LONG);
   if (!gap) return;
   const first = h.end - h.n * h.step, ms = cfg.refresh_ms || 1000;
+  Object.keys(h.series).filter((k) => k.startsWith("fpsapp.") && !long[k]).forEach((k) => { long[k] = Array(Math.min(longCount, LONG)).fill(null); });
   Object.keys(long).forEach((key) => {
     const src = h.series[key];
     if (!src) return;
@@ -688,12 +689,19 @@ function recordLong(s) {
   pushLong("gpu.load", g.load); pushLong("gpu.temp", g.temp); pushLong("gpu.clock", g.clock); pushLong("gpu.power", g.power);
   pushLong("gpu.hot", g.hotspot); pushLong("gpu.fan", g.fan_pct); pushLong("gpu.mem", g.mem_clock);
   pushLong("net.down", n.down); pushLong("net.up", n.up);
+  pushLong("fps", s.fps?.fps);
   const o = s.obs?.status === "on" ? s.obs : {};
   pushLong("obs.render", o.render_ps); pushLong("obs.encode", o.encode_ps); pushLong("obs.drop", o.drop_ps);
   pushLong("obs.kbps", o.kbps); pushLong("obs.cpu", o.cpu); pushLong("obs.frame", o.frame_ms);
   const r = s.ram || {};
   pushLong("ram.load", r.load); pushLong("ram.used", r.used); pushLong("ram.swap", r.swap_used);
   (n.ping || []).forEach((p) => pushLong(`ping.${p.name}`, p.ms));
+  const apps = Object.fromEntries(((s.fps || {}).apps || []).filter((a) => a.fps >= 1).slice(0, 8).map((a) => [`fpsapp.${a.name}`, a.fps]));
+  for (const k of Object.keys(apps)) if (!long[k]) long[k] = Array(Math.min(longCount - 1, LONG)).fill(null);
+  for (const k of Object.keys(long)) if (k.startsWith("fpsapp.")) {
+    pushLong(k, apps[k]);
+    if (!long[k].some((v) => v != null)) delete long[k];
+  }
   (s.disks || []).forEach((d) => {
     const k = d.mount.slice(0, 2);
     pushLong(`disk.${k}.act`, d.active); pushLong(`disk.${k}.read`, d.read); pushLong(`disk.${k}.write`, d.write); pushLong(`disk.${k}.used`, d.used);
