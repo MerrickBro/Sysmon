@@ -126,7 +126,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .fps-num { width: 330px; flex: none; }
 .big { font-size: 110px; line-height: 0.95; text-shadow: 0 0 18px rgba(176, 255, 224, 0.3); }
 .unit { font-size: 56px; color: var(--dim); margin-left: 16px; }
-.fps-meta { display: flex; gap: 28px; color: var(--muted); font-size: 30px; margin-top: 4px; }
+.fps-meta { display: flex; gap: 28px; white-space: nowrap; color: var(--muted); font-size: 30px; margin-top: 4px; }
 #fps-app { font-size: 22px; margin-top: 4px; }
 .graph-wrap { flex: 1; height: 100%; position: relative; border: 2px solid var(--frame); }
 .graph-wrap canvas { width: 100%; height: 100%; display: block; }
@@ -172,7 +172,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .plist span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 
 /* --== CPU EXTRAS ==-- */
-.hdr-top { color: var(--muted); margin-right: 14px; }
+.hdr-top { color: var(--muted); }
 .pk { color: var(--text); }
 .hdr-top b { font-weight: normal; color: var(--ok); }
 .split-spark { display: flex; gap: 16px; }
@@ -324,7 +324,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 /* --== BOTTOM ROW ==-- */
 .p-ram h2, .p-net h2, .p-disk h2 { font-size: 34px; margin-bottom: 16px; padding-bottom: 10px; }
 .d-body:has(#d-procs:not(:empty)) #d-sens { columns: 2; }
-#d-grid[data-layout="ram"] .d-now { font-size: 30px; }
+#d-grid[data-layout="ram"] .d-now { font-size: 28px; }
 
 /* --== SETTINGS ==-- */
 #set-btn { cursor: pointer; margin-left: 18px; }

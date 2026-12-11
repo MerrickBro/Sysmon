@@ -49,8 +49,17 @@ function bytes(b, unit) {
   return `${v.toFixed(v < 10 && i > 1 ? 1 : 0)} ${units[i]}`;
 }
 
+// -= Bytes as GB with one decimal =-
+const gb1 = (b) => (b == null ? "-" : `${(b / 1073741824).toFixed(1)} GB`);
+
 // -= Program name without .exe =-
 const prog = (name) => (name ? name.replace(/\.exe$/i, "").toUpperCase() : "-");
+const short = (name, n = 12) => { const p = prog(name); return p.length > n ? `${p.slice(0, n - 1)}…` : p; };
+
+// -= Set HTML only when it changed =-
+function setHTML(el, html) {
+  if (el && el._html !== html) { el.innerHTML = html; el._html = html; }
+}
 
 // -= Rate split into value and unit =-
 function rate(bps) {
@@ -230,9 +239,9 @@ function drawGraphs(hz) {
     ctx.clearRect(0, 0, cv.width, cv.height);
     grid(ctx, cv.width, cv.height, 16);
     series(ctx, cv.width, cv.height, hist[id], 100, color("--text"), "rgba(176, 224, 255, 0.08)");
-    scaleText(ctx, "100%", 14, 2);
+    scaleText(ctx, "100% // 120S", 14, 2);
     const pk = Math.max(0, ...hist[id].filter((v) => v != null));
-    setText($(`#${id} .pk`), ` // PEAK ${fix(pk)}%`);
+    setText($(`#${id} .pk`), `PEAK ${fix(pk)}%`);
   }
 
   const ncv = $("#net-graph"), nctx = fitCanvas(ncv);
@@ -245,7 +254,7 @@ function drawGraphs(hz) {
   nctx.setLineDash([6, 4]);
   series(nctx, ncv.width, ncv.height, hist.ping, pmax, "rgba(255, 224, 176, 0.7)", null);
   nctx.setLineDash([]);
-  scaleText(nctx, `${rate(nmax).join(" ")}  //  PING ${fix(pmax)}ms`, 15);
+  scaleText(nctx, `${rate(nmax).join(" ")} // PING ${fix(pmax)} ms`, 15);
   const nPeak = Math.max(...hist.down) >= Math.max(...hist.up) ? [hist.down, color("--ok")] : [hist.up, color("--up")];
   peakLabel(nctx, ncv.width, ncv.height, nPeak[0], nmax, (v) => rate(v).join(" "), nPeak[1], HISTORY, 15);
 }
@@ -358,15 +367,20 @@ function renderCpuExtras(c) {
     b.style.height = `${Math.min(100, v)}%`;
     b.className = v >= 90 ? "hot" : v >= 70 ? "warn" : "";
   });
-  const u = (c.users || [])[0];
-  $("#cpu-top").innerHTML = u ? `TOP <b>${prog(u.name)}</b> ${fix(u.pct)}%` : "";
+  topUser("#cpu-top", c.users);
+}
+
+// -= Top program in a spark label =-
+function topUser(sel, users) {
+  const u = (users || []).find((x) => x.pct >= 0.5);
+  setHTML($(sel), u ? `TOP <b>${short(u.name)}</b> ${fix(u.pct)}% // ` : "");
 }
 
 // -= Ping readout =-
 function renderPing(list) {
   $("#net-ping").innerHTML = list.map((p) => {
     const cls = p.ms == null ? "down" : p.ms >= 80 ? "bad" : "";
-    return `<span>PING ${p.name} <b class="${cls}">${p.ms == null ? "LOST" : `${fix(p.ms)}ms`}</b></span>`;
+    return `<span>PING ${p.name} <b class="${cls}">${p.ms == null ? "LOST" : `${fix(p.ms, p.ms < 10 ? 1 : 0)} ms`}</b></span>`;
   }).join("");
   const last = list[list.length - 1];
   push(hist.ping, last ? last.ms : null);
@@ -413,7 +427,7 @@ function render(s) {
   const f = s.fps || {};
   setText($("#fps"), f.fps == null ? "---" : f.fps);
   setText($("#hz"), `${f.hz ?? "--"} HZ`);
-  setText($("#vram"), s.gpu?.vram_used == null ? "---- MB" : `${fix(s.gpu.vram_used)} MB`);
+  setText($("#vram"), s.gpu?.vram_used == null ? "-- GB" : gb1(s.gpu.vram_used * 1048576));
   const appText = { missing: "> PRESENTMON NOT FOUND", error: "> PRESENTMON FAILED", exited: "> PRESENTMON RESTARTING", admin: "> RUN SYSMON AS ADMIN FOR FPS" }[f.status];
   setText($("#fps-app"), f.app ? `> ${f.app.toUpperCase()}` : appText || "> NO FRAMES");
   push(hist.fps, f.fps);
@@ -421,14 +435,15 @@ function render(s) {
   renderHw("cpu", s.cpu, cfg.temp_warn.cpu, cfg.temp_hot.cpu);
   renderCpuExtras(s.cpu || {});
   renderHw("gpu", s.gpu, cfg.temp_warn.gpu, cfg.temp_hot.gpu);
+  topUser("#gpu-top", s.gpu?.users);
 
   const r = s.ram || {};
   setText($("#ram-label"), (r.label || bytes(r.total)).toUpperCase());
   setBar($("#ram-row .bar"), r.load, r.load >= 90 ? "hot" : r.load >= 75 ? "warn" : "");
   setText($("#ram-pct"), `${fix(r.load)}%`);
-  setText($("#ram-used"), `${fix(r.used / 1048576)} MB`);
-  setText($("#ram-free"), `${fix(r.free / 1048576)} MB`);
-  setText($("#ram-total"), `${fix(r.total / 1048576)} MB`);
+  setText($("#ram-used"), gb1(r.used));
+  setText($("#ram-free"), gb1(r.free));
+  setText($("#ram-total"), gb1(r.total));
 
   renderProcs(s.procs || {}, r.total);
 

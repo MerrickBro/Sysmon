@@ -32,7 +32,7 @@
   <section class="panel p-fps">
     <div class="fps-num">
       <div><span id="fps" class="big hi">---</span><span class="unit">FPS</span></div>
-      <div class="fps-meta"><span id="hz">-- HZ</span><span id="vram">---- MB</span></div>
+      <div class="fps-meta"><span id="hz">-- HZ</span><span id="vram">-- GB</span></div>
       <div id="fps-app" class="dim ellip">&gt; NO FRAMES</div>
     </div>
     <div class="graph-wrap"><canvas id="fps-graph"></canvas><span class="g-top" id="fps-max">200</span><span class="g-bot">0</span></div>
@@ -66,7 +66,7 @@
         <div class="row" data-k="fan"><div class="bar"><i></i></div><div class="kv"><span class="k">FAN</span><span class="v">-</span></div></div>
       </div>
     </div>
-    <div class="spark split-spark"><div class="threads" id="cpu-threads"></div><div class="spark-g"><canvas></canvas><span class="dim"><span class="hdr-top" id="cpu-top"></span>LOAD // 120S<span class="pk"></span></span></div></div>
+    <div class="spark split-spark"><div class="threads" id="cpu-threads"></div><div class="spark-g"><canvas></canvas><span class="dim"><span class="hdr-top" id="cpu-top"></span><span class="pk"></span></span></div></div>
   </section>
 
   <section class="panel p-gpu" id="gpu">
@@ -81,7 +81,7 @@
         <div class="row" data-k="fan"><div class="bar"><i></i></div><div class="kv"><span class="k">FAN</span><span class="v">-</span></div></div>
       </div>
     </div>
-    <div class="spark"><canvas></canvas><span class="dim">LOAD // 120S<span class="pk"></span></span></div>
+    <div class="spark"><canvas></canvas><span class="dim"><span class="hdr-top" id="gpu-top"></span><span class="pk"></span></span></div>
   </section>
   </div>
 
@@ -111,7 +111,7 @@
   </section>
 </main>
 
-<div id="detail"><div class="d-head"><span id="d-title"></span><span class="spacer"></span><span class="dim">CLICK OR ESC TO CLOSE</span></div><div class="d-body"><div class="d-main"><div id="d-grid"></div><div id="d-sens"></div></div><div id="d-procs"></div></div></div>
+<div id="detail"><div class="d-head"><span id="d-title"></span><span class="spacer"></span><span class="dim">GRAPHS: LAST 10 MIN // CLICK OR ESC TO CLOSE</span></div><div class="d-body"><div class="d-main"><div id="d-grid"></div><div id="d-sens"></div></div><div id="d-procs"></div></div></div>
 <div id="settings"><div class="d-head"><span>&gt; SETTINGS</span><span class="spacer"></span><span class="dim">ESC TO CLOSE</span></div><div id="s-body"></div><div class="s-foot"><span id="s-status" class="dim"></span><span class="spacer"></span><button id="s-cancel">[ CANCEL ]</button><button id="s-save">[ SAVE ]</button><button id="s-restart">[ SAVE + RESTART ]</button></div></div>
 <div id="toast"></div>
 <div id="scan"></div>
