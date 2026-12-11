@@ -222,7 +222,7 @@ def machine_names():
 
 # -= Shorten CPU name =-
 def short_cpu(name):
-    name = re.sub(r"\((R|TM)\)|CPU|Processor|\d+-Core|with Radeon.*|@.*", "", name, flags=re.I)
+    name = re.sub(r"\((R|TM)\)|CPU|Processor|\w+-Core|with Radeon.*|@.*", "", name, flags=re.I)
     name = name.replace("AMD ", "").replace("Intel ", "").replace("Core ", "")
     return re.sub(r"\s+", " ", name).strip()
 
@@ -231,6 +231,67 @@ def short_cpu(name):
 def short_gpu(name):
     name = re.sub(r"NVIDIA|GeForce|AMD|Radeon|\(TM\)|Graphics", "", name, flags=re.I)
     return re.sub(r"\s+", " ", name).strip()
+
+
+# --== DISK ACTIVITY (PDH) ==--
+
+class PDH_FMT_COUNTERVALUE(ctypes.Structure):
+    _fields_ = [("CStatus", ctypes.c_ulong), ("pad", ctypes.c_ulong), ("doubleValue", ctypes.c_double)]
+
+
+class DiskActivity:
+    FMT = 0x00000200 | 0x00008000
+
+    def __init__(self):
+        self.query = None
+        self.drives = {}
+        if IS_WIN:
+            self.pdh = ctypes.windll.pdh
+            self.pdh.PdhOpenQueryW.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+            self.pdh.PdhAddEnglishCounterW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+            self.pdh.PdhCollectQueryData.argtypes = [ctypes.c_void_p]
+            self.pdh.PdhGetFormattedCounterValue.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.POINTER(PDH_FMT_COUNTERVALUE)]
+            handle = ctypes.c_void_p()
+            if self.pdh.PdhOpenQueryW(None, None, ctypes.byref(handle)) == 0:
+                self.query = handle
+
+    # -= Add counters for one drive letter =-
+    def add(self, letter):
+        counters = {}
+        for key, name in (("idle", "% Idle Time"), ("read", "Disk Read Bytes/sec"), ("write", "Disk Write Bytes/sec")):
+            handle = ctypes.c_void_p()
+            path = f"\\LogicalDisk({letter})\\{name}"
+            if self.pdh.PdhAddEnglishCounterW(self.query, path, None, ctypes.byref(handle)) == 0:
+                counters[key] = handle
+        self.drives[letter] = counters
+
+    # -= Read one counter =-
+    def value(self, handle):
+        val = PDH_FMT_COUNTERVALUE()
+        if self.pdh.PdhGetFormattedCounterValue(handle, self.FMT, None, ctypes.byref(val)) != 0:
+            return None
+        return val.doubleValue if val.CStatus in (0, 1) else None
+
+    # -= Sample all drives =-
+    def sample(self, letters):
+        if not self.query:
+            return {}
+        fresh = [l for l in letters if l not in self.drives]
+        for letter in fresh:
+            self.add(letter)
+        self.pdh.PdhCollectQueryData(self.query)
+        if fresh:
+            return {}
+        out = {}
+        for letter in letters:
+            c = self.drives.get(letter, {})
+            idle = self.value(c["idle"]) if "idle" in c else None
+            out[letter] = {
+                "active": None if idle is None else max(0.0, min(100.0, 100.0 - idle)),
+                "read": self.value(c["read"]) if "read" in c else None,
+                "write": self.value(c["write"]) if "write" in c else None,
+            }
+        return out
 
 
 # --== FPS (PRESENTMON) ==--
@@ -313,6 +374,8 @@ class Collector:
         self.names = machine_names()
         self.net_prev = None
         self.fps = FpsReader(cfg["presentmon"])
+        self.disk_act = DiskActivity()
+        self.disk_prev = None
         psutil.cpu_percent(None)
 
     # -= Choose network adapter =-
@@ -359,8 +422,27 @@ class Collector:
                 use = psutil.disk_usage(mount)
             except OSError:
                 continue
-            out.append({"mount": mount, "pct": use.percent, "used": use.used, "total": use.total})
-        return out[:4]
+            out.append({"mount": mount, "pct": use.percent, "used": use.used, "total": use.total,
+                        "active": None, "read": None, "write": None})
+        out = out[:4]
+        if IS_WIN:
+            act = self.disk_act.sample([d["mount"][:2].upper() for d in out])
+            for d in out:
+                d.update(act.get(d["mount"][:2].upper(), {}))
+        else:
+            self.io_fallback(out)
+        return out
+
+    # -= Whole-system IO rate when PDH is missing =-
+    def io_fallback(self, out):
+        io = psutil.disk_io_counters()
+        now = time.time()
+        if io and self.disk_prev and out:
+            dt = max(now - self.disk_prev[0], 0.001)
+            out[0]["read"] = (io.read_bytes - self.disk_prev[1]) / dt
+            out[0]["write"] = (io.write_bytes - self.disk_prev[2]) / dt
+        if io:
+            self.disk_prev = (now, io.read_bytes, io.write_bytes)
 
     # -= Build one snapshot =-
     def collect(self):
@@ -464,9 +546,10 @@ class DemoCollector(Collector):
             "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": 92, "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "vram_used": 5943, "vram_total": 16368},
             "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800"},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1]},
-            "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12},
-                      {"mount": "D:\\", "pct": 88, "used": 1.76e12, "total": 2e12},
-                      {"mount": "E:\\", "pct": 41, "used": 410e9, "total": 1e12}],
+            "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12, "active": w(12, 20), "read": w(2.4e6, 2e6), "write": w(5e5, 4e5)},
+                      {"mount": "D:\\", "pct": 88, "used": 1.76e12, "total": 2e12, "active": w(48, 30), "read": w(31e6, 20e6), "write": 0},
+                      {"mount": "E:\\", "pct": 41, "used": 410e9, "total": 1e12, "active": 0, "read": 0, "write": 0},
+                      {"mount": "F:\\", "pct": 0, "used": 2.6e6, "total": 3.6e9, "active": 0, "read": 0, "write": 0}],
         }
 
     # -= Loop forever =-
@@ -507,14 +590,114 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
+# --== MONITORS ==--
+
+class MONITORINFOEXW(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_ulong), ("rcMonitor", ctypes.c_long * 4),
+                ("rcWork", ctypes.c_long * 4), ("dwFlags", ctypes.c_ulong),
+                ("szDevice", ctypes.c_wchar * 32)]
+
+
+# -= Make Win32 coordinates physical pixels =-
+def dpi_aware():
+    if not IS_WIN:
+        return
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except (AttributeError, OSError):
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except (AttributeError, OSError):
+            pass
+
+
+# -= List monitors with Windows display numbers =-
+def list_monitors():
+    if not IS_WIN:
+        return []
+    found = []
+    proc = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ssize_t)
+
+    def cb(hmon, hdc, rect, data):
+        info = MONITORINFOEXW()
+        info.cbSize = ctypes.sizeof(MONITORINFOEXW)
+        if ctypes.windll.user32.GetMonitorInfoW(ctypes.c_void_p(hmon), ctypes.byref(info)):
+            l, t, r, b = info.rcMonitor
+            m = re.search(r"(\d+)$", info.szDevice)
+            found.append({"device": info.szDevice, "num": int(m.group(1)) if m else 0,
+                          "x": l, "y": t, "w": r - l, "h": b - t, "primary": bool(info.dwFlags & 1)})
+        return 1
+
+    ctypes.windll.user32.EnumDisplayMonitors(None, None, proc(cb), 0)
+    found.sort(key=lambda m: (m["num"], m["x"]))
+    return found
+
+
+# -= Pick monitor by Windows display number, then by order =-
+def pick_monitor(monitors, number):
+    for m in monitors:
+        if m["num"] == number:
+            return m
+    if monitors:
+        return monitors[min(max(number - 1, 0), len(monitors) - 1)]
+    return None
+
+
 # --== WINDOW ==--
 
+TITLE = "MerrickBro Monitor"
+
+
 class Api:
+    def __init__(self):
+        self.current = None
+
     # -= Close the window from Esc =-
     def close(self):
         import webview
         for win in list(webview.windows):
             win.destroy()
+
+    # -= Move the window onto a monitor =-
+    def place(self, mon):
+        if not mon:
+            return None
+        self.current = mon
+        if IS_WIN:
+            user32 = ctypes.windll.user32
+            user32.FindWindowW.restype = ctypes.c_void_p
+            user32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_uint]
+            hwnd = user32.FindWindowW(None, TITLE)
+            if hwnd:
+                after = ctypes.c_void_p(-1) if CFG["on_top"] else None
+                user32.SetWindowPos(hwnd, after, mon["x"], mon["y"], mon["w"], mon["h"], 0x0040)
+        return f"DISPLAY {mon['num']}  {mon['w']}x{mon['h']}"
+
+    # -= Cycle to the next monitor and remember it =-
+    def next_monitor(self):
+        monitors = list_monitors()
+        if not monitors:
+            return None
+        idx = next((i for i, m in enumerate(monitors) if self.current and m["device"] == self.current["device"]), -1)
+        mon = monitors[(idx + 1) % len(monitors)]
+        CFG["monitor"] = mon["num"]
+        save_monitor(mon["num"])
+        return self.place(mon)
+
+    # -= Name of the current monitor =-
+    def where(self):
+        m = self.current
+        return f"DISPLAY {m['num']}  {m['w']}x{m['h']}" if m else None
+
+
+# -= Save monitor number to config =-
+def save_monitor(number):
+    try:
+        data = json.loads(CONFIG_PATH.read_text(encoding="utf-8")) if CONFIG_PATH.exists() else {}
+        data["monitor"] = number
+        CONFIG_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except (OSError, ValueError) as err:
+        print(f"> COULD NOT SAVE MONITOR: {err}")
 
 
 # -= Open borderless window on chosen monitor =-
@@ -526,17 +709,27 @@ def open_window(cfg, url):
         import webbrowser
         webbrowser.open(url)
         return False
-    screens = webview.screens
-    index = min(max(cfg["monitor"] - 1, 0), len(screens) - 1) if screens else 0
-    screen = screens[index] if screens else None
-    print(f"> SCREENS: {len(screens)}, USING #{index + 1}" + (f" ({screen.width}x{screen.height} at {screen.x},{screen.y})" if screen else ""))
-    kwargs = dict(title="MerrickBro Monitor", url=url, frameless=True, easy_drag=False, js_api=Api(),
+    api = Api()
+    monitors = list_monitors()
+    mon = pick_monitor(monitors, cfg["monitor"])
+    for m in monitors:
+        print(f"> DISPLAY {m['num']}: {m['w']}x{m['h']} at {m['x']},{m['y']}" + (" (primary)" if m["primary"] else "") + (" <" if m is mon else ""))
+    kwargs = dict(title=TITLE, url=url, frameless=True, easy_drag=False, js_api=api,
                   on_top=cfg["on_top"], background_color="#000000",
-                  width=cfg["width"], height=cfg["height"], fullscreen=cfg["fullscreen"])
-    if screen:
-        kwargs["screen"] = screen
-    webview.create_window(**kwargs)
-    webview.start()
+                  width=cfg["width"], height=cfg["height"])
+    if not IS_WIN:
+        kwargs["fullscreen"] = cfg["fullscreen"]
+    win = webview.create_window(**kwargs)
+
+    def on_shown():
+        if mon and cfg["fullscreen"]:
+            time.sleep(0.3)
+            api.place(mon)
+        elif mon:
+            api.current = mon
+            win.move(mon["x"], mon["y"])
+
+    webview.start(on_shown)
     return True
 
 
@@ -552,9 +745,16 @@ def main():
     parser.add_argument("--server", action="store_true", help="only run the server")
     parser.add_argument("--monitor", type=int, help="monitor number, 1 = primary")
     parser.add_argument("--list-sensors", action="store_true", help="print LHM sensors and exit")
+    parser.add_argument("--list-monitors", action="store_true", help="print monitors and exit")
     args = parser.parse_args()
     if args.monitor:
         CFG["monitor"] = args.monitor
+
+    dpi_aware()
+    if args.list_monitors:
+        for m in list_monitors():
+            print(f"> DISPLAY {m['num']}: {m['w']}x{m['h']} at {m['x']},{m['y']}" + (" (primary)" if m["primary"] else ""))
+        return
 
     if args.list_sensors:
         tree = fetch_lhm(CFG["lhm_url"])

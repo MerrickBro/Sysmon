@@ -46,7 +46,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
   padding: 18px 28px 28px;
   display: grid; gap: 22px;
   grid-template-columns: repeat(6, 1fr);
-  grid-template-rows: 40px 196px 1fr 300px;
+  grid-template-rows: 40px 196px 1fr 316px;
   grid-template-areas:
     "t t t t t t"
     "c c c f f f"
@@ -148,7 +148,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .rows { flex: 1; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .row .bar { margin-bottom: 8px; }
 .row .kv { font-size: 34px; }
-.spark { height: 60px; position: relative; margin-top: 10px; flex: none; border-top: 2px solid var(--frame); }
+.spark { height: 50px; position: relative; margin-top: 10px; flex: none; border-top: 2px solid var(--frame); }
 .spark canvas { width: 100%; height: 100%; display: block; }
 .spark span { position: absolute; right: 0; top: 4px; font-size: 18px; }
 .panel.na .hw-body, .panel.na .spark { opacity: 0.25; }
@@ -173,11 +173,26 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 
 /* --== STORAGE ==-- */
 #disks { display: flex; flex-direction: column; gap: 10px; }
-.disk { display: grid; grid-template-columns: 60px 1fr 80px; column-gap: 18px; align-items: center; font-size: 30px; }
-.disk .bar { height: 22px; }
+.disk { display: grid; grid-template-columns: 56px 1fr 80px; column-gap: 18px; row-gap: 2px; align-items: center; font-size: 28px; line-height: 1.05; }
+.disk .bar { height: 18px; }
 .disk .v { text-align: right; }
 .disk .k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.disk-sub { grid-column: 2 / 4; font-size: 18px; color: var(--dim); line-height: 1.1; }
+.disk-sub { grid-column: 2 / 4; font-size: 18px; color: var(--dim); line-height: 1.1; display: flex; gap: 14px; white-space: nowrap; }
+.disk-sub .cap { flex: 1; }
+.disk-sub b { font-weight: normal; color: var(--muted); }
+.disk-sub b.busy { color: var(--ok); }
+.disk-sub b.warn { color: var(--warn); }
+.disk-sub b.hot { color: var(--hot); }
+
+/* --== TOAST ==-- */
+#toast {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30;
+  background: var(--panel); border: 2px solid var(--text); padding: 26px 44px;
+  font-size: 44px; color: var(--bright); opacity: 0; pointer-events: none; transition: opacity 0.2s steps(3);
+  box-shadow: 0 0 40px -10px var(--text);
+}
+#toast.show { opacity: 1; }
+#toast small { display: block; font-size: 22px; color: var(--dim); margin-top: 8px; }
 
 /* --== BOOT ==-- */
 #boot {
