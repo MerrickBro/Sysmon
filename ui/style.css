@@ -487,18 +487,20 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-procs .sec { color: var(--muted); font-size: 16px; padding: 10px 0 4px; margin-top: 6px; border-top: 2px dashed var(--frame); cursor: default; }
 #d-procs .sec em { font-style: normal; color: var(--dim); }
 .d-body { position: relative; }
-#d-tip { position: absolute; right: 582px; width: 540px; background: var(--panel); border: 2px solid var(--frame); padding: 14px 18px; font-size: 17px; line-height: 22px; color: var(--muted); opacity: 0; pointer-events: none; transition: opacity 0.12s; z-index: 5; box-shadow: 0 0 0 6px rgba(8, 14, 22, 0.85); }
-#d-tip.on { opacity: 1; }
-#d-tip h3 { font-size: 20px; font-weight: normal; color: var(--bright); margin: 0 0 8px; padding-bottom: 8px; border-bottom: 2px dashed var(--frame); overflow-wrap: anywhere; }
-#d-tip .kv { display: flex; gap: 14px; justify-content: flex-start; text-align: left; }
-#d-tip .kv span { width: 10ch; flex: none; color: var(--dim); }
-#d-tip .kv b { font-weight: normal; color: var(--text, var(--bright)); overflow-wrap: anywhere; min-width: 0; }
-#d-tip .svc { margin-top: 8px; padding-top: 8px; border-top: 2px dashed var(--frame); }
-#d-tip .svc b { font-weight: normal; color: var(--bright); }
-#d-tip .svc em { font-style: normal; color: var(--dim); }
-#d-tip .svc p { margin: 4px 0 0; color: var(--muted); }
+.tipcard { position: absolute; width: 540px; background: var(--panel); border: 2px solid var(--frame); padding: 14px 18px; font-size: 17px; line-height: 22px; color: var(--muted); opacity: 0; pointer-events: none; transition: opacity 0.12s; z-index: 5; box-shadow: 0 0 0 6px rgba(8, 14, 22, 0.85); }
+.tipcard.on { opacity: 1; }
+.tipcard h3 { font-size: 20px; font-weight: normal; color: var(--bright); margin: 0 0 8px; padding-bottom: 8px; border-bottom: 2px dashed var(--frame); overflow-wrap: anywhere; }
+.tipcard .kv { display: flex; gap: 14px; justify-content: flex-start; text-align: left; }
+.tipcard .kv span { width: 10ch; flex: none; color: var(--dim); }
+.tipcard .kv b { font-weight: normal; color: var(--text, var(--bright)); overflow-wrap: anywhere; min-width: 0; }
+.tipcard .svc { margin-top: 8px; padding-top: 8px; border-top: 2px dashed var(--frame); }
+.tipcard .svc b { font-weight: normal; color: var(--bright); }
+.tipcard .svc em { font-style: normal; color: var(--dim); }
+.tipcard .svc p { margin: 4px 0 0; color: var(--muted); }
 
 #d-procs .find { display: flex; gap: 10px; align-items: center; padding: 2px 0 8px; margin-bottom: 4px; border-bottom: 2px dashed var(--frame); color: var(--dim); cursor: text; }
 #d-procs .find input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; padding: 0; font: inherit; color: var(--bright); caret-color: var(--ok); text-transform: uppercase; }
 #d-procs .find input::placeholder { color: var(--dim); }
 #d-procs .find:focus-within { color: var(--ok); border-bottom-color: var(--ok); }
+#d-tip { right: 582px; }
+#p-tip { z-index: 40; }

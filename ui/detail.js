@@ -657,6 +657,16 @@ $("#d-procs").addEventListener("mouseover", (e) => {
   tipTimer = setTimeout(() => showTip(row, tipFor), 250);
 });
 
+$(".p-proc").addEventListener("mouseover", (e) => {
+  const name = e.target.closest("[data-name]")?.dataset.name;
+  if (!name) return hideTip();
+  if (tipFor === name) return;
+  tipFor = name;
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => showTip(null, name, true), 250);
+});
+$(".p-proc").addEventListener("mouseleave", hideTip);
+
 // -= Filter box: narrow the list as you type =-
 function setFind(text) {
   procFind = text;
@@ -676,16 +686,16 @@ const ago = (t) => { const s = Math.max(0, Date.now() / 1000 - t); return s < 36
 function hideTip() {
   clearTimeout(tipTimer);
   tipFor = null;
-  $("#d-tip")?.classList.remove("on");
+  document.querySelectorAll(".tipcard.on").forEach((el) => el.classList.remove("on"));
 }
 
-async function showTip(row, name) {
+async function showTip(row, name, main = false) {
   let hit = tipCache[name];
   if (!hit || Date.now() - hit.t > 15000) {
     try { hit = tipCache[name] = { t: Date.now(), d: await (await fetch(`/api/info?name=${encodeURIComponent(name)}`)).json() }; } catch { return; }
   }
   if (tipFor !== name) return;
-  row = [...document.querySelectorAll("#d-procs [data-kill]")].find((el) => el.dataset.kill === name);
+  row = main ? [...document.querySelectorAll(".p-proc [data-name]")].find((el) => el.dataset.name === name) : [...document.querySelectorAll("#d-procs [data-kill]")].find((el) => el.dataset.kill === name);
   if (!row) return;
   const d = hit.d, kv = (k, v) => (v ? `<div class="kv"><span>${k}</span><b>${esc(v)}</b></div>` : "");
   const path = d.path || "", cut = path.lastIndexOf("\\");
@@ -695,12 +705,14 @@ async function showTip(row, name) {
     kv("FILE", cut >= 0 ? path.slice(cut + 1) : name.startsWith("svc:") ? "svchost.exe" : name) + kv("PRODUCT", d.productname) + kv("COMPANY", d.companyname) + kv("VERSION", d.fileversion) +
     kv("FOLDER", cut >= 0 ? path.slice(0, cut) : "") + kv("KIND", d.kind) + kv("RUNS AS", d.user) + kv("STARTED", d.started ? ago(d.started) : "") +
     kv("PROCESSES", `${d.count}${parts && (d.parts.length > 1 || d.parts[0][0] !== name) ? ` // ${parts}` : ""}`) + kv("KILL", d.locked ? "LOCKED // WINDOWS NEEDS IT" : "CLICK TWICE") + svcs);
-  let tip = $("#d-tip");
-  if (!tip) { tip = document.createElement("div"); tip.id = "d-tip"; $("#d-procs").parentElement.appendChild(tip); }
+  const id = main ? "p-tip" : "d-tip";
+  let tip = $(`#${id}`);
+  if (!tip) { tip = document.createElement("div"); tip.id = id; tip.className = "tipcard"; (main ? $("#screen") : $("#d-procs").parentElement).appendChild(tip); }
   tip.innerHTML = html;
   const host = tip.parentElement.getBoundingClientRect(), r = row.getBoundingClientRect(), k = host.height / tip.parentElement.offsetHeight || 1;
   tip.classList.add("on");
-  const top = (r.top - host.top) / k - 10, max = tip.parentElement.offsetHeight - tip.offsetHeight;
+  const top = (r.top - host.top) / k - 10, max = tip.parentElement.offsetHeight - tip.offsetHeight - (main ? 28 : 0);
   tip.style.top = `${Math.max(0, Math.min(top, max))}px`;
+  if (main) tip.style.left = `${($(".p-proc").getBoundingClientRect().right - host.left) / k + 14}px`;
 }
 $("#d-procs").addEventListener("mouseenter", () => { procsIn = true; });
