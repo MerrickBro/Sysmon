@@ -38,7 +38,7 @@ const DETAIL = {
     cards: [
       { k: "DOWNLOAD", key: "net.down", fmt: (v) => rate(v).join(" "), c: "--ok" },
       { k: "UPLOAD", key: "net.up", fmt: (v) => rate(v).join(" "), c: "--up" },
-      ...(s.net?.ping || []).map((p) => ({ k: `PING ${p.name}`, key: `ping.${p.name}`, fmt: (v) => (v == null ? "LOST" : `${fix(v)} ms`), c: "--warn" })),
+      ...(s.net?.ping || []).map((p) => ({ k: `PING ${p.name}`, key: `ping.${p.name}`, fmt: (v) => (v == null ? "LOST" : `${fix(v, v < 10 ? 1 : 0)} ms`), c: "--warn" })),
     ],
   }),
   disk: (s, arg) => ({
@@ -168,7 +168,7 @@ async function renderDetail() {
     const data = card.key ? long[card.key] || [] : [];
     const [lo, hi] = range(data);
     setText($(".d-now", el), card.now ?? card.fmt(data[data.length - 1]));
-    setText($(".d-mm", el), card.mm ?? (hi != null ? `MIN ${card.fmt(lo)} // MAX ${card.fmt(hi)} // 10 MIN` : ""));
+    setText($(".d-mm", el), card.mm ?? (hi != null ? `LO ${card.fmt(lo)} // HI ${card.fmt(hi)}` : ""));
   });
   detailSpec = spec;
   drawDetailCards();
@@ -179,7 +179,8 @@ async function renderDetail() {
   if (spec.sensors) {
     await loadSensors();
     const rows = sensorCache[spec.sensors] || [];
-    const html = rows.map(([g, n, v]) => `<div><span>${g.toUpperCase()}</span><span>${n}</span><span>${v ?? "-"}</span></div>`).join("");
+    const unit = (v) => (v == null ? "-" : String(v).replace(/\s+(%|°C)/, "$1"));
+    const html = rows.map(([g, n, v]) => `<div><span>${g.toUpperCase()}</span><span>${n.toUpperCase()}</span><span>${unit(v)}</span></div>`).join("");
     if (sens._html !== html) { sens.innerHTML = html; sens._html = html; sizeEpoch++; }
   } else if (sens._html) {
     sens.innerHTML = ""; sens._html = ""; sizeEpoch++;
