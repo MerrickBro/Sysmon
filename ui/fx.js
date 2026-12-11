@@ -4,6 +4,8 @@ const FX_MAX = 260;
 const fx = { cv: null, ctx: null, parts: [], emit: [], drawn: false, last: 0 };
 const SMOKE = ["#33383d", "#4a5158", "#5d6670", "#7a8794"];
 const EMBER = ["#ffb0c0", "#ffe0b0"];
+const SPARK = ["#ffffff", "#b0ffe0", "#b0e0ff", "#ffe0b0"];
+const jumps = {};
 
 
 // --== EMITTERS ==--
@@ -20,9 +22,35 @@ function stageBox(el) {
   return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k };
 }
 
+// -= Spark a corner when a load climbs 75+ points within 3 s =-
+function watchJump(key, el, v, now) {
+  if (v == null || !el) return;
+  const j = jumps[key] || (jumps[key] = { hist: [], at: -1e9 });
+  j.hist.push([now, v]);
+  while (j.hist.length && now - j.hist[0][0] > 3000) j.hist.shift();
+  const low = Math.min(...j.hist.map((h) => h[1]));
+  if (v - low >= 75 && now - j.at > 4000) {
+    j.at = now;
+    j.hist = [[now, v]];
+    burst(stageBox(el));
+    if (typeof uiLog === "function") uiLog("event", `SPARK ${key} ${Math.round(low)} -> ${Math.round(v)}`);
+  }
+}
+
+// -= Check every load for a jump =-
+function updateJumps(s) {
+  if (cfg.sparks === false) return;
+  const now = performance.now(), rows = $("#disks").children;
+  watchJump("cpu", $("#cpu"), s.cpu?.load, now);
+  watchJump("gpu", $("#gpu"), s.gpu?.load, now);
+  watchJump("ram", $(".p-ram"), s.ram?.load, now);
+  (s.disks || []).forEach((d, i) => watchJump(`disk${i}`, rows[i], d.active, now));
+}
+
 // -= Work out what is smoking from a snapshot =-
 function updateSmoke(s) {
   fx.emit = [];
+  updateJumps(s);
   if (cfg.smoke === false) return;
   const a = cfg.alerts || {}, tw = cfg.temp_warn || {}, th = cfg.temp_hot || {};
   const add = (el, k, ember) => { if (el && k > 0) fx.emit.push({ box: stageBox(el), k, ember }); };
@@ -55,6 +83,20 @@ function spawn(dt) {
         alpha: spark ? 0.95 : 0.18 + 0.24 * e.k, wob: Math.random() * 6.28,
       });
     }
+  }
+}
+
+// -= Bright burst out of a box's top right corner =-
+function burst(b) {
+  const x = b.x + b.w - 2, y = b.y + 2;
+  fx.parts.push({ x, y, vx: 0, vy: 0, size: 20, grow: 140, life: 0, max: 0.32, color: "#ffffff", alpha: 0.9, wob: 0, flash: true });
+  for (let i = 0; i < 46 && fx.parts.length < FX_MAX + 60; i++) {
+    const a = Math.PI * (0.5 + Math.random() * 1.1), sp = 120 + Math.random() * 260;
+    fx.parts.push({
+      x, y, vx: Math.cos(a) * sp, vy: -Math.sin(a) * sp * 0.8, g: 380,
+      size: Math.random() < 0.35 ? 6 : 4, grow: -4, life: 0, max: 0.45 + Math.random() * 0.6,
+      color: SPARK[Math.floor(Math.random() * SPARK.length)], alpha: 1, wob: 0, spark: true,
+    });
   }
 }
 
@@ -98,15 +140,18 @@ function drawSmoke(t) {
   fx.parts = fx.parts.filter((p) => (p.life += dt) < p.max);
   for (const p of fx.parts) {
     p.wob += dt * 2.2;
-    p.x += (p.vx + Math.sin(p.wob) * 10) * dt;
+    p.x += (p.vx + (p.spark || p.flash ? 0 : Math.sin(p.wob) * 10)) * dt;
     p.y += p.vy * dt;
-    p.vy *= 1 - dt * 0.35;
+    p.vy = p.vy * (1 - dt * 0.35) + (p.g || 0) * dt;
     p.size += p.grow * dt;
     const f = p.life / p.max, s = Math.round(p.size / 2) * 2;
     ctx.globalAlpha = p.alpha * (f < 0.15 ? f / 0.15 : 1 - (f - 0.15) / 0.85);
     ctx.fillStyle = p.color;
+    ctx.shadowBlur = p.spark || p.flash ? 12 : 0;
+    ctx.shadowColor = p.color;
     ctx.fillRect(Math.round(p.x / 2) * 2 - s / 2, Math.round(p.y / 2) * 2 - s / 2, s, s);
   }
   ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
   fx.drawn = true;
 }
