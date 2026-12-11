@@ -77,14 +77,27 @@ function netProcs(n) {
 }
 
 // -= FPS view: the followed app, then one graph per app drawing frames =-
-const FPS_COLORS = ["--ok", "--text", "--up", "--warn", "--hot", "--bright", "--muted", "--ok"];
+const FPS_COLORS = ["--ok", "--text", "--up", "--warn", "--hot", "--bright"];
+let fpsSlots = [], fpsTint = {};
+
+// -= Up to six apps in fixed slots: a new app takes the first free slot, the busiest first =-
+function fpsOrder(names) {
+  fpsSlots = fpsSlots.filter((n) => names.has(n));
+  const work = (n) => (srcOf(`fpsapp.${n}`)[0] || []).reduce((a, v) => a + (v || 0), 0);
+  const fresh = [...names].filter((n) => !fpsSlots.includes(n)).sort((a, b) => work(b) - work(a));
+  fpsSlots = fpsSlots.concat(fresh).slice(0, 6);
+  const used = new Set(fpsSlots.map((n) => fpsTint[n]));
+  fpsTint = Object.fromEntries(fpsSlots.map((n) => [n, fpsTint[n] ?? FPS_COLORS.find((c) => !used.has(c) && used.add(c))]));
+  return fpsSlots;
+}
+
 function fpsSpec(s) {
   const f = s.fps || {}, live = f.apps || [];
   const keys = new Set(live.filter((a) => a.fps >= 1).map((a) => `fpsapp.${a.name}`));
   for (const k of Object.keys(long)) if (k.startsWith("fpsapp.")) keys.add(k);
   if (histData?.range === detailRange) for (const k of Object.keys(histData.series)) if (k.startsWith("fpsapp.") && histData.series[k].some((v) => v != null)) keys.add(k);
   const now = Object.fromEntries(live.map((a) => [a.name, a.fps]));
-  const apps = [...keys].map((k) => k.slice(7)).sort((a, b) => (now[b] ?? -1) - (now[a] ?? -1)).slice(0, 5);
+  const apps = fpsOrder(new Set([...keys].map((k) => k.slice(7))));
   const fmt = (v) => `${fix(v)} FPS`;
   const stats = (k) => {
     const v = (srcOf(k)[0] || []).filter((x) => x != null && x > 0).sort((a, b) => a - b);
@@ -101,10 +114,7 @@ function fpsSpec(s) {
       empty: { missing: "PRESENTMON NOT FOUND", admin: "RUN SYSMON AS ADMIN FOR FPS", error: "PRESENTMON FAILED" }[f.status] || "NO APPS DRAWING FRAMES",
       info: live.map((a) => [prog(a.name), `${fix(a.fps)} FPS`, a.name === f.app ? "ok" : ""]),
     },
-    cards: [
-      { k: f.pin ? "PINNED" : "AUTO", key: "fps", fmt, c: "--ok", mm: stats("fps"), idle: true },
-      ...apps.map((name, i) => ({ k: prog(name), key: `fpsapp.${name}`, fmt, c: FPS_COLORS[(i + 1) % FPS_COLORS.length], mm: stats(`fpsapp.${name}`), now: now[name] != null ? fmt(now[name]) : "IDLE", idle: true })),
-    ],
+    cards: apps.map((name) => ({ k: prog(name), key: `fpsapp.${name}`, fmt, c: fpsTint[name], mm: stats(`fpsapp.${name}`), now: now[name] != null ? fmt(now[name]) : "IDLE", idle: true })),
   };
 }
 
