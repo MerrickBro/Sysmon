@@ -32,6 +32,7 @@ DEFAULT_CONFIG = {
     "port": 8790,
     "refresh_ms": 500,
     "anim_fps": 25,
+    "fps_ms": 125,
     "lhm_url": "http://localhost:8085/data.json",
     "monitor": 2,
     "fullscreen": True,
@@ -596,6 +597,8 @@ class FpsReader:
         self.fg_new = (None, 0)
         self.shown = None
         self.seen = {}
+        self.read_lock = threading.Lock()
+        self.last = (0, (None, None))
 
     # -= Locate PresentMon =-
     def find(self):
@@ -689,8 +692,15 @@ class FpsReader:
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         return pid.value or None
 
-    # -= FPS of the focused app, else the busiest other app =-
+    # -= Cached read, safe from any thread =-
     def read(self):
+        with self.read_lock:
+            if time.time() - self.last[0] > 0.05:
+                self.last = (time.time(), self.compute())
+            return self.last[1]
+
+    # -= FPS of the focused app, else the busiest other app =-
+    def compute(self):
         now = time.time()
         own = self.own_pids()
         fg = self.focused_pid()
@@ -714,7 +724,7 @@ class FpsReader:
                 for _, ms in reversed(q):
                     total += ms
                     n += 1
-                    if total >= 1000:
+                    if total >= 500:
                         break
                 fps = n * 1000 / total if total else 0
                 counts[pid] = max(counts.get(pid, 0), fps)
@@ -839,6 +849,7 @@ class Collector:
         self.disk_act = DiskActivity()
         self.procs = ProcWatch(3)
         STATE["procs"] = self.procs
+        STATE["fps"] = self.fps
         self.table = ProcTable()
         self.cpu_users = CpuWatch()
         self.gpu_users = GpuWatch()
@@ -1059,11 +1070,11 @@ class DemoCollector(Collector):
 
 # --== SETTINGS ==--
 
-EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps",
+EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "presentmon", "ping_hosts", "port"}
-LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "port": (1024, 65535), "monitor": (1, 16)}
+LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "port": (1024, 65535), "monitor": (1, 16)}
 
 
 # -= Coerce one value to the type of its default =-
@@ -1147,6 +1158,20 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/api/fps"):
+            reader = STATE.get("fps")
+            if reader:
+                fps, app = reader.read()
+                data = {"fps": fps, "app": app, "status": reader.status}
+            else:
+                data = {"fps": int(119 + 14 * (random.random() - 0.5)), "app": "game.exe", "status": "on"} if STATE.get("demo") else {}
+            body = json.dumps(data).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.startswith("/api/sensors"):
             body = json.dumps(STATE.get("sensors") or {}).encode()
             self.send_response(200)
@@ -1170,7 +1195,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path.startswith("/api/config"):
-            body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "anim_fps", "temp_warn", "temp_hot", "alerts")}, "token": TOKEN}).encode()
+            body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "anim_fps", "fps_ms", "temp_warn", "temp_hot", "alerts")}, "token": TOKEN}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -1661,6 +1686,7 @@ def main():
 
     replace_running()
     collector = DemoCollector(CFG) if args.demo else Collector(CFG)
+    STATE["demo"] = args.demo
     threading.Thread(target=collector.loop, daemon=True).start()
 
     server = ThreadingHTTPServer(("127.0.0.1", CFG["port"]), Handler)

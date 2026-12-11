@@ -12,6 +12,7 @@ const SETTINGS = [
   ["SPEED", [
     ["refresh_ms", "READINGS EVERY (MS)", "num", 250, 5000, 250],
     ["anim_fps", "ANIMATION FPS (0 = OFF)", "num", 0, 60, 5],
+    ["fps_ms", "FPS COUNTER EVERY (MS)", "num", 50, 2000, 25],
   ]],
   ["TEMPERATURES", [
     ["temp_warn.cpu", "CPU WARN °C", "num", 30, 110, 1],
