@@ -25,7 +25,8 @@ Clock, FPS with a frame graph, the top RAM user and fastest RAM riser, CPU and G
 
 ## --== Keys ==--
 
-- `M`: move to the next monitor. The choice is saved to `config.json`.
+- `Ctrl+Alt+M`: move to the next monitor from anywhere, even when Sysmon is not focused. The choice is saved to `config.json`. Change it with `hotkey` in the config.
+- `M`: same, while Sysmon is focused.
 - `I`: show which display it is on.
 - `Esc`: close.
 

@@ -10,6 +10,7 @@
   "nic": "",
   "drives": [],
   "presentmon": "PresentMon.exe",
+  "hotkey": "ctrl+alt+m",
   "temp_warn": {"cpu": 70, "gpu": 75},
   "temp_hot": {"cpu": 85, "gpu": 85},
   "port": 8790
