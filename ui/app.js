@@ -285,6 +285,9 @@ function renderHw(id, data, warn, hot) {
   panel.classList.toggle("na", !data);
   if (!data) return;
   setText($(`#${id}-name`), (data.name || id).toUpperCase());
+  const tk = $('.row[data-k="temp"] .k', panel);
+  setText(tk, data.throttle ? "THROTTLING" : "TEMPERATURE");
+  tk.classList.toggle("throt", !!data.throttle);
   setGauge(panel, data.load, data.power);
   push(hist[id], data.load);
 
@@ -404,6 +407,7 @@ function recordLong(s) {
   const c = s.cpu || {}, g = s.gpu || {}, n = s.net || {};
   pushLong("cpu.load", c.load); pushLong("cpu.temp", c.temp); pushLong("cpu.clock", c.clock); pushLong("cpu.power", c.power);
   pushLong("gpu.load", g.load); pushLong("gpu.temp", g.temp); pushLong("gpu.clock", g.clock); pushLong("gpu.power", g.power);
+  pushLong("gpu.hot", g.hotspot); pushLong("gpu.fan", g.fan_pct); pushLong("gpu.mem", g.mem_clock);
   pushLong("net.down", n.down); pushLong("net.up", n.up);
   const r = s.ram || {};
   pushLong("ram.load", r.load); pushLong("ram.used", r.used); pushLong("ram.swap", r.swap_used);

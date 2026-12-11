@@ -34,6 +34,7 @@ DEFAULT_CONFIG = {
     "anim_fps": 25,
     "fps_ms": 125,
     "smoke": True,
+    "cpu_limit": 0,
     "lhm_url": "http://localhost:8085/data.json",
     "monitor": 2,
     "fullscreen": True,
@@ -503,6 +504,59 @@ class CpuWatch:
             totals[name] = totals.get(name, 0) + (cpu - old) / span * 100
         ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:30]
         return [{"name": n, "pct": min(100.0, p)} for n, p in ranked]
+
+
+# --== GPU THROTTLE REASONS ==--
+
+class GpuLimits:
+    REASONS = {0x4: "POWER", 0x8: "HW SLOWDOWN", 0x40: "THERMAL", 0x80: "HW THERMAL", 0x100: "POWER BRAKE"}
+    HARD = 0x8 | 0x40 | 0x80 | 0x100
+
+    def __init__(self):
+        self.mask = 0
+        self.at = 0
+
+    # -= Locate nvidia-smi =-
+    def find(self):
+        for cand in (shutil.which("nvidia-smi"), r"C:\Windows\System32\nvidia-smi.exe",
+                     r"C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe"):
+            if cand and Path(cand).exists():
+                return cand
+        return None
+
+    # -= Start the reader thread =-
+    def start(self):
+        exe = self.find() if IS_WIN else None
+        if exe:
+            threading.Thread(target=self.run, args=(exe,), daemon=True).start()
+
+    # -= Stream throttle reasons once a second =-
+    def run(self, exe):
+        for field in ("clocks_event_reasons.active", "clocks_throttle_reasons.active"):
+            try:
+                proc = subprocess.Popen([exe, f"--query-gpu={field}", "--format=csv,noheader", "-lms", "1000"],
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, creationflags=0x08000000)
+            except OSError:
+                return
+            good = False
+            for line in proc.stdout:
+                try:
+                    self.mask = int(line.strip().split(",")[0], 16)
+                    self.at = time.time()
+                    good = True
+                except ValueError:
+                    if not good:
+                        break
+            proc.kill()
+            if good:
+                log("NVIDIA-SMI READER EXITED")
+                return
+
+    # -= Active limits and whether any is a real throttle =-
+    def read(self):
+        if time.time() - self.at > 5:
+            return [], False
+        return [n for bit, n in self.REASONS.items() if self.mask & bit], bool(self.mask & self.HARD)
 
 
 # --== NETWORK PER PROGRAM ==--
@@ -1024,6 +1078,7 @@ class Collector:
         self.table = ProcTable()
         self.cpu_users = CpuWatch()
         self.gpu_users = GpuWatch()
+        self.gpu_limits = GpuLimits()
         self.net_users = NetWatch()
         STATE["net"] = self.net_users
         self.pinger = Pinger(cfg.get("ping_hosts") or [])
@@ -1130,6 +1185,10 @@ class Collector:
             cpu["temp"] = pick(s, "temp", r"tdie", r"tctl", r"package", r"core \(", r"core max", r"core average", r".")
             cpu["clock"] = pick(s, "clock", agg=r"^core #\d+$") or pick(s, "clock", r"core") or cpu["clock"]
             cpu["power"] = pick(s, "power", r"package", r"cpu cores", r".")
+            tctl = pick(s, "temp", r"tctl")
+            limit = cfg.get("cpu_limit") or (100 if "intel" in (cpu_hw["name"] or "").lower() else 95)
+            edge = tctl if tctl is not None else pick(s, "temp", r"core max", r"package")
+            cpu.update({"tctl": tctl, "limit": limit, "throttle": edge is not None and edge >= limit - 1})
 
         board_temp = None
         if board_hw:
@@ -1152,7 +1211,10 @@ class Collector:
                    "clock": pick(s, "clock", r"gpu core", r"core", r"."),
                    "power": pick(s, "power", r"gpu package", r"gpu power", r"board", r"gpu core", r"."),
                    "fan": pick(s, "fan", r"."),
+                   "fan_pct": pick(s, "control", r"gpu fan", r"."),
+                   "mem_clock": pick(s, "clock", r"gpu memory", r"memory"),
                    "vram_used": used, "vram_total": total}
+            gpu["limits"], gpu["throttle"] = self.gpu_limits.read()
 
         fps, fps_app = self.fps.read()
         uptime = time.time() - psutil.boot_time()
@@ -1186,6 +1248,7 @@ class Collector:
     def loop(self):
         self.fps.start()
         self.net_users.start()
+        self.gpu_limits.start()
         threading.Thread(target=self.pinger.loop, args=(lambda: self.last_ip,), daemon=True).start()
         while True:
             delay = max(self.cfg["refresh_ms"], 250) / 1000
@@ -1217,10 +1280,11 @@ class DemoCollector(Collector):
             "ok": True, "lhm": True,
             "host": {"board": "ASUS ROG STRIX B550-XE", "board_temp": 42, "hostname": "MERRICK-PC", "uptime": 3600 * 5 + self.t},
             "fps": {"fps": int(w(119, 14)), "app": "game.exe", "hz": 240, "status": "on"},
-            "cpu": {"name": "Ryzen 9 5900X", "load": w(27, 10), "temp": w(61, 3), "clock": w(4675, 60), "power": w(92.9, 6), "fan": 1000, "cores": 24,
+            "cpu": {"name": "Ryzen 9 5900X", "load": w(27, 10), "temp": w(61, 3), "tctl": 71, "limit": 95, "throttle": self.t % 40 < 12, "clock": w(4675, 60), "power": w(92.9, 6), "fan": 1000, "cores": 24,
                     "threads": [max(0, w(25, 50)) for _ in range(16)],
                     "users": [{"name": "game.exe", "pct": w(14, 4)}, {"name": "chrome.exe", "pct": w(5, 3)}, {"name": "Discord.exe", "pct": 2.1}, {"name": "Spotify.exe", "pct": 1.2}, {"name": "explorer.exe", "pct": 0.4}, {"name": "svchost.exe", "pct": 0.3}]},
-            "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": 92, "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "vram_used": 5943, "vram_total": 16368,
+            "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": w(92, 2), "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "fan_pct": w(62, 4), "mem_clock": 2000,
+                    "limits": ["POWER"] if self.t % 40 >= 12 else ["POWER", "THERMAL"], "throttle": self.t % 40 < 12, "vram_used": 5943, "vram_total": 16368,
                     "users": [{"name": "game.exe", "pct": w(88, 6), "vram": 4.1 * 2**30}, {"name": "dwm.exe", "pct": 3.2, "vram": 310 * 2**20}, {"name": "chrome.exe", "pct": 1.4, "vram": 520 * 2**20}, {"name": "Discord.exe", "pct": 0.6, "vram": 140 * 2**20}]},
             "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800", "swap_used": w(2.1, 0.2) * 2**30, "swap_total": 8 * 2**30, "procs": 214},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
@@ -1248,11 +1312,11 @@ class DemoCollector(Collector):
 
 # --== SETTINGS ==--
 
-EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke",
+EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "cpu_limit",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "presentmon", "ping_hosts", "port"}
-LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "port": (1024, 65535), "monitor": (1, 16)}
+LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16)}
 
 
 # -= Coerce one value to the type of its default =-
