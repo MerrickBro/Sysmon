@@ -673,7 +673,7 @@ class CpuWatch:
                 continue
             name = table.rows[pid][0]
             totals[name] = totals.get(name, 0) + (cpu - old) / span * 100
-        ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:30]
+        ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:80]
         return [{"name": n, "pct": min(100.0, p)} for n, p in ranked]
 
 
@@ -1347,7 +1347,7 @@ class ProcWatch:
         return {"top": top[0], "top_bytes": top[1], "rise": rise[0], "rise_bytes": rise[1],
                 "rise_total": cur.get(rise[0], 0) if rise[0] else 0,
                 "list": [{"name": n, "bytes": b} for n, b in ranked],
-                "all": [{"name": n, "bytes": b, "delta": deltas.get(n, 0), "count": len(self.pids.get(n, []))} for n, b in full[:30]],
+                "all": [{"name": n, "bytes": b, "delta": deltas.get(n, 0), "count": len(self.pids.get(n, []))} for n, b in full[:80]],
                 "suspended": frozen}
 
 

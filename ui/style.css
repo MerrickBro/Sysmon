@@ -244,16 +244,20 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .d-body { flex: 1; display: flex; gap: 22px; min-height: 0; }
 .d-main { flex: 1; display: flex; flex-direction: column; gap: 22px; min-width: 0; }
-#d-procs { width: 500px; flex: none; background: var(--panel); border: 2px solid var(--frame); padding: 16px 20px; display: flex; flex-direction: column; gap: 3px; overflow: hidden; font-size: 21px; }
+#d-procs { width: 560px; flex: none; background: var(--panel); border: 2px solid var(--frame); padding: 16px 20px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; font-size: 18px; line-height: 21px; }
 #d-procs:empty { display: none; }
-#d-procs .ph { display: flex; gap: 12px; color: var(--muted); font-size: 18px; padding-bottom: 8px; margin-bottom: 6px; border-bottom: 2px solid var(--frame); }
+#d-procs .ph { display: flex; gap: 12px; color: var(--muted); font-size: 16px; padding-bottom: 8px; margin-bottom: 6px; border-bottom: 2px solid var(--frame); }
 #d-procs .pr { display: flex; gap: 12px; align-items: center; cursor: pointer; color: var(--muted); }
 #d-procs .pr:hover { color: var(--bright); text-shadow: 0 0 10px currentColor; }
 #d-procs .pr.armed { color: var(--hot); animation: blink 0.6s steps(1) infinite; }
 #d-procs .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#d-procs .c { width: 8ch; text-align: right; color: var(--bright); white-space: nowrap; }
-#d-procs .m { width: 8ch; text-align: right; color: var(--dim); white-space: nowrap; }
-#d-procs .bar { width: 56px; height: 10px; --seg: 5px; --gap: 2px; }
+#d-procs .c { width: 8ch; flex: none; text-align: right; color: var(--dim); white-space: nowrap; }
+#d-procs .pr .c.on { color: var(--bright); }
+#d-procs .c.up { color: var(--up); }
+#d-procs .c.ok { color: var(--ok); }
+#d-procs .n em { font-style: normal; color: var(--dim); }
+#d-procs .rows { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; scrollbar-color: var(--frame) transparent; padding-right: 6px; }
+#d-procs .bar { width: 44px; height: 9px; flex: none; --seg: 5px; --gap: 2px; }
 #d-procs .hint { margin-top: auto; padding-top: 8px; font-size: 16px; color: var(--dim); }
 #d-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; min-height: 0; }
 .d-card { min-width: 0; background: var(--panel); border: 2px solid var(--frame); padding: 16px 22px; display: flex; flex-direction: column; min-height: 0; }
