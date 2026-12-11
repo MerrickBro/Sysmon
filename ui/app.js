@@ -150,6 +150,80 @@ function animRolls() {
   }
 }
 
+// -= Type a new name out letter by letter =-
+const typing = new Set();
+function typeText(el, text) {
+  text = String(text);
+  if (el._full === text) return;
+  el._full = text;
+  if (!cfg.typewriter || !cfg.anim_fps) { typing.delete(el); el.classList.remove("typing"); return setText(el, text); }
+  el._i = 0;
+  el.classList.add("typing");
+  typing.add(el);
+}
+
+// -= Step every name being typed =-
+function animTyping() {
+  for (const el of typing) {
+    el._i += Math.max(1, Math.ceil(el._full.length / 8));
+    setText(el, el._full.slice(0, el._i));
+    if (el._i >= el._full.length) { typing.delete(el); el.classList.remove("typing"); }
+  }
+}
+
+// -= Fan icons spin with real RPM, scaled so it reads =-
+function spinFan(panel, rpm) {
+  const g = $(".fan-ico g", panel);
+  if (!g) return;
+  const dur = rpm > 0 ? Math.max(0.3, Math.min(4, 1500 / rpm)) : 0;
+  const key = Math.round(dur * 10);
+  if (g._key === key) return;
+  g._key = key;
+  if (!dur) { g.getAnimations().forEach((a) => a.pause()); return; }
+  const a = g.getAnimations()[0] || g.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 1000, iterations: Infinity });
+  a.playbackRate = 1 / dur;
+  a.play();
+}
+
+// -= Drive R and W lights flicker with real reads and writes =-
+function blinkLeds() {
+  document.querySelectorAll("#disks .disk").forEach((el) => {
+    for (const [cls, v] of [["r", el._rd], ["w", el._wr]]) {
+      const led = el._leds?.[cls];
+      if (!led) continue;
+      const p = v > 0 ? Math.max(0.15, Math.min(0.9, (Math.log10(v) - 3) / 4)) : 0;
+      led.classList.toggle("on", Math.random() < p);
+    }
+  });
+}
+
+// -= Faint grid over the screen, brighter and faster with load =-
+const bgGrid = { x: 0, y: 0, last: 0 };
+function driftGrid(t) {
+  const el = $("#bg-grid"), s = lastStats || {};
+  const load = Math.max(s.cpu?.load || 0, s.gpu?.load || 0) / 100;
+  const dt = Math.min(0.2, (t - (bgGrid.last || t)) / 1000);
+  bgGrid.last = t;
+  const v = 4 + load * 36;
+  bgGrid.x = (bgGrid.x + v * dt) % 64;
+  bgGrid.y = (bgGrid.y + v * 0.6 * dt) % 64;
+  el.style.transform = `translate(${bgGrid.x.toFixed(1)}px, ${bgGrid.y.toFixed(1)}px)`;
+  el.style.opacity = (0.015 + load * 0.045).toFixed(3);
+}
+
+// -= Thin cursor sweeping a graph =-
+function sweep(ctx, w, h, t, period = 4000) {
+  const x = Math.round(((t % period) / period) * w) + 0.5;
+  const g = ctx.createLinearGradient(x - 40, 0, x, 0);
+  g.addColorStop(0, "rgba(176, 224, 255, 0)");
+  g.addColorStop(1, "rgba(176, 224, 255, 0.06)");
+  ctx.fillStyle = g;
+  ctx.fillRect(x - 40, 0, 40, h);
+  ctx.strokeStyle = "rgba(176, 224, 255, 0.25)";
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+}
+
 // -= Set text only when it changed =-
 function setText(el, text) {
   if (el && el.textContent !== String(text)) el.textContent = text;
@@ -277,6 +351,7 @@ function drawGraphs(hz) {
   }
   series(fctx, fcv.width, fcv.height, hist.fps, fmax, color("--ok"), "rgba(176, 255, 224, 0.06)");
   peakLabel(fctx, fcv.width, fcv.height, hist.fps, fmax, (v) => `${fix(v)} FPS`, color("--ok"));
+  sweep(fctx, fcv.width, fcv.height, performance.now(), 5000);
 
   for (const id of ["cpu", "gpu"]) {
     const cv = $(`#${id} .spark canvas`), ctx = fitCanvas(cv);
@@ -284,6 +359,7 @@ function drawGraphs(hz) {
     grid(ctx, cv.width, cv.height, 16);
     series(ctx, cv.width, cv.height, hist[id], 100, color("--text"), "rgba(176, 224, 255, 0.08)");
     scaleText(ctx, "100% // 120S", 14, 2);
+    sweep(ctx, cv.width, cv.height, performance.now() + (id === "gpu" ? 1500 : 0), 5000);
     const pk = Math.max(0, ...hist[id].filter((v) => v != null));
     setText($(`#${id} .pk`), `PEAK ${fix(pk)}%`);
   }
@@ -301,6 +377,7 @@ function drawGraphs(hz) {
   scaleText(nctx, `${rate(nmax).join(" ")} // PING ${fix(pmax)} ms`, 15);
   const nPeak = Math.max(...hist.down) >= Math.max(...hist.up) ? [hist.down, color("--ok")] : [hist.up, color("--up")];
   peakLabel(nctx, ncv.width, ncv.height, nPeak[0], nmax, (v) => rate(v).join(" "), nPeak[1], HISTORY, 15);
+  sweep(nctx, ncv.width, ncv.height, performance.now() + 3000, 5000);
 }
 
 
@@ -377,6 +454,7 @@ function renderHw(id, data, warn, hot) {
   setText(tk, data.throttle ? "THROTTLING" : "TEMPERATURE");
   tk.classList.toggle("throt", !!data.throttle);
   setGauge(panel, data.load, data.power);
+  spinFan(panel, data.fan);
   push(hist[id], data.load);
 
   const clockKey = `${id}Clock`, fanKey = `${id}Fan`;
@@ -410,11 +488,11 @@ function renderProcs(p, total, force = false) {
     el.classList.toggle("armed", !!name && armed === name);
     return name && armed === name ? `KILL ${prog(name)}?` : prog(name);
   };
-  setText($("#p-top"), tag($("#p-top"), p.top));
+  typeText($("#p-top"), tag($("#p-top"), p.top));
   setText($("#p-top-v"), p.top ? bytes(p.top_bytes) : "-");
   setBar($(".p-proc .bar"), total ? (p.top_bytes / total) * 100 : 0, "info");
   const rising = p.rise && p.rise_bytes >= 1048576;
-  setText($("#p-rise"), rising ? tag($("#p-rise"), p.rise) : (tag($("#p-rise"), null), "STABLE"));
+  typeText($("#p-rise"), rising ? tag($("#p-rise"), p.rise) : (tag($("#p-rise"), null), "STABLE"));
   $("#p-rise").classList.toggle("dim", !rising);
   setText($("#p-rise-v"), rising ? `+${bytes(p.rise_bytes)}` : "NO GROWTH");
   $("#p-rise-v").classList.toggle("up", rising);
@@ -622,7 +700,7 @@ function render(s) {
   setText($("#disk-count"), `${disks.length} DRIVE${disks.length === 1 ? "" : "S"}`);
   const box = $("#disks");
   if (box.children.length !== disks.length) {
-    box.innerHTML = disks.map(() => `<div class="disk"><span class="k"></span><div class="bar"><i></i></div><span class="v"></span><span class="disk-sub"><span class="cap"></span><span class="lbl">ACT</span><b class="act"></b><span class="lbl">R</span><b class="rd"></b><span class="lbl">W</span><b class="wr"></b></span></div>`).join("");
+    box.innerHTML = disks.map(() => `<div class="disk"><span class="k"></span><div class="bar"><i></i></div><span class="v"></span><span class="disk-sub"><span class="cap"></span><span class="lbl">ACT</span><b class="act"></b><span class="lbl led r">R</span><b class="rd"></b><span class="lbl led w">W</span><b class="wr"></b></span></div>`).join("");
   }
   disks.forEach((d, i) => {
     const el = box.children[i];
@@ -636,6 +714,8 @@ function render(s) {
     act.className = `act ${lvl}`;
     $(".k", el).className = `k ${lvl}`;
     setText($(".rd", el), rate(d.read).join(" ").replace("/s", ""));
+    el._rd = d.read; el._wr = d.write;
+    el._leds = el._leds || { r: $(".led.r", el), w: $(".led.w", el) };
     setText($(".wr", el), rate(d.write).join(" ").replace("/s", ""));
   });
   const compact = disks.length > 3;
@@ -660,7 +740,7 @@ function renderFps(f) {
   fpsPin = f.pin || null;
   setText($("#fps"), f.fps == null ? "---" : f.fps);
   const appText = { missing: "> PRESENTMON NOT FOUND", error: "> PRESENTMON FAILED", exited: "> PRESENTMON RESTARTING", admin: "> RUN SYSMON AS ADMIN FOR FPS" }[f.status];
-  setText($("#fps-app"), f.app ? `> ${f.app.toUpperCase()}${fpsPin ? " // PINNED" : ""}` : appText || "> NO FRAMES");
+  typeText($("#fps-app"), f.app ? `> ${f.app.toUpperCase()}${fpsPin ? " // PINNED" : ""}` : appText || "> NO FRAMES");
   if ($("#fps-pick").classList.contains("open")) renderFpsPick();
 }
 
@@ -730,10 +810,13 @@ function frame(t) {
   scrollPhase = Math.min(1, (performance.now() - lastSample) / cfg.refresh_ms);
   animGauges();
   animRolls();
+  animTyping();
+  driftGrid(t);
   if (typeof detailOpen === "function" && detailOpen()) drawDetailCards();
   else {
     drawGraphs(lastStats.fps?.hz);
     drawFlow(t);
+    blinkLeds();
     if (typeof drawSmoke === "function") drawSmoke(t);
   }
 }

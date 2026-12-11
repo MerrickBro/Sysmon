@@ -40,5 +40,6 @@
   "parsec_watch": [],
   "roll_numbers": false,
   "breathe": true,
-  "spring_gauges": true
+  "spring_gauges": true,
+  "typewriter": true
 }

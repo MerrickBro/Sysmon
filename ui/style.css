@@ -327,6 +327,20 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #boot-bar span { display: block; height: 100%; width: 0; background: repeating-linear-gradient(90deg, var(--text) 0 10px, transparent 10px 14px); transition: width 0.15s steps(2); }
 #boot.done { opacity: 0; pointer-events: none; }
 
+/* --== BACKGROUND GRID ==-- */
+#bg-grid {
+  position: fixed; left: -64px; top: -64px; width: calc(100vw + 128px); height: calc(100vh + 128px); pointer-events: none; z-index: 19;
+  background-image: linear-gradient(rgba(176, 224, 255, 0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(176, 224, 255, 0.5) 1px, transparent 1px);
+  background-size: 64px 64px; opacity: 0.02; will-change: transform, opacity;
+}
+
+/* --== FANS, LEDS, CURSOR ==-- */
+.fan-ico { width: 1em; height: 1em; margin-right: 10px; vertical-align: -0.05em; fill: var(--muted); }
+.fan-ico g { transform-origin: 0 0; }
+.disk-sub .lbl.led { transition: none; }
+.disk-sub .lbl.led.on { color: var(--ok); text-shadow: 0 0 8px var(--ok); }
+.typing::after { content: "_"; color: var(--ok); }
+
 /* --== SCANLINES ==-- */
 #scan {
   position: fixed; inset: 0; pointer-events: none; z-index: 20;
