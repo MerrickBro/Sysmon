@@ -1,4 +1,3 @@
-import os
 import subprocess
 import sys
 import time
@@ -9,13 +8,6 @@ import psutil
 # --== WEBVIEW2 MEMORY REPORT ==--
 
 ROOT = Path(__file__).resolve().parent.parent
-VARIANTS = [
-    ("NO EXTRA ARGS", ""),
-    ("NO SPARE RENDERER + NO BACKGROUND", "--disable-features=SpareRendererForSitePerProcess --renderer-process-limit=1 "
-                                          "--disable-background-networking --disable-component-update --disable-sync"),
-    ("SAME + GPU IN BROWSER PROCESS", "--disable-features=SpareRendererForSitePerProcess --renderer-process-limit=1 "
-                                      "--disable-background-networking --disable-component-update --disable-sync --in-process-gpu"),
-]
 
 
 # -= WebView2 process role from its command line =-
@@ -32,13 +24,12 @@ def role(proc):
 
 
 # -= Launch the demo window, wait, and sum the process tree =-
-def measure(label, args, wait=40):
-    env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=args)
-    proc = subprocess.Popen([sys.executable, str(ROOT / "monitor.py"), "--demo"], cwd=ROOT, env=env)
+def measure(wait=40):
+    proc = subprocess.Popen([sys.executable, str(ROOT / "monitor.py"), "--demo"], cwd=ROOT)
     time.sleep(wait)
     root = psutil.Process(proc.pid)
     tree = [root] + root.children(recursive=True)
-    print(f"\n> {label}: {args or '-'}")
+    print("> MERSYSMON DEMO WINDOW AFTER 40 S")
     tot = [0, 0, 0]
     for p in tree:
         try:
@@ -58,5 +49,4 @@ def measure(label, args, wait=40):
     time.sleep(3)
 
 
-for label, args in VARIANTS:
-    measure(label, args)
+measure()
