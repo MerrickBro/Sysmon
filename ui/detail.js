@@ -61,6 +61,7 @@ const DETAIL = {
   ram: (s) => ramSpec(s),
   obs: (s) => obsSpec(s.obs || {}),
   alerts: () => ({ title: "> ALERT LOG", sensors: null, log: true, cards: [] }),
+  parsec: (s) => ({ title: `> PARSEC${s.parsec?.up?.length ? ` :: ${s.parsec.up.map((u) => u.user.toUpperCase()).join(", ")} ON` : ""}`, sensors: null, log: true, custom: () => renderParsec(s.parsec || {}), cards: [] }),
 };
 
 // -= Programs by bandwidth =-
@@ -272,6 +273,45 @@ async function renderLog() {
   if (box._html !== html) { box.innerHTML = html; box._html = html; }
 }
 
+// -= Parsec login form or host list =-
+function renderParsec(p) {
+  const box = $("#d-grid");
+  box.dataset.layout = "log";
+  let html;
+  if (!p.status || p.status === "login" || p.status === "expired") {
+    html = `<div class="p-login"><div class="p-sub">${p.status === "expired" ? "SESSION EXPIRED // LOG IN AGAIN" : "LOG IN TO PARSEC TO SEE WHEN FRIENDS ARE ONLINE"}</div>
+      <label>EMAIL <input id="pk-email" type="text" spellcheck="false" autocomplete="off"></label>
+      <label>PASSWORD <input id="pk-pass" type="password"></label>
+      <label>2FA CODE <input id="pk-tfa" type="text" placeholder="IF YOU USE 2FA" autocomplete="off"></label>
+      <div class="p-msg" id="pk-msg"></div>
+      <button data-act="login">[ LOG IN ]</button>
+      <div class="p-sub">THE PASSWORD GOES TO PARSEC ONCE AND IS NOT SAVED. ONLY THE SESSION IS KEPT, IN PARSEC_SESSION.JSON.</div></div>`;
+  } else {
+    const ago = p.checked ? `${Math.max(0, Math.round(Date.now() / 1000 - p.checked))} S AGO` : "-";
+    const rows = (p.hosts || []).map((h) => `<div class="pk${h.watch ? " watch" : ""}"><span>${h.user.toUpperCase()}${h.watch ? " *" : ""}</span><span>${h.host.toUpperCase()}</span><span>${h.players}/${h.max || "-"}</span><span class="${h.online ? "ok" : ""}">${h.online ? "AVAILABLE" : "OFFLINE"}</span></div>`).join("");
+    const when = (t) => new Date(t * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }).toUpperCase();
+    const ev = [...(p.events || [])].reverse().slice(0, 6).map((e) => `<div class="pk"><span>${when(e.t)}</span><span>${e.user.toUpperCase()}</span><span></span><span class="${e.up ? "ok" : ""}">${e.up ? "CAME ON" : "WENT OFF"}</span></div>`).join("");
+    html = `<div class="pk lh"><span>WHO</span><span>COMPUTER</span><span>IN USE</span><span>STATUS</span></div>${rows || '<div class="dim">NO COMPUTERS SHARED WITH YOU ARE ONLINE</div>'}
+      ${ev ? `<div class="p-sub">RECENT</div>${ev}` : ""}
+      <div class="p-foot"><span>WATCHING: ${(p.watch || []).join(", ").toUpperCase() || "NOBODY // SET PARSEC WATCH IN SETTINGS > SOURCES"}</span><span class="spacer"></span><span>${p.status === "error" ? "CAN'T REACH PARSEC // " : ""}CHECKED ${ago}</span><button data-act="logout">[ LOG OUT ]</button></div>`;
+  }
+  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+}
+
+// -= Send the Parsec login or logout =-
+async function parsecAct(act) {
+  const msg = $("#pk-msg");
+  const body = act === "login" ? { email: $("#pk-email").value, password: $("#pk-pass").value, tfa: $("#pk-tfa").value } : {};
+  if (msg) msg.textContent = "...";
+  try {
+    const r = await (await fetch(`/api/parsec-${act}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify(body) })).json();
+    if (msg) msg.textContent = r.ok ? "LOGGED IN // LOADING..." : r.error || "FAILED";
+    if (r.tfa) $("#pk-tfa").focus();
+  } catch {
+    if (msg) msg.textContent = "NO LINK";
+  }
+}
+
 // -= Min and max of a series =-
 function range(list) {
   const vals = (list || []).filter((v) => v != null);
@@ -289,7 +329,7 @@ async function renderDetail() {
     detailSpec = spec;
     renderDetailProcs(null);
     $("#d-sens").innerHTML = ""; $("#d-sens")._html = "";
-    return renderLog();
+    return spec.custom ? spec.custom() : renderLog();
   }
   await loadHistory();
 
@@ -501,6 +541,8 @@ $("#detail").addEventListener("click", (e) => {
   return e.target.closest("#d-procs") ? onDetailProcClick(e) : closeDetail();
 });
 $("#alert-btn").addEventListener("click", () => openDetail("alerts"));
+$("#parsec-btn").addEventListener("click", () => openDetail("parsec"));
+$("#d-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b) parsecAct(b.dataset.act); });
 $("#alert").addEventListener("click", () => openDetail("alerts"));
 $("#d-procs").addEventListener("mouseover", (e) => { detailHover = e.target.closest("[data-kill]")?.dataset.kill || null; });
 $("#d-procs").addEventListener("mouseleave", () => { detailHover = null; procsIn = false; });

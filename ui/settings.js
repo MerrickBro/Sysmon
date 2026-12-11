@@ -32,6 +32,7 @@ const SETTINGS = [
     ["presentmon", "PRESENTMON EXE", "text"],
     ["obs_url", "OBS WEBSOCKET URL", "text"],
     ["obs_password", "OBS PASSWORD", "secret"],
+    ["parsec_watch", "PARSEC WATCH", "list"],
     ["ping_hosts", "PING HOSTS", "list"],
     ["nic", "NETWORK ADAPTER", "text"],
     ["drives", "DRIVES (EMPTY = ALL)", "list"],
