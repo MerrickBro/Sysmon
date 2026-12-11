@@ -76,6 +76,7 @@ Settings live in `config.json`. Copy `config.example.json` to `config.json` and 
 | `roll_numbers` | Temps, clocks, fan speeds, RAM % and network rates count toward each new reading instead of jumping. Costs some CPU in the window (default off). |
 | `breathe` | Panel frames breathe amber past their warn level and pink past hot: CPU/GPU by `temp_warn`/`temp_hot`, RAM at 75/90%, storage at 90% / `alerts.disk_full` (default on). |
 | `spring_gauges` | CPU and GPU dials swing to the new load and settle with a little overshoot (default on). |
+| `debug_log` | Verbose sysmon.log: every reading once a minute plus UI clicks (default off). |
 | `typewriter` | TOP USER, FASTEST RISE and the FPS app name type themselves out when they change (default on). |
 | `cpu_limit` | CPU temperature limit for the THROTTLING label (default 0 = auto: 95°C Tctl on AMD, 100°C on Intel). The GPU label uses nvidia-smi throttle reasons (thermal or hardware slowdown; power limit only shows in the GPU popout). |
 | `tray` | `true` = tray icon only, no taskbar button. |
@@ -100,7 +101,7 @@ Run `list-sensors.bat` to see every sensor name LHM reports, for `cpu_fan` and f
 
 ## --== Troubleshooting ==--
 
-`sysmon.log` in the Sysmon folder is the place to look when something is off. It logs the version and a startup summary (admin, LHM link and hardware, PresentMon, network trace, nvidia-smi, adapter, drive letter to physical drive to SMART match, CPU and GPU temps), every change of LHM link, PresentMon, FPS source, adapter, network trace and throttling, alert start and end, monitor moves and hotkey errors, errors with a traceback (at most once a minute each), slow snapshots, and a health line every 10 minutes (snapshot time, temps, FPS, Sysmon's own memory, CPU and threads). It rolls over to `sysmon.old.log` at 2 MB.
+`sysmon.log` in the Sysmon folder is the place to look when something is off. It logs the version and a startup summary (admin, LHM link and hardware, PresentMon, network trace, nvidia-smi, adapter, drive letter to physical drive to SMART match, CPU and GPU temps), every change of LHM link, PresentMon, FPS source, adapter, network trace and throttling, alert start and end, monitor moves and hotkey errors, errors with a traceback (at most once a minute each), slow snapshots, and a health line every 10 minutes (snapshot time, temps, FPS, Sysmon's own memory, CPU and threads). It also logs IP, GPU, drive list, lost pings, CPU temp going missing, admin, OBS connect/live/record start and end (with lagged and dropped counts), Parsec status, host count and arrivals, settings saves, kills, FPS pins, page (JS) errors and server errors. Slow snapshots and the health line break the time down by section (lhm, scan, hw, procs, net, disks). Turn on `debug_log` (Settings > Speed > DEBUG LOG) for a full reading dump once a minute and a line for each popout, range and picker click. It rolls over to `sysmon.old.log` at 2 MB.
 
 ## --== Font ==--
 

@@ -18,6 +18,7 @@ const SETTINGS = [
     ["breathe", "BREATHING BORDERS", "bool"],
     ["spring_gauges", "SPRINGY GAUGES", "bool"],
     ["typewriter", "TYPEWRITER NAMES", "bool"],
+    ["debug_log", "DEBUG LOG (VERBOSE)", "bool"],
   ]],
   ["TEMPERATURES", [
     ["temp_warn.cpu", "CPU WARN °C", "num", 30, 110, 1],

@@ -192,6 +192,7 @@ const detailOpen = () => !!detailKind;
 // -= Open detail for a panel =-
 function openDetail(kind, arg = null) {
   detailKind = [kind, arg];
+  if (typeof uiLog === "function") uiLog("event", `OPEN ${kind}${arg ? ` ${arg}` : ""} range ${detailRange}`);
   $("#detail").classList.add("open");
   $("#d-grid").innerHTML = "";
   sensorTime = 0;
@@ -203,6 +204,7 @@ function openDetail(kind, arg = null) {
 function cycleRange(to) {
   const keys = Object.keys(RANGES);
   detailRange = to || keys[(keys.indexOf(detailRange) + 1) % keys.length];
+  uiLog("event", `RANGE ${detailRange}`);
   histAt = 0;
   renderDetail();
 }
@@ -300,6 +302,7 @@ function renderParsec(p) {
 
 // -= Send the Parsec login or logout =-
 async function parsecAct(act) {
+  uiLog("event", `PARSEC ${act.toUpperCase()} CLICKED`);
   const msg = $("#pk-msg");
   const body = act === "login" ? { email: $("#pk-email").value, password: $("#pk-pass").value, tfa: $("#pk-tfa").value } : {};
   if (msg) msg.textContent = "...";

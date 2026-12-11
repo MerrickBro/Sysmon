@@ -60,6 +60,7 @@ DEFAULT_CONFIG = {
     "breathe": True,
     "spring_gauges": True,
     "typewriter": True,
+    "debug_log": False,
     "cpu_limit": 0,
     "lhm_url": "http://localhost:8085/data.json",
     "monitor": 2,
@@ -1631,7 +1632,11 @@ class Collector:
     # -= Build one snapshot =-
     def collect(self):
         cfg = self.cfg
+        t0 = time.perf_counter()
+        lap = {}
+        mark = lambda name: lap.__setitem__(name, (time.perf_counter() - t0) * 1000 - sum(lap.values()))
         lhm = fetch_lhm(cfg["lhm_url"])
+        mark("lhm")
         hw = lhm_hardware(lhm) if lhm else []
         self.lhm_hw = hw
         cpu_hw = next((h for h in hw if h["kind"] == "cpu"), None)
@@ -1647,6 +1652,7 @@ class Collector:
         STATE["sensors"] = self.sensors
 
         self.table.scan()
+        mark("scan")
         mem = psutil.virtual_memory()
         cpu_load = psutil.cpu_percent(None)
         freq = psutil.cpu_freq()
@@ -1695,6 +1701,16 @@ class Collector:
 
         fps, fps_app = self.fps.read()
         uptime = time.time() - psutil.boot_time()
+        mark("hw")
+        procs = self.procs.read(self.table)
+        cpu_users = self.cpu_users.read(self.table)
+        gpu_users = self.gpu_users.read(self.procs.pid_names()) if gpu else None
+        mark("procs")
+        net = {**self.network(), "ping": self.pinger.read(), "users": self.net_users.read(self.procs.pid_names()), "users_status": self.net_users.status}
+        mark("net")
+        disks = self.storage()
+        mark("disks")
+        self.lap = lap
 
         return {
             "ok": True,
@@ -1702,14 +1718,13 @@ class Collector:
             "host": {"board": cfg["board_label"] or (board_hw["name"] if board_hw else self.names["board"]),
                      "board_temp": board_temp, "hostname": socket.gethostname(), "uptime": uptime},
             "fps": {"fps": fps, "app": fps_app, "hz": refresh_rate(), "status": self.fps.status, "pin": self.fps.pin},
-            "cpu": {**cpu, "threads": psutil.cpu_percent(None, percpu=True), "users": self.cpu_users.read(self.table)},
-            "gpu": {**gpu, "users": self.gpu_users.read(self.procs.pid_names())} if gpu else None,
+            "cpu": {**cpu, "threads": psutil.cpu_percent(None, percpu=True), "users": cpu_users},
+            "gpu": {**gpu, "users": gpu_users} if gpu else None,
             "ram": {"load": mem.percent, "used": mem.used, "free": mem.available,
                     "total": mem.total, "label": cfg["ram_label"], **self.swap()},
-            "procs": self.procs.read(self.table),
-            "net": {**self.network(), "ping": self.pinger.read(),
-                    "users": self.net_users.read(self.procs.pid_names()), "users_status": self.net_users.status},
-            "disks": self.storage(),
+            "procs": procs,
+            "net": net,
+            "disks": disks,
             "obs": self.obs.read(),
             "parsec": self.parsec.read(),
             "admin": is_admin(),
@@ -1825,6 +1840,8 @@ class Diag:
     def __init__(self):
         self.state = {}
         self.times = deque(maxlen=1200)
+        self.laps = {}
+        self.debug_at = 0
         self.beat_at = time.time()
         self.err_at = {}
         self.slow_at = 0
@@ -1841,7 +1858,25 @@ class Diag:
                 ("nic", n.get("name"), f"NIC -> {n.get('name')}"),
                 ("procs", getattr(col.table, "mode", None), f"PROCS VIA {getattr(col.table, 'mode', '?')}"),
                 ("cpu throttle", bool(c.get("throttle")), f"CPU THROTTLE {'START' if c.get('throttle') else 'END'} (temp {c.get('temp')} tctl {c.get('tctl')})"),
-                ("gpu throttle", bool(g.get("throttle")), f"GPU THROTTLE {'START' if g.get('throttle') else 'END'} ({' + '.join(g.get('limits') or []) or '-'}, temp {g.get('temp')})")]
+                ("gpu throttle", bool(g.get("throttle")), f"GPU THROTTLE {'START' if g.get('throttle') else 'END'} ({' + '.join(g.get('limits') or []) or '-'}, temp {g.get('temp')})"),
+                ("ip", n.get("ip"), f"IP -> {n.get('ip')}"),
+                ("cpu temp src", c.get("temp") is not None, f"CPU TEMP {'BACK' if c.get('temp') is not None else 'MISSING FROM LHM'}"),
+                ("gpu", g.get("name"), f"GPU -> {g.get('name') or 'NONE'}"),
+                ("drives", tuple(d["mount"][:2] for d in snap.get("disks") or []), f"DRIVES -> {' '.join(d['mount'][:2] for d in snap.get('disks') or []) or 'NONE'}"),
+                ("pings lost", tuple(p["name"] for p in n.get("ping") or [] if p.get("ms") is None), "PING LOST: " + (", ".join(p["name"] for p in n.get("ping") or [] if p.get("ms") is None) or "NONE (ALL BACK)")),
+                ("obs", (snap.get("obs") or {}).get("status"), f"OBS STATUS {str((snap.get('obs') or {}).get('status')).upper()}"),
+                ("obs live", bool((snap.get("obs") or {}).get("live")), self.obs_line(snap.get("obs") or {}, "LIVE")),
+                ("obs rec", bool((snap.get("obs") or {}).get("rec")), self.obs_line(snap.get("obs") or {}, "REC")),
+                ("parsec", (snap.get("parsec") or {}).get("status"), f"PARSEC STATUS {str((snap.get('parsec') or {}).get('status')).upper()}"),
+                ("parsec hosts", len((snap.get("parsec") or {}).get("hosts") or []), f"PARSEC {len((snap.get('parsec') or {}).get('hosts') or [])} HOSTS VISIBLE"),
+                ("admin", bool(snap.get("admin")), f"ADMIN {snap.get('admin')}")]
+
+    # -= OBS output start or stop with its counters =-
+    @staticmethod
+    def obs_line(o, kind):
+        on = o.get("live") if kind == "LIVE" else o.get("rec")
+        stats = f"render {o.get('render')} ({o.get('render_pct')}%) encode {o.get('encode')} ({o.get('encode_pct')}%) dropped {o.get('drop')} ({o.get('drop_pct')}%)"
+        return f"OBS {kind} {'START' if on else 'END'} // {stats} // cpu {o.get('cpu')}% fps {o.get('fps')} kbps {o.get('kbps')}"
 
     # -= Log an error at most once a minute per kind =-
     def error(self, kind, err):
@@ -1867,6 +1902,8 @@ class Diag:
     # -= Called after every snapshot =-
     def tick(self, col, snap, ms):
         self.times.append(ms)
+        for k, v in (getattr(col, "lap", None) or {}).items():
+            self.laps.setdefault(k, deque(maxlen=1200)).append(v)
         first = not self.state
         for key, value, text in self.pairs(col, snap):
             if not first and self.state.get(key) != value:
@@ -1877,7 +1914,11 @@ class Diag:
         limit = max(CFG.get("refresh_ms", 500), 250)
         if ms > limit and time.time() - self.slow_at > 300:
             self.slow_at = time.time()
-            log(f"SLOW SNAPSHOT {ms:.0f} ms (refresh {limit} ms)")
+            parts = " ".join(f"{k} {v:.0f}" for k, v in (getattr(col, "lap", None) or {}).items())
+            log(f"SLOW SNAPSHOT {ms:.0f} ms (refresh {limit} ms) // {parts}")
+        if CFG.get("debug_log") and time.time() - self.debug_at >= 60:
+            self.debug_at = time.time()
+            self.debug(col, snap)
         if time.time() - self.beat_at >= self.BEAT:
             self.beat_at = time.time()
             self.heartbeat(snap)
@@ -1895,6 +1936,21 @@ class Diag:
             f"cpu {c.get('load')}% {c.get('temp')}C // gpu {g.get('load')}% {g.get('temp')}C // ram {r.get('load')}% // "
             f"fps {f.get('fps')} {f.get('app')} // sysmon {mem / 1048576:.0f} MB {cpu:.1f}% cpu {threads} threads // "
             f"history {pts} pts, {len(HISTORY.alerts)} alerts")
+        avg = lambda q: sum(q) / max(1, len(q))
+        log("BEAT sections avg ms // " + " ".join(f"{k} {avg(q):.0f} (max {max(q):.0f})" for k, q in self.laps.items()))
+
+    # -= Extra detail once a minute when debug_log is on =-
+    def debug(self, col, snap):
+        c, g, r, n = snap.get("cpu") or {}, snap.get("gpu") or {}, snap.get("ram") or {}, snap.get("net") or {}
+        log(f"DEBUG cpu load {c.get('load')} temp {c.get('temp')} tctl {c.get('tctl')} clock {c.get('clock')} power {c.get('power')} fan {c.get('fan')} throttle {c.get('throttle')}")
+        log(f"DEBUG gpu load {g.get('load')} temp {g.get('temp')} hot {g.get('hotspot')} clock {g.get('clock')} power {g.get('power')} fan {g.get('fan')} limits {g.get('limits')} vram {g.get('vram_used')}/{g.get('vram_total')}")
+        log(f"DEBUG ram {r.get('load')}% used {r.get('used')} swap {r.get('swap_used')} procs {r.get('procs')} // net {n.get('name')} down {n.get('down')} up {n.get('up')} ping {[(p['name'], p.get('ms')) for p in n.get('ping') or []]}")
+        log(f"DEBUG disks {[(d['mount'][:2], d.get('pct'), d.get('active'), d.get('read'), d.get('write')) for d in snap.get('disks') or []]}")
+        f = snap.get("fps") or {}
+        log(f"DEBUG fps {f.get('fps')} app {f.get('app')} pin {f.get('pin')} status {f.get('status')} apps {col.fps.apps()[:5]} // net users {len(n.get('users') or [])} ({col.net_users.status})")
+        o, pk = snap.get("obs") or {}, snap.get("parsec") or {}
+        log(f"DEBUG obs {o.get('status')} live {o.get('live')} rec {o.get('rec')} // parsec {pk.get('status')} up {[u['user'] for u in pk.get('up') or []]} hosts {len(pk.get('hosts') or [])}")
+        log("DEBUG sections ms // " + " ".join(f"{k} {v:.0f}" for k, v in (getattr(col, "lap", None) or {}).items()) + f" // threads {threading.active_count()}")
 
 
 # --== LONG HISTORY + ALERT LOG ==--
@@ -2081,7 +2137,7 @@ HISTORY = History()
 
 # --== SETTINGS ==--
 
-EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "roll_numbers", "breathe", "spring_gauges", "typewriter", "cpu_limit",
+EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "cpu_limit",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "presentmon", "ping_hosts", "port"}
@@ -2225,7 +2281,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path.startswith("/api/config"):
-            body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "anim_fps", "fps_ms", "smoke", "roll_numbers", "breathe", "spring_gauges", "typewriter", "temp_warn", "temp_hot", "alerts")}, "token": TOKEN}).encode()
+            body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "anim_fps", "fps_ms", "smoke", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts")}, "token": TOKEN}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -2240,7 +2296,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -2250,7 +2306,9 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 length = int(self.headers.get("Content-Length") or 0)
                 data = json.loads(self.rfile.read(length) or b"{}")
-                if self.path.startswith("/api/restart"):
+                if self.path.startswith("/api/log"):
+                    result = ui_log(data)
+                elif self.path.startswith("/api/restart"):
                     restart_app()
                     result = {"ok": True}
                 elif self.path.startswith("/api/parsec"):
@@ -2293,6 +2351,20 @@ class Handler(SimpleHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+# -= Lines the page sends: errors always, events when debug_log is on =-
+UI_LOG = {"t": 0, "n": 0}
+def ui_log(data):
+    now = time.time()
+    if now - UI_LOG["t"] > 60:
+        UI_LOG.update(t=now, n=0)
+    UI_LOG["n"] += 1
+    kind = str(data.get("kind", "event"))[:20].upper()
+    if UI_LOG["n"] > 30 or (kind == "EVENT" and not CFG.get("debug_log")):
+        return {"ok": True, "dropped": True}
+    log(f"UI {kind}: {str(data.get('text', ''))[:600]}")
+    return {"ok": True}
 
 
 # --== MONITORS ==--
@@ -2739,6 +2811,7 @@ def main():
     threading.Thread(target=collector.loop, daemon=True).start()
 
     server = ThreadingHTTPServer(("127.0.0.1", CFG["port"]), Handler)
+    server.handle_error = lambda req, addr: log(f"HTTP ERROR: {traceback.format_exc().rstrip()}")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{CFG['port']}/"
     print(f"> MERRICKBRO MONITOR ONLINE AT {url}")
