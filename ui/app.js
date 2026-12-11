@@ -6,10 +6,11 @@ const TICKS = 54;
 const SVG_NS = "http://www.w3.org/2000/svg";
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-let cfg = { refresh_ms: 500, anim_fps: 25, temp_warn: { cpu: 70, gpu: 75 }, temp_hot: { cpu: 85, gpu: 85 } };
+let cfg = { refresh_ms: 500, anim_fps: 25, fps_ms: 125, temp_warn: { cpu: 70, gpu: 75 }, temp_hot: { cpu: 85, gpu: 85 } };
 let armed = null, armTimer, lastProcs = null, lastStats = null;
 let scrollPhase = 0, lastSample = 0, lastFrame = 0;
 const hist = { fps: [], cpu: [], gpu: [], down: [], up: [], ping: [] };
+let fpsLive = 0;
 let LONG = 600;
 const long = {};
 
@@ -425,11 +426,9 @@ function render(s) {
   setText($("#board-temp"), s.host?.board_temp == null ? "--" : `${fix(s.host.board_temp)}°C`);
 
   const f = s.fps || {};
-  setText($("#fps"), f.fps == null ? "---" : f.fps);
+  if (performance.now() - fpsLive > 1000) renderFps(f);
   setText($("#hz"), `${f.hz ?? "--"} HZ`);
   setText($("#vram"), s.gpu?.vram_used == null ? "-- GB" : gb1(s.gpu.vram_used * 1048576));
-  const appText = { missing: "> PRESENTMON NOT FOUND", error: "> PRESENTMON FAILED", exited: "> PRESENTMON RESTARTING", admin: "> RUN SYSMON AS ADMIN FOR FPS" }[f.status];
-  setText($("#fps-app"), f.app ? `> ${f.app.toUpperCase()}` : appText || "> NO FRAMES");
   push(hist.fps, f.fps);
 
   renderHw("cpu", s.cpu, cfg.temp_warn.cpu, cfg.temp_hot.cpu);
@@ -492,7 +491,28 @@ function render(s) {
 }
 
 
+// -= FPS number and source =-
+function renderFps(f) {
+  setText($("#fps"), f.fps == null ? "---" : f.fps);
+  const appText = { missing: "> PRESENTMON NOT FOUND", error: "> PRESENTMON FAILED", exited: "> PRESENTMON RESTARTING", admin: "> RUN SYSMON AS ADMIN FOR FPS" }[f.status];
+  setText($("#fps-app"), f.app ? `> ${f.app.toUpperCase()}` : appText || "> NO FRAMES");
+}
+
 // --== LOOP ==--
+
+// -= Fast FPS poll, separate from the main readings =-
+async function pollFps() {
+  try {
+    if (!document.hidden && cfg.fps_ms < cfg.refresh_ms) {
+      const f = await (await fetch("/api/fps", { cache: "no-store" })).json();
+      if (f.status) {
+        renderFps(f);
+        fpsLive = performance.now();
+      }
+    }
+  } catch {}
+  setTimeout(pollFps, Math.max(50, cfg.fps_ms));
+}
 
 // -= Poll backend =-
 async function poll() {
@@ -622,4 +642,5 @@ fetch("/api/config").then((r) => r.json()).then((c) => (cfg = { ...cfg, ...c }))
   HISTORY = Math.round(120000 / cfg.refresh_ms);
   LONG = Math.round(600000 / cfg.refresh_ms);
   poll();
+  pollFps();
 });
