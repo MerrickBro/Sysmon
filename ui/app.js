@@ -7,6 +7,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
 let cfg = { refresh_ms: 1000, temp_warn: { cpu: 70, gpu: 75 }, temp_hot: { cpu: 85, gpu: 85 } };
+let armed = null, armTimer, lastProcs = null;
 const hist = { fps: [], cpu: [], gpu: [], down: [], up: [] };
 const peak = { cpuClock: 5000, gpuClock: 2600, cpuFan: 2000, gpuFan: 2400 };
 const css = getComputedStyle(document.documentElement);
@@ -211,17 +212,57 @@ function renderHw(id, data, warn, hot) {
 
 // -= Top RAM user and fastest riser =-
 function renderProcs(p, total) {
-  $("#p-top").textContent = prog(p.top);
+  lastProcs = [p, total];
+  const frozen = new Set(p.suspended || []);
+  const tag = (el, name) => {
+    el.dataset.name = name || "";
+    el.classList.toggle("susp", !!name && frozen.has(name));
+    el.classList.toggle("armed", !!name && armed === name);
+    return name && armed === name ? `KILL ${prog(name)}?` : prog(name);
+  };
+  $("#p-top").textContent = tag($("#p-top"), p.top);
   $("#p-top-v").textContent = p.top ? bytes(p.top_bytes) : "-";
   setBar($(".p-proc .bar"), total ? (p.top_bytes / total) * 100 : 0, "info");
   const rising = p.rise && p.rise_bytes >= 1048576;
-  $("#p-rise").textContent = rising ? prog(p.rise) : "STABLE";
+  $("#p-rise").textContent = rising ? tag($("#p-rise"), p.rise) : (tag($("#p-rise"), null), "STABLE");
   $("#p-rise").classList.toggle("dim", !rising);
   $("#p-rise-v").textContent = rising ? `+${bytes(p.rise_bytes)}` : "NO GROWTH";
   $("#p-rise-v").classList.toggle("up", rising);
   $("#p-rise-v").classList.toggle("dim", !rising);
   $("#p-rise-t").textContent = rising && p.rise_total ? bytes(p.rise_total) : "";
-  $("#p-list").innerHTML = (p.list || []).slice(1, 5).map((x) => `<div><span>${prog(x.name)}</span><span>${bytes(x.bytes)}</span></div>`).join("");
+  $("#p-list").innerHTML = (p.list || []).slice(1, 5).map((x) => {
+    const cls = [frozen.has(x.name) ? "susp" : "", armed === x.name ? "armed" : ""].join(" ");
+    const label = armed === x.name ? `KILL ${prog(x.name)}?` : prog(x.name);
+    return `<div class="${cls}" data-name="${x.name.replace(/"/g, "")}"><span>${label}</span><span>${bytes(x.bytes)}</span></div>`;
+  }).join("");
+}
+
+// -= Click a program twice to kill it =-
+async function onProcClick(e) {
+  const el = e.target.closest("[data-name]");
+  const name = el?.dataset.name;
+  if (!name) return;
+  clearTimeout(armTimer);
+  if (armed !== name) {
+    armed = name;
+    armTimer = setTimeout(() => { armed = null; if (lastProcs) renderProcs(...lastProcs); }, 3000);
+    if (lastProcs) renderProcs(...lastProcs);
+    return;
+  }
+  armed = null;
+  try {
+    const res = await fetch("/api/kill", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" },
+      body: JSON.stringify({ name }),
+    });
+    const r = await res.json();
+    if (r.ok) toast(`KILLED ${prog(name)}`, `${r.killed} PROCESS${r.killed === 1 ? "" : "ES"}${r.denied ? ` // ${r.denied} DENIED` : ""}`);
+    else toast(`COULD NOT KILL ${prog(name)}`, r.error || "");
+  } catch {
+    toast(`COULD NOT KILL ${prog(name)}`, "NO LINK");
+  }
+  if (lastProcs) renderProcs(...lastProcs);
 }
 
 // -= Whole snapshot =-
@@ -385,6 +426,7 @@ async function onKey(e) {
 
 addEventListener("mousemove", wake);
 addEventListener("keydown", onKey);
+$(".p-proc").addEventListener("click", onProcClick);
 wake();
 
 document.querySelectorAll(".gauge svg").forEach(buildGauge);
