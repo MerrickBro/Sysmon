@@ -1,4 +1,5 @@
 import argparse
+import atexit
 import base64
 import csv
 import ctypes
@@ -305,14 +306,20 @@ def is_admin():
 
 
 # -= Primary display refresh rate =-
+HZ_CACHE = [0, None]
+
+
 def refresh_rate():
     if not IS_WIN:
         return None
+    if time.time() - HZ_CACHE[0] < 5:
+        return HZ_CACHE[1]
+    HZ_CACHE[0] = time.time()
     mode = DEVMODEW()
     mode.dmSize = ctypes.sizeof(DEVMODEW)
     if ctypes.windll.user32.EnumDisplaySettingsW(None, -1, ctypes.byref(mode)):
-        return int(mode.dmDisplayFrequency)
-    return None
+        HZ_CACHE[1] = int(mode.dmDisplayFrequency)
+    return HZ_CACHE[1]
 
 
 # -= Registry string =-
@@ -493,6 +500,8 @@ class ProcTable:
     def __init__(self):
         self.rows = {}
         self.parents = {}
+        self.created = {}
+        self.own = set()
         self.mine = set()
         self.nt = IS_WIN and ctypes.sizeof(ctypes.c_void_p) == 8
         self.size = 1 << 20
@@ -515,7 +524,7 @@ class ProcTable:
 
     # -= Walk SYSTEM_PROCESS_INFORMATION entries (x64 layout) =-
     def parse(self, buf):
-        raw, off, rows, parents = buf.raw, 0, {}, {}
+        raw, off, rows, parents, created = buf.raw, 0, {}, {}, {}
         u32 = lambda o: int.from_bytes(raw[o:o + 4], "little")
         u64 = lambda o: int.from_bytes(raw[o:o + 8], "little")
         while True:
@@ -526,6 +535,7 @@ class ProcTable:
             name = ctypes.string_at(nptr, nlen).decode("utf-16-le", "replace") if nptr and nlen else ""
             pid = u64(off + 80)
             parents[pid] = u64(off + 88)
+            created[pid] = u64(off + 32)
             rss = u64(off + 144)
             susp = nthreads > 0
             for t in range(nthreads):
@@ -540,31 +550,33 @@ class ProcTable:
             off += nxt
             if off >= len(raw):
                 break
-        self.parents = parents
+        self.parents, self.created = parents, created
         return rows
 
     # -= psutil fallback =-
     def ps_scan(self):
-        rows, parents = {}, {}
-        for proc in psutil.process_iter(["name", "memory_info", "cpu_times", "ppid"]):
+        rows, parents, created = {}, {}, {}
+        for proc in psutil.process_iter(["name", "memory_info", "cpu_times", "ppid", "create_time"]):
             info = proc.info
             parents[proc.pid] = info.get("ppid") or 0
+            created[proc.pid] = info.get("create_time") or 0
             mem, ct = info.get("memory_info"), info.get("cpu_times")
             rows[proc.pid] = (info.get("name") or "", mem.rss if mem else 0,
                               (ct.user + ct.system) if ct else 0.0, False)
-        self.parents = parents
+        self.parents, self.created = parents, created
         return rows
 
     # -= Our own process tree: this process, its launcher, WebView2, nvidia-smi, PresentMon =-
     def own_tree(self, rows):
         me = os.getpid()
         mine = {me}
+        born = self.created
         up = self.parents.get(me)
-        if up in rows and rows[up][0].lower() in self.LAUNCHERS:
+        if up in rows and rows[up][0].lower() in self.LAUNCHERS and born.get(up, 0) <= born.get(me, 0):
             mine.add(up)
         kids = {}
         for pid, parent in self.parents.items():
-            if pid != parent and pid in rows:
+            if pid != parent and pid in rows and born.get(pid, 0) >= born.get(parent, 0):
                 kids.setdefault(parent, []).append(pid)
         todo = [me]
         while todo:
@@ -598,6 +610,7 @@ class ProcTable:
             log(f"PROCS VIA {mode.upper()} ({len(rows)} processes)")
         rows = {pid: r for pid, r in rows.items() if r[0].strip().lower() not in self.SKIP}
         mine = self.own_tree(rows)
+        self.own = mine
         names = {rows[p][0] for p in mine if p in rows}
         if names != self.mine:
             log(f"MERSYSMON TREE: {', '.join(sorted(names))}")
@@ -1048,6 +1061,9 @@ class FpsReader:
 
     # -= Sysmon and its webview processes =-
     def own_pids(self):
+        table = getattr(self, "table", None)
+        if table is not None and table.own:
+            return table.own
         if time.time() - self.own_time > 5:
             self.own_time = time.time()
             me = psutil.Process()
@@ -1561,6 +1577,8 @@ class Collector:
         STATE["procs"] = self.procs
         STATE["fps"] = self.fps
         self.table = ProcTable()
+        self.fps.table = self.table
+        self.nic_cache = (0, None, "-")
         self.cpu_users = CpuWatch()
         self.gpu_users = GpuWatch()
         self.gpu_limits = GpuLimits()
@@ -1582,11 +1600,17 @@ class Collector:
     def pick_nic(self, counters):
         if self.cfg["nic"] and self.cfg["nic"] in counters:
             return self.cfg["nic"]
+        now = time.time()
+        if now - self.nic_cache[0] < 10 and self.nic_cache[1] in counters:
+            return self.nic_cache[1]
         stats = psutil.net_if_stats()
         live = {n: c for n, c in counters.items()
                 if stats.get(n) and stats[n].isup and not re.search(r"loopback|^lo$|vethernet|virtual|vmware|bluetooth", n, re.I)}
         pool = live or counters
-        return max(pool, key=lambda n: pool[n].bytes_recv + pool[n].bytes_sent) if pool else None
+        nic = max(pool, key=lambda n: pool[n].bytes_recv + pool[n].bytes_sent) if pool else None
+        ip = next((a.address for a in psutil.net_if_addrs().get(nic, []) if a.family == socket.AF_INET), "-") if nic else "-"
+        self.nic_cache = (now, nic, ip)
+        return nic
 
     # -= Network block =-
     def network(self):
@@ -1606,7 +1630,10 @@ class Collector:
             self.net_rate = (down, up)
             self.net_prev = (nic, now, c.bytes_recv, c.bytes_sent)
         self.net_users.set_nic(nic)
-        ip = next((a.address for a in psutil.net_if_addrs().get(nic, []) if a.family == socket.AF_INET), "-")
+        if self.nic_cache[1] != nic or time.time() - self.nic_cache[0] >= 10:
+            ip = next((a.address for a in psutil.net_if_addrs().get(nic, []) if a.family == socket.AF_INET), "-")
+            self.nic_cache = (time.time(), nic, ip)
+        ip = self.nic_cache[2]
         self.last_ip = ip if ip != "-" else None
         return {"name": nic, "ip": ip, "down": down, "up": up,
                 "down_total": c.bytes_recv, "up_total": c.bytes_sent}
@@ -1691,9 +1718,13 @@ class Collector:
 
         self.table.scan()
         mark("scan")
+        hw_t = time.perf_counter()
+        hw_lap = {}
+        hw_mark = lambda name: hw_lap.__setitem__(name, (time.perf_counter() - hw_t) * 1000 - sum(hw_lap.values()))
         mem = psutil.virtual_memory()
         cpu_load = psutil.cpu_percent(None)
         freq = psutil.cpu_freq()
+        hw_mark("psutil")
 
         cpu = {"name": short_cpu(cpu_hw["name"] if cpu_hw else self.names["cpu"]),
                "load": cpu_load, "clock": freq.current if freq else None,
@@ -1736,10 +1767,15 @@ class Collector:
                    "mem_clock": pick(s, "clock", r"gpu memory", r"memory"),
                    "vram_used": used, "vram_total": total}
             gpu["limits"], gpu["throttle"] = self.gpu_limits.read()
+        hw_mark("sensors")
 
         fps, fps_app = self.fps.read()
+        hw_mark("fps")
         uptime = time.time() - psutil.boot_time()
+        hz = refresh_rate()
+        hw_mark("hz")
         mark("hw")
+        self.hw_lap = hw_lap
         procs = self.procs.read(self.table)
         cpu_users = self.cpu_users.read(self.table)
         gpu_users = self.gpu_users.read(self.procs.pid_names()) if gpu else None
@@ -1755,7 +1791,7 @@ class Collector:
             "lhm": bool(lhm),
             "host": {"board": cfg["board_label"] or (board_hw["name"] if board_hw else self.names["board"]),
                      "board_temp": board_temp, "hostname": socket.gethostname(), "uptime": uptime},
-            "fps": {"fps": fps, "app": fps_app, "hz": refresh_rate(), "status": self.fps.status, "pin": self.fps.pin},
+            "fps": {"fps": fps, "app": fps_app, "hz": hz, "status": self.fps.status, "pin": self.fps.pin},
             "cpu": {**cpu, "threads": psutil.cpu_percent(None, percpu=True), "users": cpu_users},
             "gpu": {**gpu, "users": gpu_users} if gpu else None,
             "ram": {"load": mem.percent, "used": mem.used, "free": mem.available,
@@ -1953,7 +1989,8 @@ class Diag:
         if ms > limit and time.time() - self.slow_at > 300:
             self.slow_at = time.time()
             parts = " ".join(f"{k} {v:.0f}" for k, v in (getattr(col, "lap", None) or {}).items())
-            log(f"SLOW SNAPSHOT {ms:.0f} ms (refresh {limit} ms) // {parts}")
+            hw = " ".join(f"{k} {v:.0f}" for k, v in (getattr(col, "hw_lap", None) or {}).items())
+            log(f"SLOW SNAPSHOT {ms:.0f} ms (refresh {limit} ms) // {parts} // hw: {hw}")
         if CFG.get("debug_log") and time.time() - self.debug_at >= 60:
             self.debug_at = time.time()
             self.debug(col, snap)
@@ -2540,6 +2577,7 @@ def shutdown():
     HISTORY.save()
     if STATE.get("net"):
         STATE["net"].stop()
+    kill_helpers()
     threading.Timer(3, lambda: os._exit(0)).start()
     api = WINDOW_API.get("api")
     if api:
@@ -2726,6 +2764,59 @@ def open_window(cfg, url):
     return True
 
 
+# --== HELPER PROCESSES ==--
+
+HELPERS = ("nvidia-smi.exe", "presentmon")
+
+
+# -= True for an nvidia-smi or PresentMon that Sysmon started =-
+def is_helper(proc):
+    try:
+        name = proc.name().lower()
+        if not name.startswith(HELPERS):
+            return False
+        args = " ".join(proc.cmdline())
+        return ("-lms" in args and "--query-gpu=clocks_" in args) or "MBMonitor" in args
+    except (psutil.NoSuchProcess, psutil.AccessDenied):
+        return False
+
+
+# -= Kill our own nvidia-smi and PresentMon so they never outlive Sysmon =-
+def kill_helpers():
+    try:
+        kids = psutil.Process().children(recursive=True)
+    except psutil.Error:
+        return
+    for proc in kids:
+        if is_helper(proc):
+            try:
+                proc.kill()
+            except psutil.Error:
+                pass
+
+
+# -= Kill helpers left behind by a Sysmon that crashed or restarted =-
+def sweep_orphans():
+    killed = []
+    for proc in psutil.process_iter(["name"]):
+        if not (proc.info.get("name") or "").lower().startswith(HELPERS):
+            continue
+        try:
+            parent = proc.parent()
+            alive = parent is not None and parent.create_time() <= proc.create_time() and is_sysmon(parent)
+        except psutil.Error:
+            alive = False
+        if not alive and is_helper(proc):
+            try:
+                mb = proc.memory_info().rss / 2**20
+                proc.kill()
+                killed.append(f"{proc.info['name']} {mb:.0f} MB")
+            except psutil.Error:
+                pass
+    if killed:
+        log(f"KILLED {len(killed)} ORPHANED HELPERS: {', '.join(killed)}")
+
+
 # --== SINGLE INSTANCE ==--
 
 PID_FILE = APP_DIR / "sysmon.pid"
@@ -2806,6 +2897,8 @@ def replace_running():
         PID_FILE.write_text(str(os.getpid()))
     except OSError:
         pass
+    sweep_orphans()
+    atexit.register(kill_helpers)
 
 
 # --== MAIN ==--

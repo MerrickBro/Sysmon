@@ -209,10 +209,10 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .panel.alerting { animation: alertPulse 1.2s steps(2) infinite; }
 .tag.alert { color: var(--red); animation: blink 1s steps(1) infinite; }
 .tag.alert:empty { display: none; }
-.panel.breath-warn:not(.alerting) { animation: breathWarn 2.6s ease-in-out infinite; }
-.panel.breath-hot:not(.alerting) { animation: breathHot 1.8s ease-in-out infinite; }
-@keyframes breathWarn { 50% { border-color: var(--warn); box-shadow: 0 0 22px -8px var(--warn); } }
-@keyframes breathHot { 50% { border-color: var(--hot); box-shadow: 0 0 26px -6px var(--hot); } }
+.breath-glow { position: absolute; pointer-events: none; z-index: 4; opacity: 0; will-change: opacity; display: none; }
+.breath-glow.warn { display: block; border: 2px solid var(--warn); box-shadow: 0 0 22px -8px var(--warn); animation: breathGlow 2.6s ease-in-out infinite; }
+.breath-glow.hot { display: block; border: 2px solid var(--hot); box-shadow: 0 0 26px -6px var(--hot); animation: breathGlow 1.8s ease-in-out infinite; }
+@keyframes breathGlow { 50% { opacity: 1; } }
 .rate { position: relative; }
 .rate .arrow { position: relative; z-index: 1; }
 .rate .flow { position: absolute; left: -6px; top: -14px; width: 42px; height: calc(100% + 28px); pointer-events: none; }
@@ -330,13 +330,16 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 /* --== BACKGROUND GRID ==-- */
 #bg-grid {
   position: fixed; left: -64px; top: -64px; width: calc(100vw + 128px); height: calc(100vh + 128px); pointer-events: none; z-index: 19;
+  opacity: 0.02; will-change: transform, opacity;
+}
+#bg-grid i {
+  position: absolute; inset: 0; will-change: transform;
   background-image: linear-gradient(rgba(176, 224, 255, 0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(176, 224, 255, 0.5) 1px, transparent 1px);
-  background-size: 64px 64px; opacity: 0.02; will-change: transform, opacity;
+  background-size: 64px 64px;
 }
 
 /* --== FANS, LEDS, CURSOR ==-- */
-.fan-ico { width: 1em; height: 1em; margin-right: 10px; vertical-align: -0.05em; fill: var(--muted); }
-.fan-ico g { transform-origin: 0 0; }
+.fan-ico { width: 1em; height: 1em; margin-right: 10px; vertical-align: -0.05em; fill: var(--muted); will-change: transform; }
 .disk-sub .lbl.led { transition: none; }
 .disk-sub .lbl.led.on { color: var(--ok); text-shadow: 0 0 8px var(--ok); }
 .typing::after { content: "_"; color: var(--ok); }
