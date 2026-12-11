@@ -512,10 +512,12 @@ function fit() {
   screen.style.transform = `scale(${k})`;
   screen.style.left = `${(innerWidth - 1920 * k) / 2}px`;
   screen.style.top = `${(innerHeight - 1080 * k) / 2}px`;
-  const det = $("#detail");
-  det.style.transform = `scale(${k})`;
-  det.style.left = screen.style.left;
-  det.style.top = screen.style.top;
+  for (const id of ["#detail", "#settings"]) {
+    const el = $(id);
+    el.style.transform = `scale(${k})`;
+    el.style.left = screen.style.left;
+    el.style.top = screen.style.top;
+  }
 }
 
 
@@ -565,6 +567,12 @@ function toast(text, sub = "") {
 
 // -= Esc closes, M moves to the next monitor =-
 async function onKey(e) {
+  if (typeof settingsOpen === "function" && settingsOpen()) {
+    if (e.key === "Escape") closeSettings();
+    if (e.key === "Enter" && e.target.tagName === "INPUT") saveSettings(false);
+    return;
+  }
+  if (e.key === "s" || e.key === "S") return openSettings();
   if (e.key === "Escape" && typeof detailOpen === "function" && detailOpen()) return closeDetail();
   const api = window.pywebview?.api;
   if (!api) return;

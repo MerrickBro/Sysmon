@@ -1,0 +1,175 @@
+// --== VARIABLES ==--
+
+let settingsData = null;
+const SETTINGS = [
+  ["DISPLAY", [
+    ["monitor", "MONITOR", "monitor"],
+    ["fullscreen", "FULLSCREEN", "bool"],
+    ["on_top", "ALWAYS ON TOP", "bool"],
+    ["tray", "TRAY ICON ONLY", "bool"],
+    ["hotkey", "MOVE HOTKEY", "text"],
+  ]],
+  ["SPEED", [
+    ["refresh_ms", "READINGS EVERY (MS)", "num", 250, 5000, 250],
+    ["anim_fps", "ANIMATION FPS (0 = OFF)", "num", 0, 60, 5],
+  ]],
+  ["TEMPERATURES", [
+    ["temp_warn.cpu", "CPU WARN °C", "num", 30, 110, 1],
+    ["temp_hot.cpu", "CPU HOT °C", "num", 30, 110, 1],
+    ["temp_warn.gpu", "GPU WARN °C", "num", 30, 110, 1],
+    ["temp_hot.gpu", "GPU HOT °C", "num", 30, 110, 1],
+  ]],
+  ["ALERTS", [
+    ["alerts.cpu_temp", "CPU TEMP °C", "num", 30, 110, 1],
+    ["alerts.gpu_temp", "GPU TEMP °C", "num", 30, 110, 1],
+    ["alerts.ram", "RAM LOAD %", "num", 10, 100, 1],
+    ["alerts.disk_full", "DRIVE FULL %", "num", 10, 100, 1],
+  ]],
+  ["SOURCES", [
+    ["lhm_url", "LHM URL", "text"],
+    ["presentmon", "PRESENTMON EXE", "text"],
+    ["ping_hosts", "PING HOSTS", "list"],
+    ["nic", "NETWORK ADAPTER", "text"],
+    ["drives", "DRIVES (EMPTY = ALL)", "list"],
+  ]],
+  ["LABELS", [
+    ["board_label", "BOARD NAME", "text"],
+    ["ram_label", "RAM NAME", "text"],
+    ["cpu_fan", "CPU FAN SENSOR", "text"],
+  ]],
+];
+
+
+// --== HELPERS ==--
+
+// -= Read a dotted key =-
+const getKey = (obj, key) => key.split(".").reduce((o, k) => (o == null ? o : o[k]), obj);
+
+// -= Write a dotted key =-
+function setKey(obj, key, value) {
+  const parts = key.split(".");
+  const last = parts.pop();
+  const target = parts.reduce((o, k) => (o[k] = o[k] || {}), obj);
+  target[last] = value;
+}
+
+// -= Is the settings screen open =-
+const settingsOpen = () => $("#settings").classList.contains("open");
+
+
+// --== RENDER ==--
+
+// -= One control =-
+function control([key, , kind, lo, hi, step], cfgNow) {
+  const val = getKey(cfgNow, key);
+  if (kind === "bool") return `<button class="s-tog${val ? " on" : ""}" data-key="${key}" data-kind="bool">${val ? "[ ON  ]" : "[ OFF ]"}</button>`;
+  if (kind === "monitor") {
+    const opts = (settingsData.monitors.length ? settingsData.monitors : [{ num: val, label: `DISPLAY ${val}` }])
+      .map((m) => `<option value="${m.num}"${m.num === val ? " selected" : ""}>${m.label}</option>`).join("");
+    return `<select data-key="${key}" data-kind="num">${opts}</select>`;
+  }
+  if (kind === "num") return `<span class="s-num"><button data-step="-${step}">-</button><input data-key="${key}" data-kind="num" type="number" min="${lo}" max="${hi}" step="${step}" value="${val}"><button data-step="${step}">+</button></span>`;
+  const text = Array.isArray(val) ? val.join(", ") : val ?? "";
+  return `<input data-key="${key}" data-kind="${kind}" type="text" spellcheck="false" value="${String(text).replace(/"/g, "&quot;")}">`;
+}
+
+// -= Build the screen from current config =-
+function renderSettings() {
+  const c = settingsData.config, restart = new Set(settingsData.restart);
+  $("#s-body").innerHTML = SETTINGS.map(([title, rows]) => `<section class="s-group"><h3>&gt; ${title}</h3>${rows.map((r) =>
+    `<label class="s-row"><span class="s-k">${r[1]}${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`).join("")}</section>`).join("");
+  setText($("#s-status"), "* = APPLIES AFTER RESTART");
+}
+
+
+// --== OPEN / SAVE ==--
+
+// -= Open settings =-
+async function openSettings() {
+  if (typeof detailOpen === "function" && detailOpen()) closeDetail();
+  try {
+    settingsData = await (await fetch("/api/settings", { cache: "no-store" })).json();
+  } catch {
+    return toast("SETTINGS UNAVAILABLE", "NO LINK");
+  }
+  renderSettings();
+  $("#settings").classList.add("open");
+}
+
+// -= Close settings =-
+function closeSettings() {
+  $("#settings").classList.remove("open");
+}
+
+// -= Gather values from the form =-
+function collectSettings() {
+  const out = {};
+  document.querySelectorAll("#s-body [data-key]").forEach((el) => {
+    const kind = el.dataset.kind;
+    let v = el.value;
+    if (kind === "bool") v = el.classList.contains("on");
+    else if (kind === "num") v = Number(v);
+    else if (kind === "list") v = v.split(",").map((x) => x.trim()).filter(Boolean);
+    setKey(out, el.dataset.key, v);
+  });
+  return out;
+}
+
+// -= Post settings, optionally restart =-
+async function saveSettings(restart) {
+  try {
+    const head = { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" };
+    const r = await (await fetch("/api/settings", { method: "POST", headers: head, body: JSON.stringify(collectSettings()) })).json();
+    if (!r.ok) return setText($("#s-status"), `ERROR: ${r.error || "NOT SAVED"}`);
+    const c = await (await fetch("/api/config")).json();
+    cfg = { ...cfg, ...c };
+    HISTORY = Math.round(120000 / cfg.refresh_ms);
+    LONG = Math.round(600000 / cfg.refresh_ms);
+    if (restart || r.restart) {
+      if (!restart) {
+        setText($("#s-status"), "SAVED // SOME CHANGES NEED A RESTART");
+        $("#s-restart").classList.add("hl");
+        return;
+      }
+      await fetch("/api/restart", { method: "POST", headers: head, body: "{}" });
+      setText($("#s-status"), "RESTARTING...");
+      return;
+    }
+    closeSettings();
+    toast("SETTINGS SAVED", r.changed.length ? r.changed.join(" // ").toUpperCase() : "NOTHING CHANGED");
+  } catch {
+    setText($("#s-status"), "ERROR: NO LINK");
+  }
+}
+
+
+// --== INPUT ==--
+
+// -= Clicks inside the settings screen =-
+function onSettingsClick(e) {
+  const tog = e.target.closest(".s-tog");
+  if (tog) {
+    e.preventDefault();
+    const on = !tog.classList.contains("on");
+    tog.classList.toggle("on", on);
+    tog.textContent = on ? "[ ON  ]" : "[ OFF ]";
+    return;
+  }
+  const stepBtn = e.target.closest("[data-step]");
+  if (stepBtn) {
+    e.preventDefault();
+    const input = stepBtn.parentElement.querySelector("input");
+    const v = Number(input.value) + Number(stepBtn.dataset.step);
+    input.value = Math.max(Number(input.min), Math.min(Number(input.max), v));
+    return;
+  }
+  if (e.target.closest("#s-save")) return saveSettings(false);
+  if (e.target.closest("#s-restart")) return saveSettings(true);
+  if (e.target.closest("#s-cancel")) return closeSettings();
+}
+
+
+// --== START ==--
+
+$("#settings").addEventListener("click", onSettingsClick);
+$("#set-btn").addEventListener("click", openSettings);

@@ -33,6 +33,7 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 - `M`: same, while Sysmon is focused.
 - `move.bat`: same, from a script or a Stream Deck button.
 - `I`: show which display it is on.
+- `S`: settings screen (also `[ S ] SETTINGS` in the title bar or Settings in the tray menu). Changes are saved to `config.json`; ones marked `*` apply after **SAVE + RESTART**.
 - `Esc`: close.
 
 ## --== Panels ==--

@@ -971,8 +971,8 @@ class Collector:
     def loop(self):
         self.fps.start()
         threading.Thread(target=self.pinger.loop, args=(lambda: self.last_ip,), daemon=True).start()
-        delay = max(self.cfg["refresh_ms"], 250) / 1000
         while True:
+            delay = max(self.cfg["refresh_ms"], 250) / 1000
             try:
                 snap = self.collect()
             except Exception as err:
@@ -1027,6 +1027,79 @@ class DemoCollector(Collector):
             time.sleep(max(self.cfg["refresh_ms"], 250) / 1000)
 
 
+# --== SETTINGS ==--
+
+EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps",
+            "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
+            "cpu_fan", "nic", "drives", "board_label", "ram_label", "port"]
+RESTART_KEYS = {"fullscreen", "tray", "hotkey", "presentmon", "ping_hosts", "port"}
+LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "port": (1024, 65535), "monitor": (1, 16)}
+
+
+# -= Coerce one value to the type of its default =-
+def clean_value(key, value, default):
+    if isinstance(default, bool):
+        return bool(value)
+    if isinstance(default, int):
+        lo, hi = LIMITS.get(key, (0, 1000))
+        return max(lo, min(hi, int(float(value))))
+    if isinstance(default, str):
+        return str(value).strip()[:200]
+    if isinstance(default, list):
+        items = value.split(",") if isinstance(value, str) else list(value)
+        return [str(x).strip() for x in items if str(x).strip()][:16]
+    if isinstance(default, dict):
+        return {k: clean_value(k, value.get(k, v), v) for k, v in default.items()}
+    raise ValueError(key)
+
+
+# -= Current editable settings and what the screen needs =-
+def settings_view():
+    mons = list_monitors()
+    return {"config": {k: CFG[k] for k in EDITABLE}, "restart": sorted(RESTART_KEYS),
+            "monitors": [{"num": m["num"], "label": f"DISPLAY {m['num']}  {m['w']}x{m['h']}" + ("  PRIMARY" if m["primary"] else "")} for m in mons]}
+
+
+# -= Validate, apply live and write config.json =-
+def save_settings(data):
+    changed = {}
+    for key in EDITABLE:
+        if key in data:
+            val = clean_value(key, data[key], DEFAULT_CONFIG[key])
+            if val != CFG[key]:
+                changed[key] = val
+    if not changed:
+        return {"ok": True, "changed": [], "restart": False}
+    try:
+        disk = json.loads(CONFIG_PATH.read_text(encoding="utf-8")) if CONFIG_PATH.exists() else {}
+    except (OSError, ValueError):
+        disk = {}
+    disk.update(changed)
+    CONFIG_PATH.write_text(json.dumps(disk, indent=2), encoding="utf-8")
+    CFG.update(changed)
+    log(f"SETTINGS SAVED: {', '.join(changed)}")
+    api = WINDOW_API.get("api")
+    if api and ("monitor" in changed or "on_top" in changed):
+        mon = pick_monitor(list_monitors(), CFG["monitor"])
+        if mon and CFG["fullscreen"]:
+            api.place(mon)
+    return {"ok": True, "changed": sorted(changed), "restart": bool(RESTART_KEYS & set(changed))}
+
+
+# -= Start a fresh copy, which closes this one =-
+def restart_app():
+    if FROZEN:
+        args = [sys.executable]
+    else:
+        exe = Path(sys.executable)
+        windowed = exe.with_name("pythonw.exe")
+        args = [str(windowed if IS_WIN and windowed.exists() else exe), str(Path(__file__).resolve())]
+    args += [a for a in sys.argv[1:]]
+    log("RESTART REQUESTED FROM SETTINGS")
+    flags = 0x00000008 | 0x00000200 if IS_WIN else 0
+    subprocess.Popen(args, cwd=str(APP_DIR), creationflags=flags, close_fds=True)
+
+
 # --== HTTP SERVER ==--
 
 class Handler(SimpleHTTPRequestHandler):
@@ -1059,6 +1132,13 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/api/settings"):
+            body = json.dumps(settings_view()).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.startswith("/api/config"):
             body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "anim_fps", "temp_warn", "temp_hot", "alerts")}, "token": TOKEN}).encode()
             self.send_response(200)
@@ -1075,11 +1155,28 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith("/api/kill"):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
             self.send_error(403)
+            return
+        if not self.path.startswith("/api/kill"):
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                data = json.loads(self.rfile.read(length) or b"{}")
+                if self.path.startswith("/api/restart"):
+                    restart_app()
+                    result = {"ok": True}
+                else:
+                    result = save_settings(data)
+            except (ValueError, TypeError, OSError) as err:
+                result = {"ok": False, "error": str(err)}
+            body = json.dumps(result).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
             return
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -1241,6 +1338,17 @@ def shutdown():
         os._exit(0)
 
 
+# -= Show the window and open its settings screen =-
+def open_settings():
+    raise_window()
+    try:
+        import webview
+        for win in webview.windows:
+            win.evaluate_js("openSettings()")
+    except Exception as err:
+        log(f"SETTINGS FROM TRAY FAILED: {err}")
+
+
 # -= Notification area icon =-
 def tray_loop(api):
     try:
@@ -1255,6 +1363,7 @@ def tray_loop(api):
     menu = pystray.Menu(
         pystray.MenuItem("Show", lambda *_: raise_window(), default=True),
         pystray.MenuItem("Next monitor", lambda *_: api.next_monitor()),
+        pystray.MenuItem("Settings", lambda *_: open_settings()),
         pystray.MenuItem("Quit", quit_app),
     )
     icon = pystray.Icon("MerrickBroSysmon", Image.open(ICON_PATH), TITLE, menu)
@@ -1354,6 +1463,7 @@ def save_monitor(number):
     try:
         data = json.loads(CONFIG_PATH.read_text(encoding="utf-8")) if CONFIG_PATH.exists() else {}
         data["monitor"] = number
+        CFG["monitor"] = number
         CONFIG_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
     except (OSError, ValueError) as err:
         log(f"COULD NOT SAVE MONITOR: {err}")
