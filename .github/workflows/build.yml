@@ -34,6 +34,9 @@ jobs:
       - name: Drive number test
         run: |
           python -c "import monitor; n = monitor.drive_number('C:'); print('C DRIVE IS PHYSICALDRIVE', n); assert n is not None"
+      - name: Frozen window scan test
+        run: |
+          python -c "import monitor; h = monitor.HangWatch(); p = h.scan(); print('HUNG PIDS', p); assert isinstance(p, set)"
 
       - name: Stamp version
         shell: pwsh

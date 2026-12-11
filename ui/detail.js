@@ -419,9 +419,10 @@ function renderDetailProcs(p) {
     list = list.slice(0, 26).sort((a, b) => at(a.name) - at(b.name));
   }
   procsOrder = list.map((x) => x.name);
+  const hungs = new Set((lastStats?.hung || []).map((h) => h.name));
   const rows = list.map((x) => {
     const armedRow = detailArmed === x.name;
-    const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", detailHover === x.name ? "hov" : ""].join(" ");
+    const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", hungs.has(x.name) ? "hung" : "", detailHover === x.name ? "hov" : ""].join(" ");
     return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="n">${prog(x.name)}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div><span class="c">${armedRow ? "KILL?" : x.v}</span>${h2 ? `<span class="m ${x.xc || ""}">${x.x}</span>` : ""}</div>`;
   }).join("");
   const html = head + (rows || `<div class="dim">${p.empty || "NO DATA"}</div>`) + '<div class="hint">CLICK A PROGRAM TWICE TO KILL IT</div>';

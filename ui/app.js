@@ -497,9 +497,11 @@ function renderProcs(p, total, force = false) {
   if (!force && (armed || procHover) && shownProcs) return;
   shownProcs = [p, total];
   const frozen = new Set(p.suspended || []);
+  const hungs = new Set((lastStats?.hung || []).map((h) => h.name));
   const tag = (el, name) => {
     el.dataset.name = name || "";
     el.classList.toggle("susp", !!name && frozen.has(name));
+    el.classList.toggle("hung", !!name && hungs.has(name));
     el.classList.toggle("armed", !!name && armed === name);
     return name && armed === name ? `KILL ${prog(name)}?` : prog(name);
   };
@@ -514,7 +516,7 @@ function renderProcs(p, total, force = false) {
   $("#p-rise-v").classList.toggle("dim", !rising);
   setText($("#p-rise-t"), rising && p.rise_total ? bytes(p.rise_total) : "");
   $("#p-list").innerHTML = (p.list || []).slice(1, 5).map((x) => {
-    const cls = [frozen.has(x.name) ? "susp" : "", armed === x.name ? "armed" : ""].join(" ");
+    const cls = [frozen.has(x.name) ? "susp" : "", hungs.has(x.name) ? "hung" : "", armed === x.name ? "armed" : ""].join(" ");
     const label = armed === x.name ? `KILL ${prog(x.name)}?` : prog(x.name);
     return `<div class="${cls}" data-name="${x.name.replace(/"/g, "")}"><span>${label}</span><span>${bytes(x.bytes)}</span></div>`;
   }).join("");
@@ -592,6 +594,14 @@ function breathGlow(panel, lvl) {
     Object.assign(g.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` });
   }
   g.className = `breath-glow ${lvl}`;
+}
+
+// -= Header tag for programs that stopped responding or got suspended =-
+function renderHung(s) {
+  const all = [...(s.hung || []).map((h) => `${prog(h.name)} FROZEN ${h.secs}S`), ...(s.procs?.suspended || []).map((n) => `${prog(n)} SUSPENDED`)];
+  setText($("#hung"), all.length ? `[ ! ${all[0]}${all.length > 1 ? ` +${all.length - 1}` : ""} ]` : "");
+  $("#hung").title = all.join("\n");
+  $("#host").classList.toggle("gone", all.length > 0);
 }
 
 // -= Pulse panels past their limits =-
@@ -764,6 +774,7 @@ function render(s) {
   scrollPhase = 0;
   if (!(typeof detailOpen === "function" && detailOpen())) drawGraphs(f.hz);
   renderAlerts(s);
+  renderHung(s);
   renderObs(s.obs);
   renderParsecTag(s.parsec);
   if (typeof updateSmoke === "function") updateSmoke(s);

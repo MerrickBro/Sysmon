@@ -1258,6 +1258,69 @@ class ProcWatch:
                 "suspended": frozen}
 
 
+# --== FROZEN APPS ==--
+
+class HangWatch:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.hung = {}
+        self.since = {}
+        self.names = {}
+
+    # -= Start the window scan thread =-
+    def start(self):
+        if IS_WIN:
+            threading.Thread(target=self.loop, daemon=True).start()
+
+    # -= pid of every visible top-level window that stopped answering =-
+    def scan(self):
+        user32 = ctypes.windll.user32
+        user32.IsHungAppWindow.argtypes = [ctypes.c_void_p]
+        user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
+        user32.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        user32.GetWindow.restype = ctypes.c_void_p
+        user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        pids = set()
+        proto = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+        def each(hwnd, _):
+            if user32.IsWindowVisible(hwnd) and not user32.GetWindow(hwnd, 4) and user32.IsHungAppWindow(hwnd):
+                pid = ctypes.c_ulong(0)
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value:
+                    pids.add(pid.value)
+            return True
+        user32.EnumWindows(proto(each), None)
+        return pids
+
+    # -= Rescan every 2 s =-
+    def loop(self):
+        while True:
+            try:
+                pids = self.scan()
+                names = self.names
+                now = time.time()
+                with self.lock:
+                    cur = {names.get(pid) or f"PID {pid}" for pid in pids}
+                    for name in cur - set(self.since):
+                        self.since[name] = now
+                        log(f"NOT RESPONDING: {name}")
+                    for name in set(self.since) - cur:
+                        log(f"RESPONDING AGAIN: {name} after {now - self.since[name]:.0f} s")
+                        del self.since[name]
+            except Exception as err:
+                log(f"HANG SCAN FAILED: {err}")
+                time.sleep(30)
+            time.sleep(2)
+
+    # -= Programs not responding, with seconds frozen =-
+    def read(self, names):
+        self.names = names
+        now = time.time()
+        with self.lock:
+            return [{"name": n, "secs": round(now - t)} for n, t in sorted(self.since.items(), key=lambda kv: kv[1])]
+
+
 # --== OBS ==--
 
 class ObsWatch:
@@ -1592,6 +1655,7 @@ class Collector:
         self.net_rate = (0.0, 0.0)
         self.cpu_throt = False
         self.obs = ObsWatch(cfg)
+        self.hangs = HangWatch()
         self.parsec = ParsecWatch(cfg)
         STATE["parsec"] = self.parsec
         psutil.cpu_percent(None)
@@ -1801,6 +1865,7 @@ class Collector:
             "disks": disks,
             "obs": self.obs.read(),
             "parsec": self.parsec.read(),
+            "hung": self.hangs.read(self.procs.pid_names()),
             "admin": is_admin(),
         }
 
@@ -1818,6 +1883,7 @@ class Collector:
         self.net_users.start()
         self.gpu_limits.start()
         self.obs.start()
+        self.hangs.start()
         threading.Thread(target=self.parsec.loop, daemon=True).start()
         threading.Thread(target=self.pinger.loop, args=(lambda: self.last_ip,), daemon=True).start()
         diag = Diag()
@@ -1876,6 +1942,7 @@ class DemoCollector(Collector):
                     "users": [{"name": n, "down": d, "up": u} for n, d, u in (("steam.exe", down * 0.7, w(4e4, 2e4)), ("game.exe", w(9e4, 3e4), w(6e4, 2e4)),
                               ("chrome.exe", w(2e5, 1e5), w(2e4, 1e4)), ("Discord.exe", w(3e4, 2e4), w(5e4, 3e4)), ("Spotify.exe", w(4e4, 3e4), 800), ("svchost.exe", 1200, 600))]},
             "admin": False,
+            "hung": [{"name": "Discord.exe", "secs": int(self.t % 60 / 2)}] if self.t % 120 < 60 else [],
             "parsec": {"status": "on", "watch": ["Friend"], "checked": time.time() - 12,
                        "up": [{"user": "Friend", "host": "FRIEND-PC"}] if self.t % 80 < 50 else [],
                        "hosts": ([{"user": "Friend", "id": 1234, "host": "FRIEND-PC", "players": 0, "max": 4, "online": True, "watch": True}] if self.t % 80 < 50 else []) +
