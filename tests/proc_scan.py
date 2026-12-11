@@ -126,3 +126,60 @@ me = monitor.Collector.info(c, monitor.ProcTable.SELF)
 print("INFO SELF", me)
 assert me.get("lock") == "THIS IS SYSMON" and me.get("locked") and "path" not in me, me
 assert monitor.Collector.icon(c, monitor.ProcTable.SELF) == monitor.own_icon() and monitor.own_icon()
+
+# --== SETTINGS ==--
+
+monitor.CFG.update({"group_helpers": False, "split_services": False})
+table.scan()
+watch.snapshot(table)
+assert all(r[0] == table.raw[pid] for pid, r in table.rows.items() if pid not in table.own), "names still grouped"
+assert "svchost.exe" in watch.pids and not any(n.startswith("svc:") for n in watch.pids), sorted(watch.pids)
+assert all(table.lead.get(r[0]) in table.rows for pid, r in table.rows.items() if pid not in table.own), "lead pids missing"
+monitor.CFG.update({"group_helpers": True, "split_services": True, "service_min_mb": 500})
+table.scan()
+watch.snapshot(table)
+assert [n for n in watch.pids if n.startswith("svc:")] == ["svc:other"], sorted(n for n in watch.pids if n.startswith("svc:"))
+monitor.CFG["service_min_mb"] = 8
+table.scan()
+print("SETTINGS SWITCHES OK: grouping, service split and service size")
+
+assert monitor.clean_value("fps_source", "focus", "games") == "focus" and monitor.clean_value("fps_source", "bogus", "games") == "games"
+assert monitor.clean_value("alerts", {"ram": 50}, monitor.DEFAULT_CONFIG["alerts"])["ping_loss"] == 25
+assert monitor.clean_value("hover_ms", 99999, 250) == 3000 and monitor.clean_value("parsec_s", 1, 30) == 10
+real = monitor.CONFIG_PATH
+monitor.CONFIG_PATH = Path(os.environ.get("TEMP", "/tmp")) / "sysmon-test-config.json"
+monitor.CONFIG_PATH.write_text('{"alerts": {"ram": 80}, "icons": false}', encoding="utf-8")
+loaded = monitor.load_config()
+monitor.CONFIG_PATH.unlink()
+monitor.CONFIG_PATH = real
+assert loaded["alerts"] == {**monitor.DEFAULT_CONFIG["alerts"], "ram": 80} and loaded["icons"] is False and loaded["hover_ms"] == 250, loaded["alerts"]
+
+fps = monitor.FpsReader("none.exe")
+fps.seen = {1: ("game.exe", 0), 2: ("chrome.exe", 0), 3: ("obs64.exe", 0)}
+counts = {1: 140, 2: 60, 3: 60}
+monitor.CFG["fps_source"] = "focus"
+fps.focus_name = "chrome.exe"
+assert fps.auto(counts, 0) == 2, "focused app not followed"
+fps.focus_name = "notepad.exe"
+assert fps.auto(counts, 1) == 2, "left the last valid app for one with no frames"
+fps.focus_name = "game.exe"
+assert fps.auto(counts, 2) == 1
+assert fps.auto({3: 60}, 3) == 3, "no fallback when the followed app stops"
+monitor.CFG["fps_source"] = "games"
+fps.shown = 2
+assert fps.auto(counts, 10) == 2 and fps.auto(counts, 11) == 2 and fps.auto(counts, 12.1) == 1, "games first no longer waits 2 s"
+monitor.CFG["fps_switch_s"] = 0
+fps.shown, fps.lead = 2, (None, 0)
+assert fps.auto(counts, 20) == 1
+monitor.CFG["fps_switch_s"] = 2
+print("FPS SOURCE OK: focus mode and switch delay")
+
+hist = monitor.History.__new__(monitor.History)
+hist.open, hist.closing, hist.alerts = {}, {}, []
+snap = {"net": {"ping": [{"name": "1.1.1.1", "ms": 20, "loss": 40.0, "sent": 30}, {"name": "ROUTER", "ms": 1, "loss": 100.0, "sent": 3}]}}
+hist.check(snap, {"alerts": {"ping_loss": 25}}, 1000)
+assert [e["name"] for e in hist.alerts] == ["PING LOSS 1.1.1.1"], hist.alerts
+hist.alerts.clear(), hist.open.clear()
+hist.check(snap, {"alerts": {"ping_loss": 0}}, 1000)
+assert not hist.alerts, hist.alerts
+print("PING LOSS ALERT OK")

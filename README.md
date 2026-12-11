@@ -83,6 +83,17 @@ Settings live in `config.json`. Copy `config.example.json` to `config.json` and 
 | `spring_gauges` | CPU and GPU dials swing to the new load and settle with a little overshoot (default on). |
 | `debug_log` | Verbose sysmon.log: every reading once a minute plus UI clicks (default off). |
 | `typewriter` | TOP USER, FASTEST RISE and the FPS app name type themselves out when they change (default on). |
+| `haze`, `packet_flow`, `drive_leds`, `fan_spin`, `grid_drift` | Separate switches for the heat haze over hot panels, the packets streaming past the NET arrows, the drive R/W lights, the spinning fan icons and the drifting background grid (all default on). |
+| `icons` | Program icons beside TOP USER and FASTEST RISE (default on). |
+| `kind_symbols` | The type symbol in front of each program in the popout lists, and its legend (default on). |
+| `group_helpers` | Count helper processes under the app that launched them, as Task Manager does (default on). Off lists every exe under its own name. |
+| `split_services`, `service_min_mb` | Split Host Process into its Windows services; a service gets its own row once it uses `service_min_mb` (default on, 8). Off shows one protected Host Process row. |
+| `hover_card`, `hover_ms` | The details card when hovering a program, and how long to hover before it opens (default on, 250). |
+| `detail_range` | Graph range a popout starts on: `1m`, `10m`, `30m`, `1h`, `6h`, `12h`, `24h` or `7d` (default `1m`). |
+| `fps_source`, `fps_switch_s` | What the FPS counter follows on AUTO. `games` picks focused game, then any game, then the focused app, then OBS, and switches once a better pick has held for `fps_switch_s` seconds (default 2). `focus` follows the last focused window that is presenting frames and keeps it while focus sits on something that presents none. |
+| `parsec_s` | Seconds between Parsec friend checks (default 30, minimum 10). |
+| `show_throttle`, `show_frozen` | Show the THROTTLING label and the FROZEN tag in the top bar (default on). Throttling still goes to the alert log, and both still go to sysmon.log. |
+| `alerts.ping_loss` | Packet loss % over the last minute that raises a PING LOSS alert for that target (default 25, `0` = off). |
 | `cpu_limit` | CPU temperature limit for the THROTTLING label (default 0 = auto: 95°C Tctl on AMD, 100°C on Intel). The GPU label uses nvidia-smi throttle reasons (thermal or hardware slowdown; power limit only shows in the GPU popout). |
 | `tray` | `true` = tray icon only, no taskbar button. |
 | `ram_label` | Text beside RAM, like `DDR4-3800`. Blank shows the size. |

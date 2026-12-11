@@ -13,7 +13,7 @@ const MAP_COLORS = ["#b0ffe0", "#b0e0ff", "#d0b0ff", "#ffe0b0", "#ffb0c0", "#80c
 const gb = (v) => `${fix(v / GB, 1)} GB`;
 const DETAIL = {
   cpu: (s) => ({
-    title: `> CPU :: ${(s.cpu?.name || "-").toUpperCase()}${s.cpu?.throttle ? "  // THROTTLING" : ""}`,
+    title: `> CPU :: ${(s.cpu?.name || "-").toUpperCase()}${s.cpu?.throttle && cfg.show_throttle !== false ? "  // THROTTLING" : ""}`,
     sensors: "cpu",
     procs: { list: (s.cpu?.users || []).map((x) => ({ ...x, cols: [[`${fix(x.pct, 1)}%`, "on"], [memOf(s)[x.name] ? bytes(memOf(s)[x.name]) : "-"]] })), head: ["CPU", "MEMORY"], counts: countOf(s) },
     cards: [
@@ -654,7 +654,8 @@ $("#d-procs").addEventListener("mouseover", (e) => {
   if (tipFor === row.dataset.kill) return;
   tipFor = row.dataset.kill;
   clearTimeout(tipTimer);
-  tipTimer = setTimeout(() => showTip(row, tipFor), 250);
+  if (cfg.hover_card === false) return;
+  tipTimer = setTimeout(() => showTip(row, tipFor), cfg.hover_ms ?? 250);
 });
 
 $(".p-proc").addEventListener("mouseover", (e) => {
@@ -663,7 +664,8 @@ $(".p-proc").addEventListener("mouseover", (e) => {
   if (tipFor === name) return;
   tipFor = name;
   clearTimeout(tipTimer);
-  tipTimer = setTimeout(() => showTip(null, name, true), 250);
+  if (cfg.hover_card === false) return;
+  tipTimer = setTimeout(() => showTip(null, name, true), cfg.hover_ms ?? 250);
 });
 $(".p-proc").addEventListener("mouseleave", hideTip);
 
