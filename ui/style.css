@@ -366,3 +366,9 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-grid[data-layout="six"] { grid-template-columns: 1fr 1fr 1fr; }
 #d-grid[data-layout="six"] .d-top { font-size: 22px; }
 #d-grid[data-layout="six"] .d-now { font-size: 28px; }
+
+/* --== DRIVE HEALTH ==-- */
+#d-procs .kvr { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--frame); color: var(--muted); font-size: 22px; }
+#d-procs .kvr b { font-weight: normal; color: var(--bright); white-space: nowrap; }
+#d-procs .kvr b.warn { color: var(--warn); }
+#d-procs .kvr b.hot { color: var(--hot); }
