@@ -743,6 +743,14 @@ def png_bytes(width, height, rgba):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b"")
 
 
+# -= Sysmon's own icon =-
+def own_icon():
+    try:
+        return (UI_DIR / "favicon.png").read_bytes()
+    except OSError:
+        return None
+
+
 # -= An exe's own icon as a PNG, or None when it has none =-
 def exe_icon(path, size=64):
     if not IS_WIN:
@@ -2362,6 +2370,8 @@ class Collector:
     # -= PNG icon of a program's main exe, cached per path =-
     def icon(self, name):
         pids = self.procs.pids.get(name, [])
+        if name == ProcTable.SELF:
+            return own_icon()
         if not pids or name.startswith("svc:"):
             return None
         lead = self.table.lead.get(name)
@@ -2395,17 +2405,21 @@ class Collector:
         if born:
             first = min(born)
             out["started"] = first / 1e7 - 11644473600 if table.mode == "nt" else first
-        try:
-            proc = psutil.Process(lead)
-            path = proc.exe()
-            out["path"] = path
-            out.update({k.lower(): v for k, v in version_strings(path, ("CompanyName", "ProductName", "FileVersion")).items()})
-        except (psutil.Error, OSError):
-            pass
-        try:
-            out["user"] = psutil.Process(lead).username().split("\\")[-1]
-        except (psutil.Error, OSError):
-            pass
+        if name == ProcTable.SELF:
+            out.update({"file": "MerSysmon" if FROZEN else "MerSysmon (Python script)", "folder": str(APP_DIR), "productname": "MerrickBro Sysmon",
+                        "fileversion": APP_VERSION, "lock": "THIS IS SYSMON"})
+        else:
+            try:
+                proc = psutil.Process(lead)
+                path = proc.exe()
+                out["path"] = path
+                out.update({k.lower(): v for k, v in version_strings(path, ("CompanyName", "ProductName", "FileVersion")).items()})
+            except (psutil.Error, OSError):
+                pass
+            try:
+                out["user"] = psutil.Process(lead).username().split("\\")[-1]
+            except (psutil.Error, OSError):
+                pass
         if name.startswith("svc:"):
             svcs = [sv for pid in pids for sv in self.services.by_pid.get(pid, [])]
             out["services"] = [{"name": n, "display": d, "note": self.services.note(full) if len(svcs) <= 4 else ""} for n, d, full in svcs[:12]]
@@ -2951,6 +2965,8 @@ def restart_app():
 def demo_icon(name, size=64):
     if name.startswith("svc:"):
         return None
+    if name == ProcTable.SELF:
+        return own_icon()
     r, g, b = [(hashlib.md5(name.encode()).digest()[i] // 2) + 110 for i in range(3)]
     px = bytearray()
     for y in range(size):
@@ -2964,6 +2980,9 @@ def demo_icon(name, size=64):
 
 # -= Hover card details for demo mode =-
 def demo_info(name):
+    if name == ProcTable.SELF:
+        return {"name": name, "kind": "SYSMON ITSELF", "count": 9, "locked": True, "lock": "THIS IS SYSMON", "parts": [["msedgewebview2.exe", 6], ["python.exe", 1]],
+                "started": time.time() - 600, "file": "MerSysmon (Python script)", "folder": str(APP_DIR), "productname": "MerrickBro Sysmon", "fileversion": APP_VERSION}
     if name.startswith("svc:"):
         return {"name": name, "kind": "WINDOWS SERVICE", "count": 1, "locked": name == "svc:other", "parts": [["svchost.exe", 1]], "started": time.time() - 8000,
                 "path": "C:\\Windows\\System32\\svchost.exe", "companyname": "Microsoft Corporation", "fileversion": "10.0.19041.5794", "user": "SYSTEM",

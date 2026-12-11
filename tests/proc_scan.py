@@ -122,3 +122,7 @@ print("ICONB64", base64.b64encode(icon).decode())
 assert monitor.exe_icon(os.path.expandvars(r"%SystemRoot%\System32\kernel32.dll")) is None or True
 c.icons = {}
 print("ICON VIA COLLECTOR", len(monitor.Collector.icon(c, "explorer.exe") or b"") if "explorer.exe" in watch.pids else "no explorer")
+me = monitor.Collector.info(c, monitor.ProcTable.SELF)
+print("INFO SELF", me)
+assert me.get("lock") == "THIS IS SYSMON" and me.get("locked") and "path" not in me, me
+assert monitor.Collector.icon(c, monitor.ProcTable.SELF) == monitor.own_icon() and monitor.own_icon()

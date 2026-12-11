@@ -702,9 +702,9 @@ async function showTip(row, name, main = false) {
   const parts = (d.parts || []).map(([n, c]) => `${n}${c > 1 ? ` x${c}` : ""}`).join(", ");
   const svcs = (d.services || []).map((x) => `<div class="svc"><b>${esc(x.display)}</b> <em>${esc(x.name)}</em>${x.note ? `<p>${esc(x.note)}</p>` : ""}</div>`).join("") + (d.more ? `<div class="svc"><em>+${d.more} MORE</em></div>` : "");
   const html = `<h3>&gt; ${esc(title(name))}</h3>` + (d.gone ? `<div class="kv"><span>STATUS</span><b>NO LONGER RUNNING</b></div>` :
-    kv("FILE", cut >= 0 ? path.slice(cut + 1) : name.startsWith("svc:") ? "svchost.exe" : name) + kv("PRODUCT", d.productname) + kv("COMPANY", d.companyname) + kv("VERSION", d.fileversion) +
-    kv("FOLDER", cut >= 0 ? path.slice(0, cut) : "") + kv("KIND", d.kind) + kv("RUNS AS", d.user) + kv("STARTED", d.started ? ago(d.started) : "") +
-    kv("PROCESSES", `${d.count}${parts && (d.parts.length > 1 || d.parts[0][0] !== name) ? ` // ${parts}` : ""}`) + kv("KILL", d.locked ? "LOCKED // WINDOWS NEEDS IT" : "CLICK TWICE") + svcs);
+    kv("FILE", d.file || (cut >= 0 ? path.slice(cut + 1) : name.startsWith("svc:") ? "svchost.exe" : name)) + kv("PRODUCT", d.productname) + kv("COMPANY", d.companyname) + kv("VERSION", d.fileversion) +
+    kv("FOLDER", d.folder || (cut >= 0 ? path.slice(0, cut) : "")) + kv("KIND", d.kind) + kv("RUNS AS", d.user) + kv("STARTED", d.started ? ago(d.started) : "") +
+    kv("PROCESSES", `${d.count}${parts && (d.parts.length > 1 || d.parts[0][0] !== name) ? ` // ${parts}` : ""}`) + kv("KILL", d.locked ? `LOCKED // ${d.lock || "WINDOWS NEEDS IT"}` : "CLICK TWICE") + svcs);
   const id = main ? "p-tip" : "d-tip";
   let tip = $(`#${id}`);
   if (!tip) { tip = document.createElement("div"); tip.id = id; tip.className = "tipcard"; (main ? $("#screen") : $("#d-procs").parentElement).appendChild(tip); }
