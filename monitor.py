@@ -518,6 +518,7 @@ class ProcTable:
         self.raw = {}
         self.lead = {}
         self.solo = set()
+        self.services = None
         self.nt = IS_WIN and ctypes.sizeof(ctypes.c_void_p) == 8
         self.size = 1 << 20
         self.buf = None
@@ -680,6 +681,10 @@ class ProcTable:
         self.own = mine
         self.raw = {pid: r[0] for pid, r in rows.items()}
         rows = self.grouped(rows, mine)
+        if self.services:
+            for pid, r in rows.items():
+                if r[0].lower() == "svchost.exe":
+                    rows[pid] = (self.services.row_name(pid, r[1]),) + r[1:]
         names = {rows[p][0] for p in mine if p in rows}
         if names != self.mine:
             log(f"MERSYSMON TREE: {', '.join(sorted(names))}")
@@ -696,29 +701,140 @@ class ProcTable:
 
 # -= FileDescription from an exe's version info, the name Task Manager shows =-
 def file_description(path):
+    return version_strings(path, ("FileDescription",)).get("FileDescription")
+
+
+# -= Strings from an exe's version resource, such as FileDescription or CompanyName =-
+def version_strings(path, keys):
     if not IS_WIN:
-        return None
+        return {}
     ver = ctypes.windll.version
     ver.GetFileVersionInfoSizeW.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p]
     ver.GetFileVersionInfoW.argtypes = [ctypes.c_wchar_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p]
     ver.VerQueryValueW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_uint)]
     size = ver.GetFileVersionInfoSizeW(path, None)
     if not size:
-        return None
+        return {}
     buf = ctypes.create_string_buffer(size)
     if not ver.GetFileVersionInfoW(path, 0, size, buf):
-        return None
+        return {}
     ptr, n = ctypes.c_void_p(), ctypes.c_uint()
     langs = []
     if ver.VerQueryValueW(buf, "\\VarFileInfo\\Translation", ctypes.byref(ptr), ctypes.byref(n)) and n.value >= 4:
         raw = ctypes.string_at(ptr.value, n.value)
         langs = [struct.unpack_from("<HH", raw, i) for i in range(0, len(raw) - 3, 4)]
-    for lang, page in langs + [(0x409, 1200), (0x409, 1252), (0, 1200)]:
-        if ver.VerQueryValueW(buf, f"\\StringFileInfo\\{lang:04x}{page:04x}\\FileDescription", ctypes.byref(ptr), ctypes.byref(n)) and n.value:
-            text = "".join(ch for ch in ctypes.wstring_at(ptr.value, n.value).split("\0")[0] if ch.isprintable()).strip()
-            if text:
-                return text
-    return None
+    out = {}
+    for key in keys:
+        for lang, page in langs + [(0x409, 1200), (0x409, 1252), (0, 1200)]:
+            if ver.VerQueryValueW(buf, f"\\StringFileInfo\\{lang:04x}{page:04x}\\{key}", ctypes.byref(ptr), ctypes.byref(n)) and n.value:
+                text = "".join(ch for ch in ctypes.wstring_at(ptr.value, n.value).split("\0")[0] if ch.isprintable()).strip()
+                if text:
+                    out[key] = text
+                    break
+    return out
+
+
+class ServiceMap:
+    BIG = 8 * 2**20
+
+    def __init__(self):
+        self.by_pid = {}
+        self.named = set()
+        self.notes = {}
+        self.lock = threading.Lock()
+        if IS_WIN:
+            threading.Thread(target=self.loop, daemon=True).start()
+
+    # -= Every running Win32 service with its pid, via the service manager =-
+    def scan(self):
+        class SSP(ctypes.Structure):
+            _fields_ = [(f, ctypes.c_ulong) for f in ("type", "state", "accept", "exit", "svc_exit", "check", "wait", "pid", "flags")]
+
+        class ESSP(ctypes.Structure):
+            _fields_ = [("name", ctypes.c_wchar_p), ("display", ctypes.c_wchar_p), ("status", SSP)]
+
+        adv = ctypes.windll.advapi32
+        adv.OpenSCManagerW.restype = ctypes.c_void_p
+        adv.EnumServicesStatusExW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong,
+                                              ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_ulong), ctypes.c_wchar_p]
+        adv.CloseServiceHandle.argtypes = [ctypes.c_void_p]
+        scm = adv.OpenSCManagerW(None, None, 0x0004)
+        if not scm:
+            raise OSError("OpenSCManager failed")
+        try:
+            size, out = 256 * 1024, {}
+            while True:
+                buf = ctypes.create_string_buffer(size)
+                need, count, resume = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_ulong()
+                ok = adv.EnumServicesStatusExW(scm, 0, 0x30, 1, buf, size, ctypes.byref(need), ctypes.byref(count), ctypes.byref(resume), None)
+                if ok or ctypes.GetLastError() != 234 or need.value <= size:
+                    break
+                size = need.value + 4096
+            for e in ctypes.cast(buf, ctypes.POINTER(ESSP))[:count.value]:
+                if e.status.pid:
+                    out.setdefault(e.status.pid, []).append((e.name or "", e.display or e.name or ""))
+            return {pid: sorted(v, key=lambda x: x[0].lower()) for pid, v in out.items()}
+        finally:
+            adv.CloseServiceHandle(scm)
+
+    # -= Rescan every 15 s =-
+    def loop(self):
+        while True:
+            try:
+                found = self.scan()
+                with self.lock:
+                    self.by_pid = found
+            except Exception as err:
+                log(f"SERVICE SCAN FAILED: {err!r}")
+            time.sleep(15)
+
+    # -= Row name for a service host process; small hosts share one OTHER row =-
+    def row_name(self, pid, private):
+        svcs = self.by_pid.get(pid)
+        if not svcs:
+            return "svc:other"
+        key = "svc:" + svcs[0][0].lower()
+        if private >= self.BIG:
+            self.named.add(key)
+        return key if key in self.named else "svc:other"
+
+    # -= Display names for service rows =-
+    def titles(self, names):
+        by_key = {"svc:" + v[0][0].lower(): v for v in self.by_pid.values()}
+        out = {}
+        for name in names:
+            if name == "svc:other":
+                out[name] = "Other small services"
+            elif name in by_key:
+                v = by_key[name]
+                out[name] = v[0][1] + (f" +{len(v) - 1}" if len(v) > 1 else "")
+        return out
+
+    # -= Service description from the service manager, cached =-
+    def note(self, name):
+        if name in self.notes or not IS_WIN:
+            return self.notes.get(name, "")
+        text = ""
+        adv = ctypes.windll.advapi32
+        adv.OpenSCManagerW.restype = ctypes.c_void_p
+        adv.OpenServiceW.restype = ctypes.c_void_p
+        adv.OpenServiceW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_ulong]
+        adv.QueryServiceConfig2W.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong)]
+        adv.CloseServiceHandle.argtypes = [ctypes.c_void_p]
+        scm = adv.OpenSCManagerW(None, None, 0x0001)
+        if scm:
+            svc = adv.OpenServiceW(scm, name, 0x0001)
+            if svc:
+                buf, need = ctypes.create_string_buffer(8192), ctypes.c_ulong()
+                if adv.QueryServiceConfig2W(svc, 1, buf, 8192, ctypes.byref(need)):
+                    ptr = ctypes.cast(buf, ctypes.POINTER(ctypes.c_wchar_p))[0]
+                    text = (ptr or "").strip()
+                    if text.startswith("@"):
+                        text = ""
+                adv.CloseServiceHandle(svc)
+            adv.CloseServiceHandle(scm)
+        self.notes[name] = text
+        return text
 
 
 class NameBook:
@@ -788,6 +904,11 @@ class NameBook:
 
 # --== CPU USERS ==--
 
+# -= Top 80 programs, then every service row =-
+def top_rows(ranked):
+    return [kv for kv in ranked if not kv[0].startswith("svc:")][:80] + [kv for kv in ranked if kv[0].startswith("svc:")][:60]
+
+
 class CpuWatch:
     def __init__(self):
         self.prev = None
@@ -807,7 +928,7 @@ class CpuWatch:
                 continue
             name = table.rows[pid][0]
             totals[name] = totals.get(name, 0) + (cpu - old) / span * 100
-        ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:80]
+        ranked = top_rows(sorted(totals.items(), key=lambda kv: kv[1], reverse=True))
         return [{"name": n, "pct": min(100.0, p)} for n, p in ranked]
 
 
@@ -1440,7 +1561,7 @@ class ProcWatch:
 
     # -= Kill every process with this name =-
     def kill(self, name):
-        if not name or name.lower() in self.PROTECTED or name.lower() in self.SKIP:
+        if not name or name.lower() in self.PROTECTED or name.lower() in self.SKIP or name.startswith("svc:"):
             return {"ok": False, "error": "PROTECTED"}
         me = os.getpid()
         killed, denied = 0, 0
@@ -1483,7 +1604,7 @@ class ProcWatch:
         return {"top": top[0], "top_bytes": top[1], "rise": rise[0], "rise_bytes": rise[1],
                 "rise_total": cur.get(rise[0], 0) if rise[0] else 0,
                 "list": [{"name": n, "bytes": b} for n, b in ranked],
-                "all": [{"name": n, "bytes": b, "delta": deltas.get(n, 0), "count": len(self.pids.get(n, []))} for n, b in full[:80]],
+                "all": [{"name": n, "bytes": b, "delta": deltas.get(n, 0), "count": len(self.pids.get(n, []))} for n, b in top_rows(full)],
                 "suspended": frozen}
 
 
@@ -1885,6 +2006,10 @@ class Collector:
         self.fps.table = self.table
         self.book = NameBook()
         self.apps = set()
+        self.services = ServiceMap()
+        self.table.services = self.services
+        self.why = {}
+        STATE["info"] = self.info
         self.nic_cache = (0, None, "-")
         self.cpu_users = CpuWatch()
         self.gpu_users = GpuWatch()
@@ -2113,7 +2238,7 @@ class Collector:
             "obs": self.obs.read(),
             "parsec": self.parsec.read(),
             "hung": self.hangs.read(self.procs.pid_names()),
-            "titles": self.book.read(self.procs.pids, self.table.lead),
+            "titles": {**self.book.read(self.procs.pids, self.table.lead), **self.services.titles(self.procs.pids)},
             "kinds": self.kinds(),
             "admin": is_admin(),
         }
@@ -2123,20 +2248,61 @@ class Collector:
         raw = self.table.raw
         self.apps.update(raw[pid].lower() for pid in self.hangs.windowed if pid in raw)
         self.table.solo = self.apps | {k for k, v in self.book.where.items() if v == "game"}
-        out = {}
+        out, why = {}, {}
         for name in self.procs.pids:
             key = name.lower()
             where = self.book.where.get(key, "")
             if key == ProcTable.SELF.lower():
-                out[name] = "self"
-            elif where == "game" or (key in self.fps.games and where != "win"):
-                out[name] = "game"
+                out[name], why[name] = "self", "SYSMON ITSELF"
+            elif key.startswith("svc:"):
+                out[name], why[name] = "win", "WINDOWS SERVICE"
+            elif where == "game":
+                out[name], why[name] = "game", "INSTALLED IN A GAME LIBRARY"
+            elif key in self.fps.games and where != "win":
+                out[name], why[name] = "game", "DRAWS FRAMES LIKE A GAME"
             elif key in NameBook.KNOWN or key in ProcWatch.PROTECTED or key in ProcWatch.SKIP:
-                out[name] = "win"
+                out[name], why[name] = "win", "CORE WINDOWS PROCESS"
             elif key in self.apps:
-                out[name] = "app"
+                out[name], why[name] = "app", "HAS AN OPEN WINDOW"
+            elif where == "win":
+                out[name], why[name] = "win", "IN THE WINDOWS FOLDER"
             else:
-                out[name] = "win" if where == "win" else "bg"
+                out[name], why[name] = "bg", "NO WINDOW, NOT PART OF WINDOWS"
+        self.why = why
+        return out
+
+    # -= Details for the hover card of one program row =-
+    def info(self, name):
+        table, pids = self.table, list(self.procs.pids.get(name, []))
+        if not pids:
+            return {"name": name, "gone": True}
+        lead = table.lead.get(name)
+        lead = lead if lead in pids else pids[0]
+        out = {"name": name, "kind": self.why.get(name, ""), "count": len(pids), "locked": name.startswith("svc:") or name.lower() in ProcWatch.PROTECTED}
+        helpers = {}
+        for pid in pids:
+            raw = table.raw.get(pid, "")
+            helpers[raw] = helpers.get(raw, 0) + 1
+        out["parts"] = sorted(helpers.items(), key=lambda kv: -kv[1])[:8]
+        born = [table.created.get(pid, 0) for pid in pids if table.created.get(pid)]
+        if born:
+            first = min(born)
+            out["started"] = first / 1e7 - 11644473600 if table.mode == "nt" else first
+        try:
+            proc = psutil.Process(lead)
+            path = proc.exe()
+            out["path"] = path
+            out.update({k.lower(): v for k, v in version_strings(path, ("CompanyName", "ProductName", "FileVersion")).items()})
+        except (psutil.Error, OSError):
+            pass
+        try:
+            out["user"] = psutil.Process(lead).username().split("\\")[-1]
+        except (psutil.Error, OSError):
+            pass
+        if name.startswith("svc:"):
+            svcs = [sv for pid in pids for sv in self.services.by_pid.get(pid, [])]
+            out["services"] = [{"name": n, "display": d, "note": self.services.note(n) if len(svcs) <= 4 else ""} for n, d in svcs[:12]]
+            out["more"] = max(0, len(svcs) - 12)
         return out
 
     # -= Page file use =-
@@ -2201,7 +2367,7 @@ class DemoCollector(Collector):
             "fps": {"fps": int(w(119, 14)), "app": "game.exe", "hz": 240, "status": "on", "apps": [{"name": "game.exe", "fps": int(w(119, 14))}, {"name": "obs64.exe", "fps": int(w(60, 1))}, {"name": "Discord.exe", "fps": int(w(30, 2))}, {"name": "Spotify.exe", "fps": int(w(40, 60)) if self.t % 30 < 12 else 0}]},
             "cpu": {"name": "Ryzen 9 5900X", "load": w(27, 10), "temp": w(61, 3), "tctl": 71, "limit": 95, "throttle": self.t % 40 < 12, "clock": w(4675, 60), "power": w(92.9, 6), "fan": 1000, "cores": 24,
                     "threads": [max(0, w(25, 50)) for _ in range(16)],
-                    "users": [{"name": "game.exe", "pct": w(14, 4)}, {"name": "chrome.exe", "pct": w(5, 3)}, {"name": "Discord.exe", "pct": 2.1}, {"name": "Spotify.exe", "pct": 1.2}, {"name": "explorer.exe", "pct": 0.4}, {"name": "svchost.exe", "pct": 0.3}]},
+                    "users": [{"name": "game.exe", "pct": w(14, 4)}, {"name": "chrome.exe", "pct": w(5, 3)}, {"name": "Discord.exe", "pct": 2.1}, {"name": "Spotify.exe", "pct": 1.2}, {"name": "explorer.exe", "pct": 0.4}, {"name": "svc:dps", "pct": 0.3}]},
             "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": w(92, 2), "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "fan_pct": w(62, 4), "mem_clock": 2000,
                     "limits": ["POWER"] if self.t % 40 >= 12 else ["POWER", "THERMAL"], "throttle": self.t % 40 < 12, "vram_used": 5943, "vram_total": 16368,
                     "users": [{"name": "game.exe", "pct": w(88, 6), "vram": 4.1 * 2**30}, {"name": "dwm.exe", "pct": 3.2, "vram": 310 * 2**20}, {"name": "chrome.exe", "pct": 1.4, "vram": 520 * 2**20}, {"name": "Discord.exe", "pct": 0.6, "vram": 140 * 2**20}]},
@@ -2209,7 +2375,7 @@ class DemoCollector(Collector):
             "self": {"cpu": w(1.6, 0.4), "mem": 412 * 2**20, "ms": w(62, 8)},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
                     "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("MerSysmon.exe", 96))], "suspended": ["Spotify.exe"],
-                    "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svchost.exe", 1450, 0, 78), ("MerSysmon.exe", 210, 0, 9))]},
+                    "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svc:dps", 96, 0, 1), ("svc:wuauserv", 61, 0, 1), ("svc:audiosrv", 24, 0, 1), ("svc:other", 410, 0, 52), ("MerSysmon.exe", 210, 0, 9))]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1],
                     "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1), "loss": 0}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8), "loss": 3.4 if self.t % 40 < 15 else 0}],
                     "users_status": "on",
@@ -2217,8 +2383,9 @@ class DemoCollector(Collector):
                               ("chrome.exe", w(2e5, 1e5), w(2e4, 1e4)), ("Discord.exe", w(3e4, 2e4), w(5e4, 3e4)), ("Spotify.exe", w(4e4, 3e4), 800), ("svchost.exe", 1200, 600))]},
             "admin": False,
             "hung": [{"name": "Discord.exe", "secs": int(self.t % 60 / 2)}] if self.t % 120 < 60 else [],
-            "titles": {"chrome.exe": "Google Chrome", "explorer.exe": "Windows Explorer", "steamwebhelper.exe": "Steam Client WebHelper", "dwm.exe": "Desktop Window Manager", "MerSysmon.exe": "MerSysmon"},
-            "kinds": {"game.exe": "game", "chrome.exe": "app", "Discord.exe": "app", "Spotify.exe": "app", "explorer.exe": "app", "steam.exe": "app", "steamwebhelper.exe": "bg",
+            "titles": {"chrome.exe": "Google Chrome", "explorer.exe": "Windows Explorer", "steamwebhelper.exe": "Steam Client WebHelper", "dwm.exe": "Desktop Window Manager", "MerSysmon.exe": "MerSysmon", "svc:dps": "Diagnostic Policy Service", "svc:wuauserv": "Windows Update",
+                       "svc:audiosrv": "Windows Audio", "svc:other": "Other small services"},
+            "kinds": {"svc:dps": "win", "svc:wuauserv": "win", "svc:audiosrv": "win", "svc:other": "win", "game.exe": "game", "chrome.exe": "app", "Discord.exe": "app", "Spotify.exe": "app", "explorer.exe": "app", "steam.exe": "app", "steamwebhelper.exe": "bg",
                       "MsMpEng.exe": "bg", "dwm.exe": "win", "svchost.exe": "win", "MerSysmon.exe": "self"},
             "parsec": {"status": "on", "watch": ["Friend"], "checked": time.time() - 12,
                        "up": [{"user": "Friend", "host": "FRIEND-PC"}] if self.t % 80 < 50 else [],
@@ -2673,6 +2840,17 @@ def restart_app():
 
 # --== HTTP SERVER ==--
 
+# -= Hover card details for demo mode =-
+def demo_info(name):
+    if name.startswith("svc:"):
+        return {"name": name, "kind": "WINDOWS SERVICE", "count": 1, "locked": True, "parts": [["svchost.exe", 1]], "started": time.time() - 8000,
+                "path": "C:\\Windows\\System32\\svchost.exe", "companyname": "Microsoft Corporation", "fileversion": "10.0.19041.5794", "user": "SYSTEM",
+                "services": [{"name": "DPS", "display": "Diagnostic Policy Service", "note": "The Diagnostic Policy Service enables problem detection, troubleshooting and resolution for Windows components."}], "more": 0}
+    return {"name": name, "kind": "HAS AN OPEN WINDOW", "count": 6, "locked": False, "parts": [[name, 4], ["conhost.exe", 2]], "started": time.time() - 3600,
+            "path": f"C:\\Users\\user\\AppData\\Local\\Programs\\{name.rsplit('.', 1)[0]}\\{name}", "companyname": "Example Inc.", "productname": name.rsplit(".", 1)[0],
+            "fileversion": "1.2.3", "user": "user"}
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(UI_DIR), **kwargs)
@@ -2682,6 +2860,22 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/stats"):
             with STATE["lock"]:
                 body = json.dumps(STATE["stats"]).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/api/info"):
+            from urllib.parse import parse_qs, urlparse
+            name = (parse_qs(urlparse(self.path).query).get("name") or [""])[0]
+            info = STATE.get("info")
+            try:
+                data = info(name) if info else demo_info(name)
+            except Exception as err:
+                log(f"INFO FAILED for {name}: {err!r}")
+                data = {"name": name, "error": str(err)}
+            body = json.dumps(data).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")

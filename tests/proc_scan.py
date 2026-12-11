@@ -1,6 +1,8 @@
 import os
 import sys
 import time
+import threading
+from types import SimpleNamespace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -83,3 +85,25 @@ for pid, row in table.rows.items():
     if row[0] != table.raw.get(pid):
         live.setdefault(row[0], set()).add(table.raw.get(pid))
 print("LIVE GROUPS", {k: sorted(v) for k, v in live.items()})
+
+svc = monitor.ServiceMap.__new__(monitor.ServiceMap)
+svc.by_pid, svc.named, svc.notes, svc.lock = {}, set(), {}, threading.Lock()
+svc.by_pid = svc.scan()
+print("SERVICE HOSTS", len(svc.by_pid), "services", sum(len(v) for v in svc.by_pid.values()))
+assert sum(len(v) for v in svc.by_pid.values()) >= 20, svc.by_pid
+host = next(pid for pid, v in svc.by_pid.items() if any(n.lower() == "eventlog" for n, _ in v))
+print("EVENTLOG HOST", host, svc.by_pid[host], "NOTE", svc.note("EventLog")[:80])
+assert svc.note("EventLog"), "no service description"
+print("TITLES", svc.titles(["svc:" + svc.by_pid[host][0][0].lower(), "svc:other"]))
+print("VERSION", monitor.version_strings(os.path.expandvars(r"%SystemRoot%\explorer.exe"), ("CompanyName", "FileVersion")))
+table.services = svc
+table.scan()
+watch = monitor.ProcWatch()
+watch.snapshot(table)
+svc_rows = sorted(n for n in watch.pids if n.startswith("svc:"))
+print("SERVICE ROWS", svc_rows)
+assert svc_rows and "svchost.exe" not in watch.pids, list(watch.pids)
+assert watch.kill(svc_rows[0])["error"] == "PROTECTED"
+c = SimpleNamespace(table=table, procs=watch, why={}, services=svc)
+for name in (svc_rows[0], "explorer.exe" if "explorer.exe" in watch.pids else next(iter(watch.pids))):
+    print("INFO", monitor.Collector.info(c, name))
