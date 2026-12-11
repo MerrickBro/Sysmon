@@ -189,12 +189,14 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .disk .bar { height: 18px; }
 .disk .v { text-align: right; }
 .disk .k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.disk-sub { grid-column: 2 / 4; font-size: 18px; color: var(--dim); line-height: 1.1; display: flex; gap: 14px; white-space: nowrap; }
-.disk-sub .cap { flex: 1; }
-.disk-sub b { font-weight: normal; color: var(--muted); }
-.disk-sub b.busy { color: var(--ok); }
-.disk-sub b.warn { color: var(--warn); }
-.disk-sub b.hot { color: var(--hot); }
+.disk-sub { grid-column: 2 / 4; font-size: 17px; color: var(--dim); line-height: 1.1; white-space: nowrap; display: grid; grid-template-columns: 1fr auto 4ch auto 7ch auto 7ch; column-gap: 5px; overflow: hidden; }
+.disk-sub .lbl { margin-left: 8px; }
+.disk-sub b { font-weight: normal; color: var(--muted); text-align: right; }
+.disk-sub b.busy, .disk .k.busy { color: var(--ok); }
+.disk-sub b.warn, .disk .k.warn { color: var(--warn); }
+.disk-sub b.hot, .disk .k.hot { color: var(--hot); }
+.disk .k { color: var(--dim); transition: color 0.3s; }
+.disk .k.busy, .disk .k.warn, .disk .k.hot { text-shadow: 0 0 10px currentColor; }
 
 /* --== TOAST ==-- */
 #toast {
