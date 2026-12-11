@@ -291,6 +291,38 @@ function tickClock() {
   setText($("#day"), DAYS[d.getDay()]);
 }
 
+// -= Clock style duration from ms =-
+function clockDur(ms) {
+  const t = Math.floor((ms || 0) / 1000);
+  return `${Math.floor(t / 3600)}:${pad(Math.floor((t % 3600) / 60))}:${pad(t % 60)}`;
+}
+
+// -= Level class for a missed frame percent =-
+const lagLvl = (pct) => (pct >= 2 ? "hot" : pct >= 0.5 ? "warn" : "");
+
+// -= OBS state text and class =-
+function obsState(o) {
+  if (o?.status === "auth") return ["WRONG PASSWORD", "warn"];
+  if (o.reconnecting) return ["RECONNECTING", "warn"];
+  if (o.live) return [`● LIVE ${clockDur(o.live_ms)}`, "hot"];
+  if (o.rec) return [o.paused ? `● PAUSED ${clockDur(o.rec_ms)}` : `● REC ${clockDur(o.rec_ms)}`, o.paused ? "warn" : "hot"];
+  return ["READY", "ok"];
+}
+
+// -= OBS rows in the clock panel =-
+function renderObs(o) {
+  const on = o?.status === "on", show = on || o?.status === "auth";
+  $(".clock-side").classList.toggle("obs", show);
+  if (!show) return;
+  const [txt, cls] = obsState(o);
+  const st = $("#obs-state");
+  setText(st, txt);
+  st.className = `v ${cls}`;
+  const html = (el, h) => { if (el._html !== h) { el.innerHTML = h; el._html = h; } };
+  html($("#obs-lag"), on ? `R <b class="${lagLvl(o.render_pct)}">${fix(o.render)}</b> // E <b class="${lagLvl(o.encode_pct)}">${fix(o.encode)}</b>` : "-");
+  html($("#obs-drop"), on && o.live ? `<b class="${lagLvl(o.drop_pct)}">${fix(o.drop)} (${fix(o.drop_pct, 1)}%)</b>` : '<b class="dim">NOT LIVE</b>');
+}
+
 // -= Uptime string =-
 function uptime(sec) {
   if (sec == null) return "-";
@@ -454,6 +486,9 @@ function recordLong(s) {
   pushLong("gpu.load", g.load); pushLong("gpu.temp", g.temp); pushLong("gpu.clock", g.clock); pushLong("gpu.power", g.power);
   pushLong("gpu.hot", g.hotspot); pushLong("gpu.fan", g.fan_pct); pushLong("gpu.mem", g.mem_clock);
   pushLong("net.down", n.down); pushLong("net.up", n.up);
+  const o = s.obs?.status === "on" ? s.obs : {};
+  pushLong("obs.render", o.render_ps); pushLong("obs.encode", o.encode_ps); pushLong("obs.drop", o.drop_ps);
+  pushLong("obs.kbps", o.kbps); pushLong("obs.cpu", o.cpu); pushLong("obs.frame", o.frame_ms);
   const r = s.ram || {};
   pushLong("ram.load", r.load); pushLong("ram.used", r.used); pushLong("ram.swap", r.swap_used);
   (n.ping || []).forEach((p) => pushLong(`ping.${p.name}`, p.ms));
@@ -534,6 +569,7 @@ function render(s) {
   scrollPhase = 0;
   if (!(typeof detailOpen === "function" && detailOpen())) drawGraphs(f.hz);
   renderAlerts(s);
+  renderObs(s.obs);
   if (typeof updateSmoke === "function") updateSmoke(s);
   recordLong(s);
   lastStats = s;

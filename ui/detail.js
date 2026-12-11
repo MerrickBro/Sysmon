@@ -59,6 +59,7 @@ const DETAIL = {
     ],
   }),
   ram: (s) => ramSpec(s),
+  obs: (s) => obsSpec(s.obs || {}),
   alerts: () => ({ title: "> ALERT LOG", sensors: null, log: true, cards: [] }),
 };
 
@@ -70,6 +71,42 @@ function netProcs(n) {
   return {
     head: ["DOWN", "UP"], empty,
     list: list.map((x) => ({ name: x.name, pct: ((x.down + x.up) / top) * 100, v: rate(x.down).join(" ").replace("/s", ""), x: rate(x.up).join(" ").replace("/s", "") })),
+  };
+}
+
+// -= OBS view: lag graphs and session totals =-
+function obsSpec(o) {
+  const on = o.status === "on";
+  const ps = (v) => `${fix(v, v && v < 10 ? 1 : 0)} /s`;
+  const pc = (n, p) => (on ? `${fix(n)} (${fix(p, 2)}%)` : "-");
+  const since = o.live ? "SINCE GOING LIVE" : o.rec ? "SINCE RECORDING STARTED" : "SINCE OBS STARTED";
+  return {
+    title: `> OBS :: ${on || o.status === "auth" ? obsState(o)[0] : "NOT CONNECTED"}`,
+    sensors: null,
+    layout: "six",
+    procs: {
+      title: since,
+      empty: { auth: "OBS REJECTED THE PASSWORD // SET IT IN SETTINGS > SOURCES" }[o.status] || "OBS IS NOT OPEN OR ITS WEBSOCKET SERVER IS OFF (TOOLS > WEBSOCKET SERVER SETTINGS)",
+      info: on ? [
+        ["LIVE", o.live ? clockDur(o.live_ms) : "OFF", o.live ? "hot" : ""],
+        ["RECORDING", o.rec ? clockDur(o.rec_ms) : "OFF", o.rec ? "hot" : ""],
+        ["RENDER LAG", pc(o.render, o.render_pct), lagLvl(o.render_pct)],
+        ["ENCODE LAG", pc(o.encode, o.encode_pct), lagLvl(o.encode_pct)],
+        ["NETWORK DROPS", o.live ? pc(o.drop, o.drop_pct) : "NOT LIVE", lagLvl(o.drop_pct)],
+        ["CONGESTION", o.live ? `${fix(o.congestion)}%` : "-", o.congestion >= 50 ? "hot" : o.congestion >= 10 ? "warn" : ""],
+        ["OBS FPS", fix(o.fps, 1), ""],
+        ["OBS MEMORY", bytes(o.mem), ""],
+        ["DISK FREE", bytes(o.disk_free), ""],
+      ] : [],
+    },
+    cards: [
+      { k: "RENDER LAG", key: "obs.render", fmt: ps, mm: "", c: "--warn" },
+      { k: "ENCODE LAG", key: "obs.encode", fmt: ps, mm: "", c: "--hot" },
+      { k: "NETWORK DROPS", key: "obs.drop", fmt: ps, mm: "", c: "--up" },
+      { k: "BITRATE", key: "obs.kbps", fmt: (v) => `${fix(v)} kb/s`, c: "--ok" },
+      { k: "OBS CPU", key: "obs.cpu", fmt: (v) => `${fix(v, 1)}%`, c: "--text" },
+      { k: "RENDER TIME", key: "obs.frame", fmt: (v) => `${fix(v, 1)} ms`, c: "--text", mm: on ? `${fix(o.fps)} FPS` : "" },
+    ],
   };
 }
 
@@ -451,6 +488,7 @@ function onPanelClick(e) {
   if (e.target.closest("#gpu")) return openDetail("gpu");
   if (e.target.closest(".p-net")) return openDetail("net");
   if (e.target.closest(".p-ram")) return openDetail("ram");
+  if (e.target.closest(".clock-side.obs")) return openDetail("obs");
 }
 
 

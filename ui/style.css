@@ -120,6 +120,12 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .clock-side { flex: 1; display: flex; flex-direction: column; gap: 10px; font-size: 26px; min-width: 0; white-space: nowrap; }
 .clock-side .k { flex: none; width: 96px; }
 .clock-side .v { flex: 1; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.clock-side .obs-row { display: none; }
+.clock-side.obs { gap: 6px; cursor: pointer; }
+.clock-side.obs .hw-row { display: none; }
+.clock-side.obs .obs-row { display: flex; }
+.clock-side .obs-row .k { width: auto; }
+.clock-side .obs-row b { font-weight: normal; }
 
 /* --== FPS ==-- */
 .p-fps { display: flex; gap: 34px; align-items: center; }
@@ -345,7 +351,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
   font: inherit; font-size: 20px; color: var(--bright); background: #05090e; border: 2px solid var(--frame); padding: 4px 10px; outline: none;
 }
 #settings input:focus, #settings select:focus { border-color: var(--text); box-shadow: 0 0 12px -4px var(--text); }
-#settings input[type="text"] { width: 300px; }
+#settings input[type="text"], #settings input[type="password"] { width: 300px; }
 #settings select { width: 300px; }
 #settings button { cursor: pointer; }
 #settings button:hover { color: var(--ok); border-color: #4a5560; }
@@ -386,3 +392,6 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-grid .lr.live { color: var(--hot); }
 #d-grid .lr span:nth-child(2) { color: var(--bright); }
 #d-grid .lr.live span { color: var(--hot); }
+.clock-side .obs-row .hot { color: var(--hot); }
+.clock-side .obs-row .warn { color: var(--warn); }
+.clock-side .obs-row .ok { color: var(--ok); }
