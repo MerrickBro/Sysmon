@@ -1,0 +1,43 @@
+import os
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import monitor
+import psutil
+
+# --== NT PROCESS SCAN CHECK ==--
+
+logs = []
+monitor.log = logs.append
+table = monitor.ProcTable()
+assert table.nt, "NT scan not available"
+table.scan()
+table.scan()
+assert table.mode == "nt", logs
+assert os.getpid() in table.own, "own pid missing"
+ok, bad = 0, []
+for proc in psutil.process_iter(["name", "ppid"]):
+    row = table.rows.get(proc.pid)
+    if not row or proc.pid in table.own or not proc.info["name"]:
+        continue
+    if row[0].lower() == proc.info["name"].lower() and table.parents.get(proc.pid) == proc.info["ppid"]:
+        ok += 1
+    else:
+        bad.append((proc.pid, row[0], table.parents.get(proc.pid), proc.info))
+print("MISMATCHES", bad)
+assert ok > 20 and len(bad) <= max(3, ok // 20), (ok, bad)
+t0 = time.perf_counter()
+for _ in range(20):
+    table.scan()
+print(f"NT SCAN OK: {len(table.rows)} processes, {ok} match psutil, {(time.perf_counter() - t0) / 20 * 1000:.1f} ms per scan")
+
+table.nt_scan = lambda: (_ for _ in ()).throw(MemoryError())
+table.scan()
+assert table.mode == "psutil" and table.nt and table.retry[1] == 1, logs
+del table.nt_scan
+table.retry = (0, 1)
+table.scan()
+assert table.mode == "nt" and table.retry == (0, 0), logs
+print("NT SCAN RECOVERS AFTER A FAILURE")
