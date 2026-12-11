@@ -1060,6 +1060,7 @@ class ProcWatch:
         self.samples = deque()
         self.pids = {}
         self.frozen = None
+        self.rise, self.deltas, self.rise_at = (None, 0), {}, 0
 
     # -= RAM per program name =-
     def snapshot(self, table):
@@ -1120,12 +1121,14 @@ class ProcWatch:
             self.samples.popleft()
         top = max(cur.items(), key=lambda kv: kv[1], default=(None, 0))
         old_t, old = self.samples[0]
-        rise = (None, 0)
-        if now - old_t >= self.window - 0.5:
+        if now - self.rise_at >= self.window - 0.25 and now - old_t >= self.window - 0.5:
+            rise = (None, 0)
             for name, used in cur.items():
                 delta = used - old.get(name, 0)
                 if delta > rise[1]:
                     rise = (name, delta)
+            self.rise, self.deltas, self.rise_at = rise, {n: b - old.get(n, b) for n, b in cur.items()}, now
+        rise, deltas = self.rise, self.deltas
         full = sorted(cur.items(), key=lambda kv: kv[1], reverse=True)
         ranked = full[:6]
         shown = {n for n, _ in ranked} | ({rise[0]} if rise[0] else set())
@@ -1133,7 +1136,7 @@ class ProcWatch:
         return {"top": top[0], "top_bytes": top[1], "rise": rise[0], "rise_bytes": rise[1],
                 "rise_total": cur.get(rise[0], 0) if rise[0] else 0,
                 "list": [{"name": n, "bytes": b} for n, b in ranked],
-                "all": [{"name": n, "bytes": b, "delta": b - old.get(n, b), "count": len(self.pids.get(n, []))} for n, b in full[:30]],
+                "all": [{"name": n, "bytes": b, "delta": deltas.get(n, 0), "count": len(self.pids.get(n, []))} for n, b in full[:30]],
                 "suspended": frozen}
 
 
@@ -1160,6 +1163,7 @@ class Collector:
         self.sensors = {}
         self.disk_prev = None
         self.lhm_hw = []
+        self.net_rate = (0.0, 0.0)
         psutil.cpu_percent(None)
 
     # -= Choose network adapter =-
@@ -1180,12 +1184,15 @@ class Collector:
             return {}
         c = counters[nic]
         now = time.time()
-        down = up = 0.0
-        if self.net_prev and self.net_prev[0] == nic:
-            dt = max(now - self.net_prev[1], 0.001)
+        down, up = self.net_rate
+        if not self.net_prev or self.net_prev[0] != nic:
+            self.net_prev = (nic, now, c.bytes_recv, c.bytes_sent)
+        elif now - self.net_prev[1] >= 0.97:
+            dt = now - self.net_prev[1]
             down = max(c.bytes_recv - self.net_prev[2], 0) / dt
             up = max(c.bytes_sent - self.net_prev[3], 0) / dt
-        self.net_prev = (nic, now, c.bytes_recv, c.bytes_sent)
+            self.net_rate = (down, up)
+            self.net_prev = (nic, now, c.bytes_recv, c.bytes_sent)
         self.net_users.set_nic(nic)
         ip = next((a.address for a in psutil.net_if_addrs().get(nic, []) if a.family == socket.AF_INET), "-")
         self.last_ip = ip if ip != "-" else None
