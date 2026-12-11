@@ -972,6 +972,13 @@ class GpuWatch:
 # --== FPS (PRESENTMON) ==--
 
 class FpsReader:
+    UI_APPS = {"spotify.exe", "discord.exe", "claude.exe", "opera.exe", "opera_gx.exe", "chrome.exe", "msedge.exe", "firefox.exe",
+               "brave.exe", "vivaldi.exe", "msedgewebview2.exe", "githubdesktop.exe", "explorer.exe", "obs64.exe", "emeet studio.exe",
+               "code.exe", "steamwebhelper.exe", "steam.exe", "textinputhost.exe", "applicationframehost.exe", "searchhost.exe",
+               "searchapp.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe", "nvidia overlay.exe", "parsecd.exe",
+               "voicemoddesktop.exe", "slack.exe", "teams.exe", "ms-teams.exe", "notepad.exe", "windowsterminal.exe", "sysmon.exe",
+               "epicgameslauncher.exe", "battle.net.exe", "riotclientux.exe", "epicwebhelper.exe", "lghub.exe", "icue.exe"}
+
     def __init__(self, exe):
         self.exe = exe
         self.frames = {}
@@ -988,6 +995,7 @@ class FpsReader:
         self.last = (0, (None, None))
         self.pin = None
         self.counts = {}
+        self.lead = (None, 0)
 
     # -= Locate PresentMon =-
     def find(self):
@@ -1141,17 +1149,35 @@ class FpsReader:
             pid = max(mine, key=mine.get)
         elif self.pin and any(n.lower() == self.pin for n, _ in self.seen.values()):
             return 0, next(n for n, _ in self.seen.values() if n.lower() == self.pin)
-        elif self.focus in self.seen:
-            pid = self.focus
-        elif self.shown in counts:
-            pid = self.shown
         elif counts:
-            pid = max(counts, key=counts.get)
+            pid = self.auto(counts, now)
         else:
             return None, None
         self.shown = pid
         return round(counts.get(pid, 0)), self.seen[pid][0]
 
+
+    # -= Rank a candidate: focused game, any game, focused app, OBS, anything else =-
+    def rank(self, pid, counts):
+        name = self.seen[pid][0].lower()
+        game = name not in self.UI_APPS and counts[pid] >= 5
+        focused = pid == self.focus
+        tier = 4 if game and focused else 3 if game else 2 if focused else 1 if name == "obs64.exe" else 0
+        return tier, counts[pid]
+
+    # -= Automatic pick, switching only when a better tier holds for 2 s =-
+    def auto(self, counts, now):
+        best = max(counts, key=lambda p: self.rank(p, counts))
+        cur = self.shown if self.shown in counts else None
+        if cur is None or best == cur:
+            self.lead = (None, 0)
+            return best
+        if self.rank(best, counts)[0] <= self.rank(cur, counts)[0]:
+            self.lead = (None, 0)
+            return cur
+        if self.lead[0] != best:
+            self.lead = (best, now)
+        return best if now - self.lead[1] >= 2 else cur
 
     # -= Apps presenting frames right now, busiest first =-
     def apps(self):
@@ -1855,7 +1881,7 @@ class Collector:
             "lhm": bool(lhm),
             "host": {"board": cfg["board_label"] or (board_hw["name"] if board_hw else self.names["board"]),
                      "board_temp": board_temp, "hostname": socket.gethostname(), "uptime": uptime},
-            "fps": {"fps": fps, "app": fps_app, "hz": hz, "status": self.fps.status, "pin": self.fps.pin},
+            "fps": {"fps": fps, "app": fps_app, "hz": hz, "status": self.fps.status, "pin": self.fps.pin, "apps": self.fps.apps()},
             "cpu": {**cpu, "threads": psutil.cpu_percent(None, percpu=True), "users": cpu_users},
             "gpu": {**gpu, "users": gpu_users} if gpu else None,
             "ram": {"load": mem.percent, "used": mem.used, "free": mem.available,
@@ -1925,7 +1951,7 @@ class DemoCollector(Collector):
         return {
             "ok": True, "lhm": True,
             "host": {"board": "ASUS ROG STRIX B550-XE", "board_temp": 42, "hostname": "MERRICK-PC", "uptime": 3600 * 5 + self.t},
-            "fps": {"fps": int(w(119, 14)), "app": "game.exe", "hz": 240, "status": "on"},
+            "fps": {"fps": int(w(119, 14)), "app": "game.exe", "hz": 240, "status": "on", "apps": [{"name": "game.exe", "fps": int(w(119, 14))}, {"name": "obs64.exe", "fps": int(w(60, 1))}, {"name": "Discord.exe", "fps": int(w(30, 2))}, {"name": "Spotify.exe", "fps": int(w(40, 60)) if self.t % 30 < 12 else 0}]},
             "cpu": {"name": "Ryzen 9 5900X", "load": w(27, 10), "temp": w(61, 3), "tctl": 71, "limit": 95, "throttle": self.t % 40 < 12, "clock": w(4675, 60), "power": w(92.9, 6), "fan": 1000, "cores": 24,
                     "threads": [max(0, w(25, 50)) for _ in range(16)],
                     "users": [{"name": "game.exe", "pct": w(14, 4)}, {"name": "chrome.exe", "pct": w(5, 3)}, {"name": "Discord.exe", "pct": 2.1}, {"name": "Spotify.exe", "pct": 1.2}, {"name": "explorer.exe", "pct": 0.4}, {"name": "svchost.exe", "pct": 0.3}]},
@@ -2106,6 +2132,9 @@ def flatten(s):
            "net.down": n.get("down"), "net.up": n.get("up"),
            "ram.load": r.get("load"), "ram.used": r.get("used"), "ram.swap": r.get("swap_used"),
            "fps": (s.get("fps") or {}).get("fps")}
+    for a in ((s.get("fps") or {}).get("apps") or [])[:8]:
+        if a.get("fps", 0) >= 1:
+            out[f"fpsapp.{a['name']}"] = a["fps"]
     for p in n.get("ping") or []:
         out[f"ping.{p['name']}"] = p.get("ms")
     o = s.get("obs") or {}
@@ -2174,6 +2203,8 @@ class History:
                 arr.append(done.get(k))
                 arr.extend([None] * gap)
                 del arr[:-n]
+                if k.startswith("fpsapp.") and not any(x is not None for x in arr):
+                    del t["series"][k]
             t["acc"] = {}
         t["cur"] = b
 

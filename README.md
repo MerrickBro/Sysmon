@@ -38,6 +38,8 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 
 ## --== Panels ==--
 
+- Click the FPS panel for a graph per app drawing frames (top 5, with average and 1% low), plus the followed one. Per-app FPS is kept in history, so every range works.
+- Auto FPS source: a game you have focused, then any game, then the focused app, then OBS. Spotify, Discord, browsers, launchers, OBS and similar apps only count as games if nothing else is drawing frames. It switches only after the better choice holds for 2 seconds. Click the app name to pin one instead.
 - Click CPU, GPU, RAM, NET or a drive for a full-screen detail view with 10 minute graphs (min / max) and every LHM sensor for that part. Click or `Esc` to go back.
 - CPU, GPU and RAM views list every program's usage. Click a program twice to kill it; the list holds its order while the mouse is over it or a kill is armed.
 - RAM view has a memory map: each block is a slice of RAM, colored by program. Hover a program to light up its blocks.

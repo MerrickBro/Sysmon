@@ -60,6 +60,7 @@ const DETAIL = {
   }),
   ram: (s) => ramSpec(s),
   obs: (s) => obsSpec(s.obs || {}),
+  fps: (s) => fpsSpec(s),
   alerts: () => ({ title: "> ALERT LOG", sensors: null, log: true, cards: [] }),
   parsec: (s) => ({ title: `> PARSEC${s.parsec?.up?.length ? ` :: ${s.parsec.up.map((u) => u.user.toUpperCase()).join(", ")} ON` : ""}`, sensors: null, log: true, custom: () => renderParsec(s.parsec || {}), cards: [] }),
 };
@@ -72,6 +73,38 @@ function netProcs(n) {
   return {
     head: ["DOWN", "UP"], empty,
     list: list.map((x) => ({ name: x.name, pct: ((x.down + x.up) / top) * 100, v: rate(x.down).join(" ").replace("/s", ""), x: rate(x.up).join(" ").replace("/s", "") })),
+  };
+}
+
+// -= FPS view: the followed app, then one graph per app drawing frames =-
+const FPS_COLORS = ["--ok", "--text", "--up", "--warn", "--hot", "--bright", "--muted", "--ok"];
+function fpsSpec(s) {
+  const f = s.fps || {}, live = f.apps || [];
+  const keys = new Set(live.filter((a) => a.fps >= 1).map((a) => `fpsapp.${a.name}`));
+  for (const k of Object.keys(long)) if (k.startsWith("fpsapp.")) keys.add(k);
+  if (histData?.range === detailRange) for (const k of Object.keys(histData.series)) if (k.startsWith("fpsapp.") && histData.series[k].some((v) => v != null)) keys.add(k);
+  const now = Object.fromEntries(live.map((a) => [a.name, a.fps]));
+  const apps = [...keys].map((k) => k.slice(7)).sort((a, b) => (now[b] ?? -1) - (now[a] ?? -1)).slice(0, 5);
+  const fmt = (v) => `${fix(v)} FPS`;
+  const stats = (k) => {
+    const v = (srcOf(k)[0] || []).filter((x) => x != null && x > 0).sort((a, b) => a - b);
+    if (!v.length) return "-";
+    const avg = v.reduce((a, b) => a + b, 0) / v.length, low = v[Math.floor(v.length * 0.01)];
+    return `AVG ${fix(avg)} 1% ${fix(low)}`;
+  };
+  return {
+    title: `> FPS :: ${f.app ? `${f.app.toUpperCase()}${f.pin ? " // PINNED" : " // AUTO"}` : "NO FRAMES"}`,
+    sensors: null,
+    layout: "six",
+    procs: {
+      title: "APPS DRAWING FRAMES",
+      empty: { missing: "PRESENTMON NOT FOUND", admin: "RUN SYSMON AS ADMIN FOR FPS", error: "PRESENTMON FAILED" }[f.status] || "NO APPS DRAWING FRAMES",
+      info: live.map((a) => [prog(a.name), `${fix(a.fps)} FPS`, a.name === f.app ? "ok" : ""]),
+    },
+    cards: [
+      { k: f.pin ? "PINNED" : "AUTO", key: "fps", fmt, c: "--ok", mm: stats("fps") },
+      ...apps.map((name, i) => ({ k: prog(name), key: `fpsapp.${name}`, fmt, c: FPS_COLORS[(i + 1) % FPS_COLORS.length], mm: stats(`fpsapp.${name}`), now: now[name] != null ? fmt(now[name]) : "IDLE" })),
+    ],
   };
 }
 
@@ -533,6 +566,7 @@ function onPanelClick(e) {
   if (e.target.closest(".p-net")) return openDetail("net");
   if (e.target.closest(".p-ram")) return openDetail("ram");
   if (e.target.closest(".clock-side.obs")) return openDetail("obs");
+  if (e.target.closest(".p-fps") && !e.target.closest("#fps-app, #fps-pick")) return openDetail("fps");
 }
 
 
