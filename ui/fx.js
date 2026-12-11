@@ -31,8 +31,7 @@ function updateSmoke(s) {
   add($(".p-ram"), heat(s.ram?.load, (a.ram ?? 90) - 10, a.ram ?? 90), false);
   const rows = $("#disks").children;
   (s.disks || []).forEach((d, i) => {
-    const full = a.disk_full ?? 97;
-    if (rows[i]) add($(".bar", rows[i]), heat(d.pct, full - 7, full), false);
+    if (rows[i]) add($(".bar", rows[i]), heat(d.active, 50, 95), false);
   });
 }
 
