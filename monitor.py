@@ -652,9 +652,10 @@ class FpsReader:
             now = time.time()
             with self.lock:
                 self.names[pid] = app
-                q = self.frames.setdefault(pid, deque())
-                q.append(now)
-                while q and now - q[0] > 1.0:
+                key = (pid, rec.get("swapchainaddress", ""))
+                q = self.frames.setdefault(key, deque())
+                q.append((now, ms))
+                while len(q) > 2000 or (q and now - q[0][0] > 2.0):
                     q.popleft()
         self.status = "exited"
         err = (proc.stderr.read() or "").strip().replace("\n", " | ")
@@ -694,19 +695,32 @@ class FpsReader:
             self.focus = fg
         counts = {}
         with self.lock:
-            for pid, q in list(self.frames.items()):
-                while q and now - q[0] > 1.0:
+            for key, q in list(self.frames.items()):
+                while q and now - q[0][0] > 2.0:
                     q.popleft()
                 if not q:
-                    del self.frames[pid]
-                    self.names.pop(pid, None)
-                elif pid not in own:
-                    counts[pid] = len(q)
+                    del self.frames[key]
+                    continue
+                pid = key[0]
+                if pid in own:
+                    continue
+                total, n = 0.0, 0
+                for _, ms in reversed(q):
+                    total += ms
+                    n += 1
+                    if total >= 1000:
+                        break
+                fps = n * 1000 / total if total else 0
+                counts[pid] = max(counts.get(pid, 0), fps)
+            live = {k[0] for k in self.frames}
+            for pid in list(self.names):
+                if pid not in live:
+                    del self.names[pid]
             names = dict(self.names)
         if not counts:
             return None, None
         pid = self.focus if self.focus in counts else max(counts, key=counts.get)
-        return counts[pid], names.get(pid, "?")
+        return round(counts[pid]), names.get(pid, "?")
 
 
 # --== RAM CONSUMERS ==--
