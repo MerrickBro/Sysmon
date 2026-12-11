@@ -4,7 +4,7 @@ const FX_MAX = 260;
 const fx = { cv: null, ctx: null, parts: [], emit: [], drawn: false, last: 0 };
 const SMOKE = ["#33383d", "#4a5158", "#5d6670", "#7a8794"];
 const EMBER = ["#ffb0c0", "#ffe0b0"];
-const SPARK = ["#ffffff", "#b0ffe0", "#b0e0ff", "#ffe0b0"];
+const SPARK = ["#ffffff", "#ffffff", "#e0fff4", "#b0ffe0", "#d8f0ff", "#fff0d8"];
 const jumps = {};
 
 
@@ -86,15 +86,15 @@ function spawn(dt) {
   }
 }
 
-// -= Bright burst out of a box's top right corner =-
+// -= Bright burst out of a box's top left corner =-
 function burst(b) {
-  const x = b.x + b.w - 2, y = b.y + 2;
-  fx.parts.push({ x, y, vx: 0, vy: 0, size: 20, grow: 140, life: 0, max: 0.32, color: "#ffffff", alpha: 0.9, wob: 0, flash: true });
-  for (let i = 0; i < 46 && fx.parts.length < FX_MAX + 60; i++) {
-    const a = Math.PI * (0.5 + Math.random() * 1.1), sp = 120 + Math.random() * 260;
+  const x = b.x + 2, y = b.y + 2;
+  fx.parts.push({ x, y, vx: 0, vy: 0, size: 40, grow: 160, life: 0, max: 0.45, color: "#ffffff", alpha: 1, wob: 0, flash: true });
+  for (let i = 0; i < 64 && fx.parts.length < FX_MAX + 60; i++) {
+    const a = Math.PI * (-0.6 + Math.random() * 1.1), sp = 150 + Math.random() * 320;
     fx.parts.push({
       x, y, vx: Math.cos(a) * sp, vy: -Math.sin(a) * sp * 0.8, g: 380,
-      size: Math.random() < 0.35 ? 6 : 4, grow: -4, life: 0, max: 0.45 + Math.random() * 0.6,
+      size: Math.random() < 0.35 ? 8 : 4, grow: -4, life: 0, max: 0.6 + Math.random() * 0.8,
       color: SPARK[Math.floor(Math.random() * SPARK.length)], alpha: 1, wob: 0, spark: true,
     });
   }
@@ -145,13 +145,27 @@ function drawSmoke(t) {
     p.vy = p.vy * (1 - dt * 0.35) + (p.g || 0) * dt;
     p.size += p.grow * dt;
     const f = p.life / p.max, s = Math.round(p.size / 2) * 2;
-    ctx.globalAlpha = p.alpha * (f < 0.15 ? f / 0.15 : 1 - (f - 0.15) / 0.85);
+    if (p.flash) {
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size);
+      g.addColorStop(0, "rgba(255, 255, 255, 1)");
+      g.addColorStop(0.25, "rgba(224, 255, 244, 0.7)");
+      g.addColorStop(1, "rgba(176, 255, 224, 0)");
+      ctx.globalAlpha = 1 - p.life / p.max;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = g;
+      ctx.fillRect(p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
+      continue;
+    }
+    ctx.globalAlpha = p.spark ? p.alpha * (1 - f * f) : p.alpha * (f < 0.15 ? f / 0.15 : 1 - (f - 0.15) / 0.85);
     ctx.fillStyle = p.color;
-    ctx.shadowBlur = p.spark || p.flash ? 12 : 0;
+    ctx.globalCompositeOperation = p.spark ? "lighter" : "source-over";
+    ctx.shadowBlur = p.spark ? 20 : 0;
     ctx.shadowColor = p.color;
     ctx.fillRect(Math.round(p.x / 2) * 2 - s / 2, Math.round(p.y / 2) * 2 - s / 2, s, s);
   }
   ctx.globalAlpha = 1;
   ctx.shadowBlur = 0;
+  ctx.globalCompositeOperation = "source-over";
   fx.drawn = true;
 }
