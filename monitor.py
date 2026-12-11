@@ -21,8 +21,10 @@ import psutil
 
 # --== VARIABLES ==--
 
-APP_DIR = Path(__file__).resolve().parent
-UI_DIR = APP_DIR / "ui"
+FROZEN = getattr(sys, "frozen", False)
+APP_DIR = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
+RES_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
+UI_DIR = RES_DIR / "ui"
 CONFIG_PATH = APP_DIR / "config.json"
 IS_WIN = sys.platform == "win32"
 
@@ -42,6 +44,8 @@ DEFAULT_CONFIG = {
     "drives": [],
     "presentmon": "PresentMon.exe",
     "hotkey": "ctrl+alt+m",
+    "ping_hosts": ["gateway", "1.1.1.1"],
+    "alerts": {"cpu_temp": 90, "gpu_temp": 85, "ram": 90, "disk_full": 97},
     "temp_warn": {"cpu": 70, "gpu": 75},
     "temp_hot": {"cpu": 85, "gpu": 85},
 }
@@ -198,6 +202,16 @@ class DEVMODEW(ctypes.Structure):
     ]
 
 
+# -= Running elevated =-
+def is_admin():
+    if not IS_WIN:
+        return os.geteuid() == 0 if hasattr(os, "geteuid") else False
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except (AttributeError, OSError):
+        return False
+
+
 # -= Primary display refresh rate =-
 def refresh_rate():
     if not IS_WIN:
@@ -308,6 +322,103 @@ class DiskActivity:
         return out
 
 
+# --== PING ==--
+
+class ICMP_ECHO_REPLY(ctypes.Structure):
+    _fields_ = [("Address", ctypes.c_ulong), ("Status", ctypes.c_ulong), ("RoundTripTime", ctypes.c_ulong),
+                ("DataSize", ctypes.c_ushort), ("Reserved", ctypes.c_ushort), ("Data", ctypes.c_void_p),
+                ("Ttl", ctypes.c_ubyte), ("Tos", ctypes.c_ubyte), ("Flags", ctypes.c_ubyte),
+                ("OptionsSize", ctypes.c_ubyte), ("OptionsData", ctypes.c_void_p)]
+
+
+class Pinger:
+    def __init__(self, hosts):
+        self.hosts = hosts
+        self.results = {}
+        self.handle = None
+        if IS_WIN:
+            self.icmp = ctypes.windll.iphlpapi
+            self.icmp.IcmpCreateFile.restype = ctypes.c_void_p
+            self.icmp.IcmpSendEcho.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ushort,
+                                               ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong]
+            self.handle = self.icmp.IcmpCreateFile()
+
+    # -= Resolve gateway as the .1 of our subnet =-
+    def resolve(self, host, ip):
+        if host == "gateway":
+            if not ip or ip.count(".") != 3:
+                return None
+            return ip.rsplit(".", 1)[0] + ".1"
+        return host
+
+    # -= One ping in ms =-
+    def ping(self, addr):
+        if self.handle:
+            try:
+                dest = int.from_bytes(socket.inet_aton(socket.gethostbyname(addr)), "little")
+            except OSError:
+                return None
+            buf = ctypes.create_string_buffer(ctypes.sizeof(ICMP_ECHO_REPLY) + 64)
+            if self.icmp.IcmpSendEcho(self.handle, dest, b"sysmon", 6, None, buf, len(buf), 1000):
+                reply = ICMP_ECHO_REPLY.from_buffer(buf)
+                return float(reply.RoundTripTime) if reply.Status == 0 else None
+            return None
+        start = time.perf_counter()
+        try:
+            with socket.create_connection((addr, 53), timeout=1):
+                return (time.perf_counter() - start) * 1000
+        except OSError:
+            return None
+
+    # -= Ping every host forever =-
+    def loop(self, get_ip):
+        while True:
+            ip = get_ip()
+            for host in self.hosts:
+                addr = self.resolve(host, ip)
+                if addr:
+                    self.results[host] = {"addr": addr, "ms": self.ping(addr)}
+            time.sleep(1)
+
+    # -= Latest results =-
+    def read(self):
+        return [{"name": "ROUTER" if h == "gateway" else h, **self.results[h]} for h in self.hosts if h in self.results]
+
+
+# --== CPU USERS ==--
+
+class CpuWatch:
+    def __init__(self):
+        self.procs = {}
+        self.count = psutil.cpu_count() or 1
+
+    # -= Top programs by CPU share =-
+    def read(self):
+        seen, totals = {}, {}
+        for proc in psutil.process_iter(["name"]):
+            name = (proc.info.get("name") or "").strip()
+            if not name or name.lower() in ("system idle process", "idle"):
+                continue
+            cached = self.procs.get(proc.pid)
+            if cached is None or cached.info.get("name") != name:
+                cached = proc
+                try:
+                    cached.cpu_percent(None)
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    continue
+                seen[proc.pid] = cached
+                continue
+            try:
+                pct = cached.cpu_percent(None) / self.count
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+            seen[proc.pid] = cached
+            totals[name] = totals.get(name, 0) + pct
+        self.procs = seen
+        ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:5]
+        return [{"name": n, "pct": p} for n, p in ranked]
+
+
 # --== FPS (PRESENTMON) ==--
 
 class FpsReader:
@@ -330,7 +441,17 @@ class FpsReader:
         if not exe:
             self.status = "missing"
             return
-        threading.Thread(target=self.run, args=(exe,), daemon=True).start()
+        if not is_admin():
+            self.status = "admin"
+            log("PRESENTMON NEEDS SYSMON TO RUN AS ADMIN")
+            return
+        threading.Thread(target=self.supervise, args=(exe,), daemon=True).start()
+
+    # -= Restart PresentMon if it exits =-
+    def supervise(self, exe):
+        while True:
+            self.run(exe)
+            time.sleep(15)
 
     # -= Read PresentMon CSV from stdout =-
     def run(self, exe):
@@ -338,10 +459,11 @@ class FpsReader:
                 "--session_name", "MBMonitor", "--no_console_stats", "--v1_metrics",
                 "--no_track_gpu", "--no_track_input"]
         try:
-            proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     text=True, creationflags=0x08000000)
-        except OSError:
+        except OSError as err:
             self.status = "error"
+            log(f"PRESENTMON FAILED TO START: {err}")
             return
         self.status = "on"
         reader = csv.reader(proc.stdout)
@@ -364,6 +486,8 @@ class FpsReader:
                 while q and now - q[0] > 1.0:
                     q.popleft()
         self.status = "exited"
+        err = (proc.stderr.read() or "").strip().replace("\n", " | ")
+        log(f"PRESENTMON EXITED ({proc.wait()}): {err[:300]}")
 
     # -= Current FPS of busiest app =-
     def read(self):
@@ -472,6 +596,10 @@ class Collector:
         self.disk_act = DiskActivity()
         self.procs = ProcWatch(3)
         STATE["procs"] = self.procs
+        self.cpu_users = CpuWatch()
+        self.pinger = Pinger(cfg.get("ping_hosts") or [])
+        self.last_ip = None
+        self.sensors = {}
         self.disk_prev = None
         psutil.cpu_percent(None)
 
@@ -500,6 +628,7 @@ class Collector:
             up = max(c.bytes_sent - self.net_prev[3], 0) / dt
         self.net_prev = (nic, now, c.bytes_recv, c.bytes_sent)
         ip = next((a.address for a in psutil.net_if_addrs().get(nic, []) if a.family == socket.AF_INET), "-")
+        self.last_ip = ip if ip != "-" else None
         return {"name": nic, "ip": ip, "down": down, "up": up,
                 "down_total": c.bytes_recv, "up_total": c.bytes_sent}
 
@@ -551,6 +680,12 @@ class Collector:
         gpus.sort(key=lambda h: (pick_mb(h["sensors"], r"memory total") or 0, "intel" not in h["img"]), reverse=True)
         gpu_hw = gpus[0] if gpus else None
         board_hw = next((h for h in hw if h["kind"] == "board"), None)
+        self.sensors = {
+            "cpu": [(s["group"], s["name"], s["raw"]) for s in (cpu_hw["sensors"] if cpu_hw else [])],
+            "gpu": [(s["group"], s["name"], s["raw"]) for s in (gpu_hw["sensors"] if gpu_hw else [])],
+            "board": [(s["group"], s["name"], s["raw"]) for s in (board_hw["sensors"] if board_hw else [])],
+        }
+        STATE["sensors"] = self.sensors
 
         mem = psutil.virtual_memory()
         cpu_load = psutil.cpu_percent(None)
@@ -598,18 +733,20 @@ class Collector:
             "host": {"board": cfg["board_label"] or (board_hw["name"] if board_hw else self.names["board"]),
                      "board_temp": board_temp, "hostname": socket.gethostname(), "uptime": uptime},
             "fps": {"fps": fps, "app": fps_app, "hz": refresh_rate(), "status": self.fps.status},
-            "cpu": cpu,
+            "cpu": {**cpu, "threads": psutil.cpu_percent(None, percpu=True), "users": self.cpu_users.read()},
             "gpu": gpu,
             "ram": {"load": mem.percent, "used": mem.used, "free": mem.available,
                     "total": mem.total, "label": cfg["ram_label"]},
             "procs": self.procs.read(),
-            "net": self.network(),
+            "net": {**self.network(), "ping": self.pinger.read()},
             "disks": self.storage(),
+            "admin": is_admin(),
         }
 
     # -= Loop forever =-
     def loop(self):
         self.fps.start()
+        threading.Thread(target=self.pinger.loop, args=(lambda: self.last_ip,), daemon=True).start()
         delay = max(self.cfg["refresh_ms"], 250) / 1000
         while True:
             try:
@@ -640,12 +777,16 @@ class DemoCollector(Collector):
             "ok": True, "lhm": True,
             "host": {"board": "ASUS ROG STRIX B550-XE", "board_temp": 42, "hostname": "MERRICK-PC", "uptime": 3600 * 5 + self.t},
             "fps": {"fps": int(w(119, 14)), "app": "game.exe", "hz": 240, "status": "on"},
-            "cpu": {"name": "Ryzen 9 5900X", "load": w(27, 10), "temp": w(61, 3), "clock": w(4675, 60), "power": w(92.9, 6), "fan": 1000, "cores": 24},
+            "cpu": {"name": "Ryzen 9 5900X", "load": w(27, 10), "temp": w(61, 3), "clock": w(4675, 60), "power": w(92.9, 6), "fan": 1000, "cores": 24,
+                    "threads": [max(0, w(25, 50)) for _ in range(16)],
+                    "users": [{"name": "game.exe", "pct": w(14, 4)}, {"name": "chrome.exe", "pct": w(5, 3)}, {"name": "Discord.exe", "pct": 2.1}]},
             "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": 92, "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "vram_used": 5943, "vram_total": 16368},
             "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800"},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
                     "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("pythonw.exe", 96))], "suspended": ["Spotify.exe"]},
-            "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1]},
+            "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1],
+                    "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1)}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8)}]},
+            "admin": False,
             "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12, "active": w(12, 20), "read": w(2.4e6, 2e6), "write": w(5e5, 4e5)},
                       {"mount": "D:\\", "pct": 88, "used": 1.76e12, "total": 2e12, "active": w(48, 30), "read": w(31e6, 20e6), "write": 0},
                       {"mount": "E:\\", "pct": 41, "used": 410e9, "total": 1e12, "active": 0, "read": 0, "write": 0},
@@ -677,6 +818,13 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/api/sensors"):
+            body = json.dumps(STATE.get("sensors") or {}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.startswith("/api/next-monitor"):
             where = WINDOW_API["api"].next_monitor() if WINDOW_API.get("api") else None
             body = json.dumps({"display": where}).encode()
@@ -686,7 +834,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path.startswith("/api/config"):
-            body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "temp_warn", "temp_hot")}, "token": TOKEN}).encode()
+            body = json.dumps({**{k: CFG[k] for k in ("refresh_ms", "temp_warn", "temp_hot", "alerts")}, "token": TOKEN}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -775,7 +923,7 @@ def pick_monitor(monitors, number):
 # --== WINDOW ==--
 
 TITLE = "MerrickBro Monitor"
-ICON_PATH = APP_DIR / "assets" / "sysmon.ico"
+ICON_PATH = RES_DIR / "assets" / "sysmon.ico"
 
 
 # -= Own taskbar group so the icon is not Python's =-
