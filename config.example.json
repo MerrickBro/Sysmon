@@ -7,6 +7,7 @@
   "anim_fps": 25,
   "fps_ms": 125,
   "smoke": true,
+  "sparks": true,
   "cpu_limit": 0,
   "lhm_url": "http://localhost:8085/data.json",
   "ram_label": "",
