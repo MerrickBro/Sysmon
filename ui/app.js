@@ -1,15 +1,16 @@
 // --== VARIABLES ==--
 
 const $ = (sel, root = document) => root.querySelector(sel);
-const HISTORY = 120;
+let HISTORY = 120;
 const TICKS = 54;
 const SVG_NS = "http://www.w3.org/2000/svg";
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-let cfg = { refresh_ms: 1000, temp_warn: { cpu: 70, gpu: 75 }, temp_hot: { cpu: 85, gpu: 85 } };
+let cfg = { refresh_ms: 500, anim_fps: 25, temp_warn: { cpu: 70, gpu: 75 }, temp_hot: { cpu: 85, gpu: 85 } };
 let armed = null, armTimer, lastProcs = null, lastStats = null;
+let scrollPhase = 0, lastSample = 0, lastFrame = 0;
 const hist = { fps: [], cpu: [], gpu: [], down: [], up: [], ping: [] };
-const LONG = 600;
+let LONG = 600;
 const long = {};
 
 // -= Push to 10 minute history =-
@@ -92,20 +93,43 @@ function buildGauge(svg) {
 
 // -= Light ticks for a value =-
 function setGauge(panel, pct, watts) {
-  const lines = panel.querySelectorAll(".gauge line");
-  const lit = Math.round(((pct || 0) / 100) * TICKS);
-  const on = color("--text"), tip = color("--ok"), off = color("--track");
-  lines.forEach((l, n) => l.setAttribute("stroke", n < lit - 1 ? on : n === lit - 1 ? tip : off));
-  $(".g-val", panel).textContent = fix(pct);
-  $(".g-watt", panel).textContent = watts == null ? "-- W" : `${fix(watts, 1)} W`;
+  panel._gTarget = pct || 0;
+  if (panel._gCur == null) panel._gCur = 0;
+  gauges.add(panel);
+  setText($(".g-watt", panel), watts == null ? "-- W" : `${fix(watts, 1)} W`);
+}
+
+// -= Ease every gauge toward its reading =-
+const gauges = new Set();
+function animGauges() {
+  for (const panel of gauges) {
+    const diff = panel._gTarget - panel._gCur;
+    panel._gCur = Math.abs(diff) < 0.3 ? panel._gTarget : panel._gCur + diff * 0.2;
+    const lit = Math.round((panel._gCur / 100) * TICKS);
+    if (lit !== panel._gLit) {
+      const lines = panel.querySelectorAll(".gauge line");
+      const on = color("--text"), tip = color("--ok"), off = color("--track");
+      lines.forEach((l, n) => l.setAttribute("stroke", n < lit - 1 ? on : n === lit - 1 ? tip : off));
+      panel._gLit = lit;
+    }
+    setText($(".g-val", panel), fix(panel._gCur));
+  }
+}
+
+// -= Set text only when it changed =-
+function setText(el, text) {
+  if (el && el.textContent !== String(text)) el.textContent = text;
 }
 
 
 // --== CANVAS GRAPHS ==--
 
 // -= Size canvas to its box =-
+let sizeEpoch = 0;
+addEventListener("resize", () => sizeEpoch++);
 function fitCanvas(cv) {
-  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv._epoch !== sizeEpoch || !cv._w) { cv._w = cv.clientWidth; cv._h = cv.clientHeight; cv._epoch = sizeEpoch; }
+  const w = cv._w, h = cv._h;
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   return cv.getContext("2d");
 }
@@ -124,12 +148,14 @@ function grid(ctx, w, h, step) {
 function series(ctx, w, h, data, max, stroke, fill, span = HISTORY) {
   if (!data.length) return;
   const dx = w / (span - 1);
-  const x0 = w - (data.length - 1) * dx;
+  const x0 = w - (data.length - 1) * dx - scrollPhase * dx;
+  let lastY = h;
   ctx.beginPath();
   data.forEach((v, n) => {
-    const y = h - 3 - (Math.min(v || 0, max) / max) * (h - 8);
-    n ? ctx.lineTo(x0 + n * dx, y) : ctx.moveTo(x0, y);
+    lastY = h - 3 - (Math.min(v || 0, max) / max) * (h - 8);
+    n ? ctx.lineTo(x0 + n * dx, lastY) : ctx.moveTo(x0, lastY);
   });
+  ctx.lineTo(w, lastY);
   ctx.strokeStyle = stroke;
   ctx.globalAlpha = 0.18;
   ctx.lineWidth = 6;
@@ -165,7 +191,7 @@ function peakLabel(ctx, w, h, data, max, fmt, stroke, span = HISTORY, px = 16) {
   data.forEach((v, n) => { if (v != null && v > val) { val = v; best = n; } });
   if (best < 0 || val <= 0) return;
   const dx = w / (span - 1);
-  const x = w - (data.length - 1 - best) * dx;
+  const x = w - (data.length - 1 - best) * dx - scrollPhase * dx;
   const y = h - 3 - (Math.min(val, max) / max) * (h - 8);
   ctx.fillStyle = stroke;
   ctx.fillRect(x - 3, y - 3, 6, 6);
@@ -186,7 +212,7 @@ function peakLabel(ctx, w, h, data, max, fmt, stroke, span = HISTORY, px = 16) {
 function drawGraphs(hz) {
   const fcv = $("#fps-graph"), fctx = fitCanvas(fcv);
   const fmax = Math.max(60, hz || 0, ...hist.fps.map((v) => v || 0)) * 1.1;
-  $("#fps-max").textContent = Math.round(fmax);
+  setText($("#fps-max"), Math.round(fmax));
   fctx.clearRect(0, 0, fcv.width, fcv.height);
   grid(fctx, fcv.width, fcv.height, 16);
   if (hz) {
@@ -206,7 +232,7 @@ function drawGraphs(hz) {
     series(ctx, cv.width, cv.height, hist[id], 100, color("--text"), "rgba(176, 224, 255, 0.08)");
     scaleText(ctx, "100%", 14, 2);
     const pk = Math.max(0, ...hist[id].filter((v) => v != null));
-    $(`#${id} .pk`).textContent = ` // PEAK ${fix(pk)}%`;
+    setText($(`#${id} .pk`), ` // PEAK ${fix(pk)}%`);
   }
 
   const ncv = $("#net-graph"), nctx = fitCanvas(ncv);
@@ -230,10 +256,10 @@ function drawGraphs(hz) {
 // -= Clock tick =-
 function tickClock() {
   const d = new Date();
-  $("#hhmm").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  $("#ss").textContent = pad(d.getSeconds());
-  $("#date").textContent = `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
-  $("#day").textContent = DAYS[d.getDay()];
+  setText($("#hhmm"), `${pad(d.getHours())}:${pad(d.getMinutes())}`);
+  setText($("#ss"), pad(d.getSeconds()));
+  setText($("#date"), `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`);
+  setText($("#day"), DAYS[d.getDay()]);
 }
 
 // -= Uptime string =-
@@ -248,7 +274,7 @@ function renderHw(id, data, warn, hot) {
   const panel = $(`#${id}`);
   panel.classList.toggle("na", !data);
   if (!data) return;
-  $(`#${id}-name`).textContent = (data.name || id).toUpperCase();
+  setText($(`#${id}-name`), (data.name || id).toUpperCase());
   setGauge(panel, data.load, data.power);
   push(hist[id], data.load);
 
@@ -264,7 +290,7 @@ function renderHw(id, data, warn, hot) {
   for (const [k, [pct, text, cls]] of Object.entries(rows)) {
     const row = $(`.row[data-k="${k}"]`, panel);
     setBar($(".bar", row), pct, cls);
-    $(".v", row).textContent = text;
+    setText($(".v", row), text);
   }
 }
 
@@ -278,16 +304,16 @@ function renderProcs(p, total) {
     el.classList.toggle("armed", !!name && armed === name);
     return name && armed === name ? `KILL ${prog(name)}?` : prog(name);
   };
-  $("#p-top").textContent = tag($("#p-top"), p.top);
-  $("#p-top-v").textContent = p.top ? bytes(p.top_bytes) : "-";
+  setText($("#p-top"), tag($("#p-top"), p.top));
+  setText($("#p-top-v"), p.top ? bytes(p.top_bytes) : "-");
   setBar($(".p-proc .bar"), total ? (p.top_bytes / total) * 100 : 0, "info");
   const rising = p.rise && p.rise_bytes >= 1048576;
-  $("#p-rise").textContent = rising ? tag($("#p-rise"), p.rise) : (tag($("#p-rise"), null), "STABLE");
+  setText($("#p-rise"), rising ? tag($("#p-rise"), p.rise) : (tag($("#p-rise"), null), "STABLE"));
   $("#p-rise").classList.toggle("dim", !rising);
-  $("#p-rise-v").textContent = rising ? `+${bytes(p.rise_bytes)}` : "NO GROWTH";
+  setText($("#p-rise-v"), rising ? `+${bytes(p.rise_bytes)}` : "NO GROWTH");
   $("#p-rise-v").classList.toggle("up", rising);
   $("#p-rise-v").classList.toggle("dim", !rising);
-  $("#p-rise-t").textContent = rising && p.rise_total ? bytes(p.rise_total) : "";
+  setText($("#p-rise-t"), rising && p.rise_total ? bytes(p.rise_total) : "");
   $("#p-list").innerHTML = (p.list || []).slice(1, 5).map((x) => {
     const cls = [frozen.has(x.name) ? "susp" : "", armed === x.name ? "armed" : ""].join(" ");
     const label = armed === x.name ? `KILL ${prog(x.name)}?` : prog(x.name);
@@ -355,7 +381,7 @@ function renderAlerts(s) {
   flag(".p-ram", s.ram?.load >= (a.ram ?? 90), `RAM ${fix(s.ram?.load)}%`);
   const full = (s.disks || []).filter((d) => d.pct >= (a.disk_full ?? 97));
   flag(".p-disk", full.length, `${full.map((d) => d.mount.slice(0, 2)).join(" ")} FULL`);
-  $("#alert").textContent = out.length ? `[ ALERT: ${out.join(" // ")} ]` : "";
+  setText($("#alert"), out.length ? `[ ALERT: ${out.join(" // ")} ]` : "");
 }
 
 // -= Feed 10 minute history =-
@@ -376,20 +402,20 @@ function recordLong(s) {
 // -= Whole snapshot =-
 function render(s) {
   const link = $("#link");
-  link.textContent = s.lhm ? "[ LHM LINK ]" : "[ NO LHM ]";
+  setText(link, s.lhm ? "[ LHM LINK ]" : "[ NO LHM ]");
   link.classList.toggle("off", !s.lhm);
 
-  $("#host").textContent = (s.host?.hostname || "-").toUpperCase();
-  $("#uptime").textContent = uptime(s.host?.uptime);
-  $("#board").textContent = (s.host?.board || "-").toUpperCase();
-  $("#board-temp").textContent = s.host?.board_temp == null ? "--" : `${fix(s.host.board_temp)}°C`;
+  setText($("#host"), (s.host?.hostname || "-").toUpperCase());
+  setText($("#uptime"), uptime(s.host?.uptime));
+  setText($("#board"), (s.host?.board || "-").toUpperCase());
+  setText($("#board-temp"), s.host?.board_temp == null ? "--" : `${fix(s.host.board_temp)}°C`);
 
   const f = s.fps || {};
-  $("#fps").textContent = f.fps == null ? "---" : f.fps;
-  $("#hz").textContent = `${f.hz ?? "--"} HZ`;
-  $("#vram").textContent = s.gpu?.vram_used == null ? "---- MB" : `${fix(s.gpu.vram_used)} MB`;
+  setText($("#fps"), f.fps == null ? "---" : f.fps);
+  setText($("#hz"), `${f.hz ?? "--"} HZ`);
+  setText($("#vram"), s.gpu?.vram_used == null ? "---- MB" : `${fix(s.gpu.vram_used)} MB`);
   const appText = { missing: "> PRESENTMON NOT FOUND", error: "> PRESENTMON FAILED", exited: "> PRESENTMON RESTARTING", admin: "> RUN SYSMON AS ADMIN FOR FPS" }[f.status];
-  $("#fps-app").textContent = f.app ? `> ${f.app.toUpperCase()}` : appText || "> NO FRAMES";
+  setText($("#fps-app"), f.app ? `> ${f.app.toUpperCase()}` : appText || "> NO FRAMES");
   push(hist.fps, f.fps);
 
   renderHw("cpu", s.cpu, cfg.temp_warn.cpu, cfg.temp_hot.cpu);
@@ -397,50 +423,52 @@ function render(s) {
   renderHw("gpu", s.gpu, cfg.temp_warn.gpu, cfg.temp_hot.gpu);
 
   const r = s.ram || {};
-  $("#ram-label").textContent = (r.label || bytes(r.total)).toUpperCase();
+  setText($("#ram-label"), (r.label || bytes(r.total)).toUpperCase());
   setBar($("#ram-row .bar"), r.load, r.load >= 90 ? "hot" : r.load >= 75 ? "warn" : "");
-  $("#ram-pct").textContent = `${fix(r.load)}%`;
-  $("#ram-used").textContent = `${fix(r.used / 1048576)} MB`;
-  $("#ram-free").textContent = `${fix(r.free / 1048576)} MB`;
-  $("#ram-total").textContent = `${fix(r.total / 1048576)} MB`;
+  setText($("#ram-pct"), `${fix(r.load)}%`);
+  setText($("#ram-used"), `${fix(r.used / 1048576)} MB`);
+  setText($("#ram-free"), `${fix(r.free / 1048576)} MB`);
+  setText($("#ram-total"), `${fix(r.total / 1048576)} MB`);
 
   renderProcs(s.procs || {}, r.total);
 
   const n = s.net || {};
-  $("#net-name").textContent = (n.name || "-").toUpperCase();
-  $("#net-ip").textContent = n.ip || "-";
+  setText($("#net-name"), (n.name || "-").toUpperCase());
+  setText($("#net-ip"), n.ip || "-");
   const [dv, du] = rate(n.down), [uv, uu] = rate(n.up);
-  $("#net-down").textContent = dv; $("#net-down-u").textContent = du;
-  $("#net-up").textContent = uv; $("#net-up-u").textContent = uu;
-  $("#net-dt").textContent = `${bytes(n.down_total)} D`;
-  $("#net-ut").textContent = `${bytes(n.up_total)} U`;
+  setText($("#net-down"), dv); setText($("#net-down-u"), du);
+  setText($("#net-up"), uv); setText($("#net-up-u"), uu);
+  setText($("#net-dt"), `${bytes(n.down_total)} D`);
+  setText($("#net-ut"), `${bytes(n.up_total)} U`);
   renderPing(n.ping || []);
   push(hist.down, n.down || 0);
   push(hist.up, n.up || 0);
 
   const disks = s.disks || [];
-  $("#disk-count").textContent = `${disks.length} DRIVE${disks.length === 1 ? "" : "S"}`;
+  setText($("#disk-count"), `${disks.length} DRIVE${disks.length === 1 ? "" : "S"}`);
   const box = $("#disks");
   if (box.children.length !== disks.length) {
     box.innerHTML = disks.map(() => `<div class="disk"><span class="k"></span><div class="bar"><i></i></div><span class="v"></span><span class="disk-sub"><span class="cap"></span><span class="lbl">ACT</span><b class="act"></b><span class="lbl">R</span><b class="rd"></b><span class="lbl">W</span><b class="wr"></b></span></div>`).join("");
   }
   disks.forEach((d, i) => {
     const el = box.children[i];
-    $(".k", el).textContent = d.mount.replace(/\\$/, "").toUpperCase();
+    setText($(".k", el), d.mount.replace(/\\$/, "").toUpperCase());
     setBar($(".bar", el), d.pct, d.pct >= 90 ? "hot" : d.pct >= 75 ? "warn" : "");
-    $(".v", el).textContent = `${fix(d.pct)}%`;
-    $(".cap", el).textContent = `${bytes(d.used)} / ${bytes(d.total)}`;
+    setText($(".v", el), `${fix(d.pct)}%`);
+    setText($(".cap", el), `${bytes(d.used)} / ${bytes(d.total)}`);
     const act = $(".act", el);
-    act.textContent = d.active == null ? "--" : `${fix(d.active)}%`;
+    setText(act, d.active == null ? "--" : `${fix(d.active)}%`);
     const lvl = d.active >= 90 ? "hot" : d.active >= 50 ? "warn" : d.active >= 1 ? "busy" : "";
     act.className = `act ${lvl}`;
     $(".k", el).className = `k ${lvl}`;
-    $(".rd", el).textContent = rate(d.read).join(" ").replace("/s", "");
-    $(".wr", el).textContent = rate(d.write).join(" ").replace("/s", "");
+    setText($(".rd", el), rate(d.read).join(" ").replace("/s", ""));
+    setText($(".wr", el), rate(d.write).join(" ").replace("/s", ""));
   });
   const compact = disks.length > 3;
   box.style.gap = compact ? "4px" : "12px";
 
+  lastSample = performance.now();
+  scrollPhase = 0;
   if (!(typeof detailOpen === "function" && detailOpen())) drawGraphs(f.hz);
   renderAlerts(s);
   recordLong(s);
@@ -464,6 +492,17 @@ async function poll() {
     link.classList.add("off");
   }
   setTimeout(poll, cfg.refresh_ms);
+}
+
+// -= 30 fps motion between readings =-
+function frame(t) {
+  requestAnimationFrame(frame);
+  if (document.hidden || !cfg.anim_fps || t - lastFrame < 1000 / cfg.anim_fps - 4 || !lastStats) return;
+  lastFrame = t;
+  scrollPhase = Math.min(1, (performance.now() - lastSample) / cfg.refresh_ms);
+  animGauges();
+  if (typeof detailOpen === "function" && detailOpen()) drawDetailCards();
+  else drawGraphs(lastStats.fps?.hz);
 }
 
 // -= Scale 1920x1080 stage to window =-
@@ -553,6 +592,11 @@ addEventListener("resize", fit);
 fit();
 tickClock();
 setInterval(tickClock, 1000);
+requestAnimationFrame(frame);
 if (new URLSearchParams(location.search).has("noboot")) $("#boot").classList.add("done");
 else boot();
-fetch("/api/config").then((r) => r.json()).then((c) => (cfg = { ...cfg, ...c })).catch(() => {}).finally(poll);
+fetch("/api/config").then((r) => r.json()).then((c) => (cfg = { ...cfg, ...c })).catch(() => {}).finally(() => {
+  HISTORY = Math.round(120000 / cfg.refresh_ms);
+  LONG = Math.round(600000 / cfg.refresh_ms);
+  poll();
+});
