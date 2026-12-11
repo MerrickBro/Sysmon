@@ -313,7 +313,7 @@ function drawDetailCards() {
     }
     const shifted = data.map((v) => (v == null ? null : v - base));
     const fmt = (v) => card.fmt(v + base);
-    series(ctx, cv.width, cv.height, shifted, top, color(card.c), live ? "rgba(176, 224, 255, 0.06)" : null, span, !live);
+    series(ctx, cv.width, cv.height, shifted, top, color(card.c), live ? "rgba(176, 224, 255, 0.06)" : null, span, live ? 1 : 2);
     axis(ctx, cv.width, cv.height, top, fmt, base > 0);
     peakLabel(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), span, 20);
   });
