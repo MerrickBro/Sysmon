@@ -41,5 +41,6 @@
   "roll_numbers": false,
   "breathe": true,
   "spring_gauges": true,
-  "typewriter": true
+  "typewriter": true,
+  "debug_log": false
 }

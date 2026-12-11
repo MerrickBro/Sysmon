@@ -131,6 +131,14 @@ function animGauges() {
   }
 }
 
+// -= Send a line to sysmon.log =-
+function uiLog(kind, text) {
+  if (kind === "event" && !cfg.debug_log) return;
+  fetch("/api/log", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify({ kind, text: String(text).slice(0, 600) }) }).catch(() => {});
+}
+addEventListener("error", (e) => uiLog("error", `${e.message} @ ${(e.filename || "").split("/").pop()}:${e.lineno}:${e.colno}`));
+addEventListener("unhandledrejection", (e) => uiLog("error", `PROMISE ${e.reason?.stack || e.reason}`));
+
 // -= Roll a number toward its reading, or write it at once when rolling is off =-
 const rolls = new Map();
 function roll(key, value, draw) {
@@ -760,6 +768,7 @@ async function onFpsPick(e) {
   if (row) {
     pick.classList.remove("open");
     fpsPin = row.dataset.pin.toLowerCase() || null;
+    uiLog("event", `FPS PICK ${row.dataset.pin || "AUTO"}`);
     try {
       await fetch("/api/fps-pin", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify({ name: row.dataset.pin || null }) });
     } catch {}
