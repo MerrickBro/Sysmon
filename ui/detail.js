@@ -3,7 +3,7 @@
 let detailKind = null;
 let sensorCache = {};
 let sensorTime = 0;
-let detailArmed = null, detailArmTimer, detailHover = null, detailSpec = null, mapState = null;
+let detailArmed = null, detailArmTimer, detailHover = null, procsIn = false, procsOrder = [], detailSpec = null, mapState = null;
 let detailRange = "10m", histData = null, histAt = 0, alertCache = [], alertAt = 0;
 const RANGES = { "1m": "LAST 1 MIN", "10m": "LAST 10 MIN", "30m": "LAST 30 MIN", "1h": "LAST 1 H", "6h": "LAST 6 H", "12h": "LAST 12 H", "24h": "LAST 24 H", "7d": "LAST 7 DAYS" };
 
@@ -332,7 +332,14 @@ function renderDetailProcs(p) {
   }
   const [h1, h2] = p.head;
   const head = `<div class="ph"><span class="sw"></span><span class="n">PROGRAM</span><span class="bar" style="background:none"></span><span class="c">${h1}</span>${h2 ? `<span class="m">${h2}</span>` : ""}</div>`;
-  const rows = p.list.slice(0, 26).map((x) => {
+  let list = p.list.slice(0, 26);
+  if (procsIn || detailArmed) {
+    const at = (n) => { const i = procsOrder.indexOf(n); return i < 0 ? 1e9 : i; };
+    list = p.list.filter((x) => procsOrder.includes(x.name)).concat(list.filter((x) => !procsOrder.includes(x.name)));
+    list = list.slice(0, 26).sort((a, b) => at(a.name) - at(b.name));
+  }
+  procsOrder = list.map((x) => x.name);
+  const rows = list.map((x) => {
     const armedRow = detailArmed === x.name;
     const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", detailHover === x.name ? "hov" : ""].join(" ");
     return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="n">${prog(x.name)}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div><span class="c">${armedRow ? "KILL?" : x.v}</span>${h2 ? `<span class="m ${x.xc || ""}">${x.x}</span>` : ""}</div>`;
@@ -458,4 +465,5 @@ $("#detail").addEventListener("click", (e) => {
 $("#alert-btn").addEventListener("click", () => openDetail("alerts"));
 $("#alert").addEventListener("click", () => openDetail("alerts"));
 $("#d-procs").addEventListener("mouseover", (e) => { detailHover = e.target.closest("[data-kill]")?.dataset.kill || null; });
-$("#d-procs").addEventListener("mouseleave", () => { detailHover = null; });
+$("#d-procs").addEventListener("mouseleave", () => { detailHover = null; procsIn = false; });
+$("#d-procs").addEventListener("mouseenter", () => { procsIn = true; });

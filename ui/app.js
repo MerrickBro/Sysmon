@@ -7,7 +7,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
 let cfg = { refresh_ms: 500, anim_fps: 25, fps_ms: 125, temp_warn: { cpu: 70, gpu: 75 }, temp_hot: { cpu: 85, gpu: 85 } };
-let armed = null, armTimer, lastProcs = null, lastStats = null;
+let armed = null, armTimer, lastProcs = null, shownProcs = null, procHover = false, lastStats = null;
 let scrollPhase = 0, lastSample = 0, lastFrame = 0;
 const hist = { fps: [], cpu: [], gpu: [], down: [], up: [], ping: [] };
 let fpsLive = 0;
@@ -327,8 +327,10 @@ function renderHw(id, data, warn, hot) {
 }
 
 // -= Top RAM user and fastest riser =-
-function renderProcs(p, total) {
+function renderProcs(p, total, force = false) {
   lastProcs = [p, total];
+  if (!force && (armed || procHover) && shownProcs) return;
+  shownProcs = [p, total];
   const frozen = new Set(p.suspended || []);
   const tag = (el, name) => {
     el.dataset.name = name || "";
@@ -361,8 +363,8 @@ async function onProcClick(e) {
   clearTimeout(armTimer);
   if (armed !== name) {
     armed = name;
-    armTimer = setTimeout(() => { armed = null; if (lastProcs) renderProcs(...lastProcs); }, 3000);
-    if (lastProcs) renderProcs(...lastProcs);
+    armTimer = setTimeout(() => { armed = null; if (lastProcs) renderProcs(...lastProcs, true); }, 3000);
+    if (shownProcs) renderProcs(...shownProcs, true);
     return;
   }
   armed = null;
@@ -378,7 +380,7 @@ async function onProcClick(e) {
   } catch {
     toast(`COULD NOT KILL ${prog(name)}`, "NO LINK");
   }
-  if (lastProcs) renderProcs(...lastProcs);
+  if (lastProcs) renderProcs(...lastProcs, true);
 }
 
 // -= Per-thread bars and top CPU user =-
@@ -681,6 +683,8 @@ async function onKey(e) {
 addEventListener("mousemove", wake);
 addEventListener("keydown", onKey);
 $(".p-proc").addEventListener("click", onProcClick);
+$(".p-proc").addEventListener("mouseenter", () => { procHover = true; });
+$(".p-proc").addEventListener("mouseleave", () => { procHover = false; if (lastProcs) renderProcs(...lastProcs); });
 wake();
 
 document.querySelectorAll(".gauge svg").forEach(buildGauge);

@@ -39,7 +39,7 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 ## --== Panels ==--
 
 - Click CPU, GPU, RAM, NET or a drive for a full-screen detail view with 10 minute graphs (min / max) and every LHM sensor for that part. Click or `Esc` to go back.
-- CPU, GPU and RAM views list every program's usage. Click a program twice to kill it.
+- CPU, GPU and RAM views list every program's usage. Click a program twice to kill it; the list holds its order while the mouse is over it or a kill is armed.
 - RAM view has a memory map: each block is a slice of RAM, colored by program. Hover a program to light up its blocks.
 - Drive views graph used space, zoomed in so small changes show.
 - Running start.bat (or Sysmon.exe) again closes the copy that is already running and starts fresh.
