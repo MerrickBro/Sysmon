@@ -1,0 +1,16 @@
+{
+  "monitor": 3,
+  "fullscreen": true,
+  "on_top": false,
+  "refresh_ms": 1000,
+  "lhm_url": "http://localhost:8085/data.json",
+  "ram_label": "",
+  "board_label": "",
+  "cpu_fan": "",
+  "nic": "",
+  "drives": [],
+  "presentmon": "PresentMon.exe",
+  "temp_warn": {"cpu": 70, "gpu": 75},
+  "temp_hot": {"cpu": 85, "gpu": 85},
+  "port": 8790
+}

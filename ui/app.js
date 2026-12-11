@@ -1,0 +1,349 @@
+// --== VARIABLES ==--
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const HISTORY = 120;
+const TICKS = 54;
+const SVG_NS = "http://www.w3.org/2000/svg";
+const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+
+let cfg = { refresh_ms: 1000, temp_warn: { cpu: 70, gpu: 75 }, temp_hot: { cpu: 85, gpu: 85 } };
+const hist = { fps: [], cpu: [], gpu: [], down: [], up: [] };
+const peak = { cpuClock: 5000, gpuClock: 2600, cpuFan: 2000, gpuFan: 2400 };
+const css = getComputedStyle(document.documentElement);
+const color = (name) => css.getPropertyValue(name).trim();
+
+
+// --== HELPERS ==--
+
+// -= Pad number =-
+const pad = (n) => String(n).padStart(2, "0");
+
+// -= Safe fixed =-
+const fix = (v, d = 0) => (v == null || isNaN(v) ? "--" : Number(v).toFixed(d));
+
+// -= Push to rolling history =-
+function push(list, value) {
+  list.push(value);
+  if (list.length > HISTORY) list.shift();
+}
+
+// -= Bytes to readable =-
+function bytes(b, unit) {
+  if (b == null) return "-";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = unit != null ? unit : 0;
+  let v = b / 1024 ** i;
+  if (unit == null) while (v >= 1000 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(v < 10 && i > 1 ? 1 : 0)} ${units[i]}`;
+}
+
+// -= Rate split into value and unit =-
+function rate(bps) {
+  if (bps == null) return ["-", "MB/s"];
+  const mb = bps / 1048576;
+  if (mb >= 1) return [mb.toFixed(1), "MB/s"];
+  return [(bps / 1024).toFixed(0), "KB/s"];
+}
+
+// -= Level class for a temperature =-
+function level(v, warn, hot) {
+  if (v == null) return "";
+  return v >= hot ? "hot" : v >= warn ? "warn" : "";
+}
+
+// -= Set a segmented bar =-
+function setBar(bar, pct, cls = "") {
+  const i = bar.querySelector("i");
+  i.style.width = `${Math.max(0, Math.min(100, pct || 0))}%`;
+  i.className = cls;
+}
+
+
+// --== GAUGE ==--
+
+// -= Build tick ring =-
+function buildGauge(svg) {
+  const start = 135, sweep = 270;
+  for (let n = 0; n < TICKS; n++) {
+    const a = ((start + (sweep * n) / (TICKS - 1)) * Math.PI) / 180;
+    const line = document.createElementNS(SVG_NS, "line");
+    line.setAttribute("x1", 150 + Math.cos(a) * 120);
+    line.setAttribute("y1", 150 + Math.sin(a) * 120);
+    line.setAttribute("x2", 150 + Math.cos(a) * 146);
+    line.setAttribute("y2", 150 + Math.sin(a) * 146);
+    line.setAttribute("stroke", color("--track"));
+    svg.appendChild(line);
+  }
+}
+
+// -= Light ticks for a value =-
+function setGauge(panel, pct, watts) {
+  const lines = panel.querySelectorAll(".gauge line");
+  const lit = Math.round(((pct || 0) / 100) * TICKS);
+  const on = color("--text"), tip = color("--ok"), off = color("--track");
+  lines.forEach((l, n) => l.setAttribute("stroke", n < lit - 1 ? on : n === lit - 1 ? tip : off));
+  $(".g-val", panel).textContent = fix(pct);
+  $(".g-watt", panel).textContent = watts == null ? "-- W" : `${fix(watts, 1)} W`;
+}
+
+
+// --== CANVAS GRAPHS ==--
+
+// -= Size canvas to its box =-
+function fitCanvas(cv) {
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  return cv.getContext("2d");
+}
+
+// -= Draw grid =-
+function grid(ctx, w, h, step) {
+  ctx.strokeStyle = "rgba(176, 224, 255, 0.07)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = w; x > 0; x -= step) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, h); }
+  for (let y = h; y > 0; y -= step) { ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5); }
+  ctx.stroke();
+}
+
+// -= Draw a line series =-
+function series(ctx, w, h, data, max, stroke, fill) {
+  if (!data.length) return;
+  const dx = w / (HISTORY - 1);
+  const x0 = w - (data.length - 1) * dx;
+  ctx.beginPath();
+  data.forEach((v, n) => {
+    const y = h - 3 - (Math.min(v || 0, max) / max) * (h - 8);
+    n ? ctx.lineTo(x0 + n * dx, y) : ctx.moveTo(x0, y);
+  });
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = stroke;
+  ctx.shadowBlur = 8;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  if (fill) {
+    ctx.lineTo(w, h);
+    ctx.lineTo(x0, h);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+}
+
+// -= Redraw all graphs =-
+function drawGraphs(hz) {
+  const fcv = $("#fps-graph"), fctx = fitCanvas(fcv);
+  const fmax = Math.max(60, hz || 0, ...hist.fps.map((v) => v || 0)) * 1.1;
+  $("#fps-max").textContent = Math.round(fmax);
+  fctx.clearRect(0, 0, fcv.width, fcv.height);
+  grid(fctx, fcv.width, fcv.height, 16);
+  if (hz) {
+    const y = fcv.height - 3 - (hz / fmax) * (fcv.height - 8);
+    fctx.setLineDash([12, 4]);
+    fctx.strokeStyle = "rgba(255, 224, 176, 0.35)";
+    fctx.beginPath(); fctx.moveTo(0, y); fctx.lineTo(fcv.width, y); fctx.stroke();
+    fctx.setLineDash([]);
+  }
+  series(fctx, fcv.width, fcv.height, hist.fps, fmax, color("--ok"), "rgba(176, 255, 224, 0.06)");
+
+  for (const id of ["cpu", "gpu"]) {
+    const cv = $(`#${id} .spark canvas`), ctx = fitCanvas(cv);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    grid(ctx, cv.width, cv.height, 16);
+    series(ctx, cv.width, cv.height, hist[id], 100, color("--text"), "rgba(176, 224, 255, 0.08)");
+  }
+
+  const ncv = $("#net-graph"), nctx = fitCanvas(ncv);
+  const nmax = Math.max(131072, ...hist.down, ...hist.up) * 1.1;
+  nctx.clearRect(0, 0, ncv.width, ncv.height);
+  grid(nctx, ncv.width, ncv.height, 16);
+  series(nctx, ncv.width, ncv.height, hist.down, nmax, color("--ok"), "rgba(176, 255, 224, 0.06)");
+  series(nctx, ncv.width, ncv.height, hist.up, nmax, color("--up"), null);
+}
+
+
+// --== RENDER ==--
+
+// -= Clock tick =-
+function tickClock() {
+  const d = new Date();
+  $("#hhmm").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  $("#ss").textContent = pad(d.getSeconds());
+  $("#date").textContent = `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+  $("#day").textContent = DAYS[d.getDay()];
+}
+
+// -= Uptime string =-
+function uptime(sec) {
+  if (sec == null) return "-";
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  return d ? `${d}D ${pad(h)}H ${pad(m)}M` : `${pad(h)}H ${pad(m)}M`;
+}
+
+// -= CPU or GPU panel =-
+function renderHw(id, data, warn, hot) {
+  const panel = $(`#${id}`);
+  panel.classList.toggle("na", !data);
+  if (!data) return;
+  $(`#${id}-name`).textContent = (data.name || id).toUpperCase();
+  setGauge(panel, data.load, data.power);
+  push(hist[id], data.load);
+
+  const clockKey = `${id}Clock`, fanKey = `${id}Fan`;
+  if (data.clock > peak[clockKey]) peak[clockKey] = data.clock;
+  if (data.fan > peak[fanKey]) peak[fanKey] = data.fan;
+
+  const rows = {
+    temp: [data.temp, `${fix(data.temp)}°C`, level(data.temp, warn, hot)],
+    clock: [(data.clock / peak[clockKey]) * 100, `${fix(data.clock)} MHz`, "info"],
+    fan: [(data.fan / peak[fanKey]) * 100, data.fan == null ? "-- RPM" : `${fix(data.fan)} RPM`, "info"],
+  };
+  for (const [k, [pct, text, cls]] of Object.entries(rows)) {
+    const row = $(`.row[data-k="${k}"]`, panel);
+    setBar($(".bar", row), pct, cls);
+    $(".v", row).textContent = text;
+  }
+}
+
+// -= Whole snapshot =-
+function render(s) {
+  const link = $("#link");
+  link.textContent = s.lhm ? "[ LHM LINK ]" : "[ NO LHM ]";
+  link.classList.toggle("off", !s.lhm);
+
+  $("#host").textContent = (s.host?.hostname || "-").toUpperCase();
+  $("#uptime").textContent = uptime(s.host?.uptime);
+  $("#board").textContent = (s.host?.board || "-").toUpperCase();
+  $("#board-temp").textContent = s.host?.board_temp == null ? "--" : `${fix(s.host.board_temp)}°C`;
+
+  const f = s.fps || {};
+  $("#fps").textContent = f.fps == null ? "---" : f.fps;
+  $("#hz").textContent = `${f.hz ?? "--"} HZ`;
+  $("#vram").textContent = s.gpu?.vram_used == null ? "---- MB" : `${fix(s.gpu.vram_used)} MB`;
+  const appText = { missing: "> PRESENTMON NOT FOUND", error: "> PRESENTMON FAILED", exited: "> PRESENTMON STOPPED" }[f.status];
+  $("#fps-app").textContent = f.app ? `> ${f.app.toUpperCase()}` : appText || "> NO FRAMES";
+  push(hist.fps, f.fps);
+
+  renderHw("cpu", s.cpu, cfg.temp_warn.cpu, cfg.temp_hot.cpu);
+  renderHw("gpu", s.gpu, cfg.temp_warn.gpu, cfg.temp_hot.gpu);
+
+  const r = s.ram || {};
+  $("#ram-label").textContent = (r.label || bytes(r.total)).toUpperCase();
+  setBar($("#ram-row .bar"), r.load, r.load >= 90 ? "hot" : r.load >= 75 ? "warn" : "");
+  $("#ram-pct").textContent = `${fix(r.load)}%`;
+  $("#ram-used").textContent = `${fix(r.used / 1048576)} MB`;
+  $("#ram-free").textContent = `${fix(r.free / 1048576)} MB`;
+  $("#ram-total").textContent = `${fix(r.total / 1048576)} MB`;
+
+  const n = s.net || {};
+  $("#net-name").textContent = (n.name || "-").toUpperCase();
+  $("#net-ip").textContent = n.ip || "-";
+  const [dv, du] = rate(n.down), [uv, uu] = rate(n.up);
+  $("#net-down").textContent = dv; $("#net-down-u").textContent = du;
+  $("#net-up").textContent = uv; $("#net-up-u").textContent = uu;
+  $("#net-dt").textContent = `${bytes(n.down_total)} D`;
+  $("#net-ut").textContent = `${bytes(n.up_total)} U`;
+  push(hist.down, n.down || 0);
+  push(hist.up, n.up || 0);
+
+  const disks = s.disks || [];
+  $("#disk-count").textContent = `${disks.length} DRIVE${disks.length === 1 ? "" : "S"}`;
+  const box = $("#disks");
+  if (box.children.length !== disks.length) {
+    box.innerHTML = disks.map(() => `<div class="disk"><span class="k"></span><div class="bar"><i></i></div><span class="v"></span><span class="disk-sub"></span></div>`).join("");
+  }
+  disks.forEach((d, i) => {
+    const el = box.children[i];
+    $(".k", el).textContent = d.mount.replace(/\\$/, "").toUpperCase();
+    setBar($(".bar", el), d.pct, d.pct >= 90 ? "hot" : d.pct >= 75 ? "warn" : "");
+    $(".v", el).textContent = `${fix(d.pct)}%`;
+    $(".disk-sub", el).textContent = `${bytes(d.used)} / ${bytes(d.total)}`;
+  });
+  const compact = disks.length > 3;
+  box.style.gap = compact ? "2px" : "10px";
+
+  drawGraphs(f.hz);
+}
+
+
+// --== LOOP ==--
+
+// -= Poll backend =-
+async function poll() {
+  try {
+    const res = await fetch("/api/stats", { cache: "no-store" });
+    const s = await res.json();
+    if (s.ok) render(s);
+    else $("#link").textContent = "[ COLLECTOR ERROR ]";
+  } catch {
+    const link = $("#link");
+    link.textContent = "[ NO LINK ]";
+    link.classList.add("off");
+  }
+  setTimeout(poll, cfg.refresh_ms);
+}
+
+// -= Scale 1920x1080 stage to window =-
+function fit() {
+  const k = Math.min(innerWidth / 1920, innerHeight / 1080);
+  const screen = $("#screen");
+  screen.style.transform = `scale(${k})`;
+  screen.style.left = `${(innerWidth - 1920 * k) / 2}px`;
+  screen.style.top = `${(innerHeight - 1080 * k) / 2}px`;
+}
+
+
+// --== BOOT ==--
+
+// -= Boot screen =-
+async function boot() {
+  const steps = ["MOUNT 3270 FONT", "APPLY PALETTE B0E0FF", "LINK SENSOR BUS", "PROBE CPU / GPU",
+    "MAP MEMORY", "SNIFF NETWORK", "SCAN DRIVES", "DRAW PANELS"];
+  const lines = ["> BOOTING MERRICKBRO SYSMON", "",
+    ...steps.map((t) => `> ${t} `.padEnd(42, ".") + " "), "", "> ALL SYSTEMS NOMINAL"];
+  const pre = $("#boot-text"), bar = $("#boot-bar span");
+  let out = "";
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    out += l.endsWith(" ") ? `${l}<b>OK</b>\n` : `${l}\n`;
+    pre.innerHTML = out;
+    bar.style.width = `${((i + 1) / lines.length) * 100}%`;
+    await new Promise((r) => setTimeout(r, 130));
+  }
+  await new Promise((r) => setTimeout(r, 400));
+  $("#boot").classList.add("done");
+}
+
+
+// --== INPUT ==--
+
+let idleTimer;
+
+// -= Hide cursor when idle =-
+function wake() {
+  document.body.classList.remove("idle");
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => document.body.classList.add("idle"), 2500);
+}
+
+// -= Esc closes the window =-
+function onKey(e) {
+  if (e.key === "Escape" && window.pywebview?.api) window.pywebview.api.close();
+}
+
+
+// --== START ==--
+
+addEventListener("mousemove", wake);
+addEventListener("keydown", onKey);
+wake();
+
+document.querySelectorAll(".gauge svg").forEach(buildGauge);
+addEventListener("resize", fit);
+fit();
+tickClock();
+setInterval(tickClock, 1000);
+if (new URLSearchParams(location.search).has("noboot")) $("#boot").classList.add("done");
+else boot();
+fetch("/api/config").then((r) => r.json()).then((c) => (cfg = { ...cfg, ...c })).catch(() => {}).finally(poll);
