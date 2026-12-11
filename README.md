@@ -37,7 +37,11 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 
 ## --== Panels ==--
 
-- Click CPU, GPU, NET or a drive for a full-screen detail view with 10 minute graphs (min / max) and every LHM sensor for that part. Click or `Esc` to go back.
+- Click CPU, GPU, RAM, NET or a drive for a full-screen detail view with 10 minute graphs (min / max) and every LHM sensor for that part. Click or `Esc` to go back.
+- CPU, GPU and RAM views list every program's usage. Click a program twice to kill it.
+- RAM view has a memory map: each block is a slice of RAM, colored by program. Hover a program to light up its blocks.
+- Drive views graph used space, zoomed in so small changes show.
+- The window has no taskbar button. Its icon sits in the tray (hidden icons): double-click to show, right-click for Next monitor or Quit.
 - CPU shows a bar per thread and the top CPU user. NET pings your router (the `.1` of your subnet) and 1.1.1.1; the dashed amber line on its graph is ping.
 - A panel pulses red and the title bar shows `[ ALERT ]` when it passes a limit in `alerts`: CPU 90°C, GPU 85°C, RAM 90%, a drive 97% full.
 
@@ -57,6 +61,7 @@ Settings live in `config.json`. Copy `config.example.json` to `config.json` and 
 | `monitor` | Windows display number, as shown in Settings > Display > Identify. `list-monitors.bat` prints them. |
 | `fullscreen` | Borderless fullscreen on that monitor. |
 | `on_top` | Keep above other windows. |
+| `tray` | `true` = tray icon only, no taskbar button. |
 | `ram_label` | Text beside RAM, like `DDR4-3800`. Blank shows the size. |
 | `board_label` | Override the motherboard name. |
 | `cpu_fan` | Exact LHM fan name for the CPU fan, like `Fan #2`. |

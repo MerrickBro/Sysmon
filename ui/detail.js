@@ -3,12 +3,17 @@
 let detailKind = null;
 let sensorCache = {};
 let sensorTime = 0;
+let detailArmed = null, detailArmTimer, detailHover = null;
 
 const MB = 1048576;
+const GB = 1073741824;
+const MAP_COLORS = ["#b0ffe0", "#b0e0ff", "#d0b0ff", "#ffe0b0", "#ffb0c0", "#80c8ff", "#80ffc8", "#ffc8e8"];
+const gb = (v) => `${fix(v / GB, 1)} GB`;
 const DETAIL = {
   cpu: (s) => ({
     title: `> CPU :: ${(s.cpu?.name || "-").toUpperCase()}`,
     sensors: "cpu",
+    procs: { list: (s.cpu?.users || []).map((x) => ({ ...x, v: `${fix(x.pct, 1)}%` })), head: ["LOAD"] },
     cards: [
       { k: "LOAD", key: "cpu.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "TEMPERATURE", key: "cpu.temp", max: 100, fmt: (v) => `${fix(v)}°C`, c: "--warn" },
@@ -19,6 +24,7 @@ const DETAIL = {
   gpu: (s) => ({
     title: `> GPU :: ${(s.gpu?.name || "-").toUpperCase()}`,
     sensors: "gpu",
+    procs: { list: (s.gpu?.users || []).map((x) => ({ ...x, v: `${fix(x.pct, 1)}%`, x: bytes(x.vram) })), head: ["LOAD", "VRAM"] },
     cards: [
       { k: "LOAD", key: "gpu.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "TEMPERATURE", key: "gpu.temp", max: 100, fmt: (v) => `${fix(v)}°C`, c: "--warn" },
@@ -42,13 +48,59 @@ const DETAIL = {
       { k: "ACTIVE TIME", key: `disk.${arg}.act`, max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "READ", key: `disk.${arg}.read`, fmt: (v) => rate(v).join(" "), c: "--ok" },
       { k: "WRITE", key: `disk.${arg}.write`, fmt: (v) => rate(v).join(" "), c: "--up" },
-      { k: "USED SPACE", key: null, fmt: () => {
-        const d = (s.disks || []).find((x) => x.mount.slice(0, 2) === arg);
-        return d ? `${fix(d.pct)}%  ${bytes(d.used)} / ${bytes(d.total)}` : "-";
-      }, c: "--text" },
+      diskSpace(s, arg),
     ],
   }),
+  ram: (s) => ramSpec(s),
 };
+
+// -= Used space card, zoomed so small changes show =-
+function diskSpace(s, arg) {
+  const d = (s.disks || []).find((x) => x.mount.slice(0, 2) === arg);
+  return {
+    k: "USED SPACE", key: `disk.${arg}.used`, zoom: GB, fmt: (v) => gb(v), c: "--warn",
+    now: d ? `${fix(d.pct)}%  ${bytes(d.used)} / ${bytes(d.total)}` : "-",
+    mm: d ? `FREE ${bytes(d.total - d.used)} // CHANGE ${delta(long[`disk.${arg}.used`])}` : "",
+    meter: d?.pct,
+  };
+}
+
+// -= Signed change across a series =-
+function delta(list) {
+  const vals = (list || []).filter((v) => v != null);
+  if (vals.length < 2) return "0 B";
+  const d = vals[vals.length - 1] - vals[0];
+  return `${d < 0 ? "-" : "+"}${bytes(Math.abs(d))}`;
+}
+
+// -= RAM view: programs ranked with a memory map =-
+function ramSpec(s) {
+  const r = s.ram || {};
+  const all = [...(s.procs?.all || [])].sort((a, b) => b.bytes - a.bytes);
+  const total = r.total || 1;
+  const list = all.map((x, n) => ({
+    name: x.name, pct: (x.bytes / total) * 100, v: bytes(x.bytes),
+    x: x.delta >= MB ? `+${bytes(x.delta)}` : x.delta <= -MB ? `-${bytes(-x.delta)}` : "--",
+    xc: x.delta >= MB ? "up" : x.delta <= -MB ? "ok" : "",
+    sw: n < MAP_COLORS.length ? MAP_COLORS[n] : null,
+    susp: (s.procs?.suspended || []).includes(x.name),
+  }));
+  return {
+    title: `> RAM :: ${(r.label || "MEMORY").toUpperCase()}  ${bytes(r.total)}`,
+    sensors: "ram",
+    layout: "ram",
+    procs: { list, head: ["SIZE", "3S"] },
+    cards: [
+      { k: "LOAD", key: "ram.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
+      { k: "IN USE", key: "ram.used", zoom: GB, fmt: (v) => gb(v), c: "--ok",
+        mm: `FREE ${gb(r.free)}` },
+      { k: "PAGE FILE", key: "ram.swap", zoom: GB / 4, fmt: (v) => gb(v), c: "--up",
+        now: r.swap_total ? `${fix(r.swap_used / GB, 1)} / ${gb(r.swap_total)}` : "-",
+        meter: r.swap_total ? (r.swap_used / r.swap_total) * 100 : null },
+      { k: `MEMORY MAP // ${r.procs || "-"} PROCS`, map: { list: all, used: r.used, total }, wide: true },
+    ],
+  };
+}
 
 
 // --== OPEN / CLOSE ==--
@@ -99,26 +151,39 @@ async function renderDetail() {
   $("#d-title").textContent = spec.title;
 
   const box = $("#d-grid");
+  box.dataset.layout = spec.layout || "";
   if (box.children.length !== spec.cards.length) {
-    box.innerHTML = spec.cards.map(() => `<div class="d-card"><div class="d-top"><span class="k"></span><span class="d-mm"></span><span class="d-now"></span></div><div class="graph-wrap"><canvas></canvas></div></div>`).join("");
+    box.innerHTML = spec.cards.map((c) => `<div class="d-card${c.wide ? " wide" : ""}"><div class="d-top"><span class="k"></span><span class="d-mm"></span><span class="d-now"></span></div><div class="bar d-meter"><i></i></div><div class="graph-wrap"><canvas></canvas></div><div class="d-legend"></div></div>`).join("");
   }
   spec.cards.forEach((card, i) => {
     const el = box.children[i];
-    const data = card.key ? long[card.key] || [] : [];
-    const [lo, hi] = range(data);
     $(".k", el).textContent = card.k;
-    $(".d-now", el).textContent = card.fmt(card.key ? data[data.length - 1] : null);
-    $(".d-mm", el).textContent = card.key && hi != null ? `MIN ${card.fmt(lo)} // MAX ${card.fmt(hi)} // 10 MIN` : "";
+    const meter = $(".d-meter", el);
+    meter.style.display = card.meter == null ? "none" : "";
+    if (card.meter != null) setBar(meter, card.meter, card.meter >= 90 ? "hot" : card.meter >= 75 ? "warn" : "info");
     const cv = $("canvas", el), ctx = fitCanvas(cv);
     ctx.clearRect(0, 0, cv.width, cv.height);
+    if (card.map) return drawMap(el, cv, ctx, card.map);
     grid(ctx, cv.width, cv.height, 24);
-    if (card.key) {
-      const top = card.max || Math.max(1, (hi || 0) * 1.15);
-      series(ctx, cv.width, cv.height, data, top, color(card.c), "rgba(176, 224, 255, 0.06)", LONG);
-      axis(ctx, cv.width, cv.height, top, card.fmt);
-      peakLabel(ctx, cv.width, cv.height, data, top, card.fmt, color(card.c), LONG, 20);
+    const data = card.key ? long[card.key] || [] : [];
+    const [lo, hi] = range(data);
+    $(".d-now", el).textContent = card.now ?? card.fmt(data[data.length - 1]);
+    $(".d-mm", el).textContent = card.mm ?? (hi != null ? `MIN ${card.fmt(lo)} // MAX ${card.fmt(hi)} // 10 MIN` : "");
+    if (!card.key || hi == null) return;
+    let base = 0, top = card.max || Math.max(1, hi * 1.15);
+    if (card.zoom) {
+      const pad = Math.max((hi - lo) * 0.25, card.zoom / 2);
+      base = Math.max(0, lo - pad);
+      top = hi + pad - base;
     }
+    const shifted = data.map((v) => (v == null ? null : v - base));
+    const fmt = (v) => card.fmt(v + base);
+    series(ctx, cv.width, cv.height, shifted, top, color(card.c), "rgba(176, 224, 255, 0.06)", LONG);
+    axis(ctx, cv.width, cv.height, top, fmt, base > 0);
+    peakLabel(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), LONG, 20);
   });
+
+  renderDetailProcs(spec.procs);
 
   const sens = $("#d-sens");
   if (spec.sensors) {
@@ -131,8 +196,90 @@ async function renderDetail() {
 }
 
 
+// -= Program list with click-twice kill =-
+function renderDetailProcs(p) {
+  const box = $("#d-procs");
+  if (!p) { box.innerHTML = ""; return; }
+  const [h1, h2] = p.head;
+  const head = `<div class="ph"><span class="sw"></span><span class="n">PROGRAM</span><span class="bar" style="background:none"></span><span class="c">${h1}</span>${h2 ? `<span class="m">${h2}</span>` : ""}</div>`;
+  const rows = p.list.slice(0, 26).map((x) => {
+    const armedRow = detailArmed === x.name;
+    const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", detailHover === x.name ? "hov" : ""].join(" ");
+    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="n">${prog(x.name)}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div><span class="c">${armedRow ? "KILL?" : x.v}</span>${h2 ? `<span class="m ${x.xc || ""}">${x.x}</span>` : ""}</div>`;
+  }).join("");
+  box.innerHTML = head + (rows || '<div class="dim">NO DATA</div>') + '<div class="hint">CLICK A PROGRAM TWICE TO KILL IT</div>';
+}
+
+// -= Block map of RAM by program =-
+function drawMap(el, cv, ctx, m) {
+  const cell = 22, gap = 4, step = cell + gap;
+  const cols = Math.floor((cv.width + gap) / step), rows = Math.floor((cv.height + gap) / step);
+  const n = cols * rows, per = m.total / n;
+  const ox = (cv.width - (cols * step - gap)) / 2;
+  const top = m.list.slice(0, MAP_COLORS.length);
+  const blocks = [];
+  let shown = 0;
+  top.forEach((x, i) => {
+    const k = Math.max(1, Math.round(x.bytes / per));
+    for (let j = 0; j < k; j++) blocks.push({ c: MAP_COLORS[i], name: x.name });
+    shown += x.bytes;
+  });
+  const other = Math.max(0, Math.round(((m.used || 0) - shown) / per));
+  for (let j = 0; j < other; j++) blocks.push({ c: color("--dim"), name: null });
+  const t = Date.now() / 1000;
+  for (let i = 0; i < n; i++) {
+    const x = ox + (i % cols) * step, y = Math.floor(i / cols) * step;
+    const b = blocks[i];
+    if (!b) {
+      ctx.strokeStyle = "rgba(176, 224, 255, 0.12)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
+      continue;
+    }
+    const lit = !detailHover || detailHover === b.name;
+    ctx.globalAlpha = lit ? 0.55 + 0.35 * Math.max(0, Math.sin(t * 2 - i * 0.05)) : 0.12;
+    ctx.fillStyle = b.c;
+    if (lit && b.name) { ctx.shadowColor = b.c; ctx.shadowBlur = detailHover ? 10 : 4; }
+    ctx.fillRect(x, y, cell, cell);
+    ctx.shadowBlur = 0;
+  }
+  ctx.globalAlpha = 1;
+  $(".d-now", el).textContent = `${n} BLOCKS // 1 = ${bytes(per)}`;
+  $(".d-mm", el).textContent = "";
+  $(".d-legend", el).innerHTML = top.map((x, i) => `<span><i style="background:${MAP_COLORS[i]}"></i>${prog(x.name)} ${bytes(x.bytes)}</span>`).join("")
+    + `<span><i style="background:var(--dim)"></i>OTHER ${bytes(Math.max(0, (m.used || 0) - shown))}</span><span><i class="free"></i>FREE ${bytes(m.total - (m.used || 0))}</span>`;
+}
+
+// -= Arm or kill from the detail list =-
+async function onDetailProcClick(e) {
+  const row = e.target.closest("[data-kill]");
+  if (!row) return closeDetail();
+  e.stopPropagation();
+  const name = row.dataset.kill;
+  clearTimeout(detailArmTimer);
+  if (detailArmed !== name) {
+    detailArmed = name;
+    detailArmTimer = setTimeout(() => { detailArmed = null; renderDetail(); }, 3000);
+    return renderDetail();
+  }
+  detailArmed = null;
+  try {
+    const res = await fetch("/api/kill", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" },
+      body: JSON.stringify({ name }),
+    });
+    const r = await res.json();
+    if (r.ok) toast(`KILLED ${prog(name)}`, `${r.killed} PROCESS${r.killed === 1 ? "" : "ES"}${r.denied ? ` // ${r.denied} DENIED` : ""}`);
+    else toast(`COULD NOT KILL ${prog(name)}`, r.error || "");
+  } catch {
+    toast(`COULD NOT KILL ${prog(name)}`, "NO LINK");
+  }
+  renderDetail();
+}
+
 // -= Scale labels at top, middle and bottom =-
-function axis(ctx, w, h, top, fmt) {
+function axis(ctx, w, h, top, fmt, floor = false) {
   ctx.font = canvasFont(18);
   ctx.textAlign = "left";
   ctx.fillStyle = color("--dim");
@@ -144,6 +291,7 @@ function axis(ctx, w, h, top, fmt) {
     ctx.textBaseline = "top";
     ctx.fillText(fmt(top * f), 6, y + 4);
   }
+  if (floor) { ctx.textBaseline = "bottom"; ctx.fillText(fmt(0), 6, h - 6); }
   ctx.setLineDash([]);
 }
 
@@ -158,10 +306,13 @@ function onPanelClick(e) {
   if (e.target.closest("#cpu")) return openDetail("cpu");
   if (e.target.closest("#gpu")) return openDetail("gpu");
   if (e.target.closest(".p-net")) return openDetail("net");
+  if (e.target.closest(".p-ram")) return openDetail("ram");
 }
 
 
 // --== START ==--
 
 $("#screen").addEventListener("click", onPanelClick);
-$("#detail").addEventListener("click", closeDetail);
+$("#detail").addEventListener("click", (e) => (e.target.closest("#d-procs") ? onDetailProcClick(e) : closeDetail()));
+$("#d-procs").addEventListener("mouseover", (e) => { detailHover = e.target.closest("[data-kill]")?.dataset.kill || null; });
+$("#d-procs").addEventListener("mouseleave", () => { detailHover = null; });

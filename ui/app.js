@@ -361,10 +361,12 @@ function recordLong(s) {
   pushLong("cpu.load", c.load); pushLong("cpu.temp", c.temp); pushLong("cpu.clock", c.clock); pushLong("cpu.power", c.power);
   pushLong("gpu.load", g.load); pushLong("gpu.temp", g.temp); pushLong("gpu.clock", g.clock); pushLong("gpu.power", g.power);
   pushLong("net.down", n.down); pushLong("net.up", n.up);
+  const r = s.ram || {};
+  pushLong("ram.load", r.load); pushLong("ram.used", r.used); pushLong("ram.swap", r.swap_used);
   (n.ping || []).forEach((p) => pushLong(`ping.${p.name}`, p.ms));
   (s.disks || []).forEach((d) => {
     const k = d.mount.slice(0, 2);
-    pushLong(`disk.${k}.act`, d.active); pushLong(`disk.${k}.read`, d.read); pushLong(`disk.${k}.write`, d.write);
+    pushLong(`disk.${k}.act`, d.active); pushLong(`disk.${k}.read`, d.read); pushLong(`disk.${k}.write`, d.write); pushLong(`disk.${k}.used`, d.used);
   });
 }
 
