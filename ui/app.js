@@ -39,7 +39,7 @@ function bytes(b, unit) {
 
 // -= Rate split into value and unit =-
 function rate(bps) {
-  if (bps == null) return ["-", "MB/s"];
+  if (bps == null) return ["-", ""];
   const mb = bps / 1048576;
   if (mb >= 1) return [mb.toFixed(1), "MB/s"];
   return [(bps / 1024).toFixed(0), "KB/s"];
@@ -251,17 +251,22 @@ function render(s) {
   $("#disk-count").textContent = `${disks.length} DRIVE${disks.length === 1 ? "" : "S"}`;
   const box = $("#disks");
   if (box.children.length !== disks.length) {
-    box.innerHTML = disks.map(() => `<div class="disk"><span class="k"></span><div class="bar"><i></i></div><span class="v"></span><span class="disk-sub"></span></div>`).join("");
+    box.innerHTML = disks.map(() => `<div class="disk"><span class="k"></span><div class="bar"><i></i></div><span class="v"></span><span class="disk-sub"><span class="cap"></span><span>ACT <b class="act"></b></span><span>R <b class="rd"></b></span><span>W <b class="wr"></b></span></span></div>`).join("");
   }
   disks.forEach((d, i) => {
     const el = box.children[i];
     $(".k", el).textContent = d.mount.replace(/\\$/, "").toUpperCase();
     setBar($(".bar", el), d.pct, d.pct >= 90 ? "hot" : d.pct >= 75 ? "warn" : "");
     $(".v", el).textContent = `${fix(d.pct)}%`;
-    $(".disk-sub", el).textContent = `${bytes(d.used)} / ${bytes(d.total)}`;
+    $(".cap", el).textContent = `${bytes(d.used)} / ${bytes(d.total)}`;
+    const act = $(".act", el);
+    act.textContent = d.active == null ? "--" : `${fix(d.active)}%`;
+    act.className = `act ${d.active >= 90 ? "hot" : d.active >= 50 ? "warn" : d.active >= 1 ? "busy" : ""}`;
+    $(".rd", el).textContent = rate(d.read).join(" ").replace("/s", "");
+    $(".wr", el).textContent = rate(d.write).join(" ").replace("/s", "");
   });
   const compact = disks.length > 3;
-  box.style.gap = compact ? "2px" : "10px";
+  box.style.gap = compact ? "4px" : "12px";
 
   drawGraphs(f.hz);
 }
@@ -327,9 +332,30 @@ function wake() {
   idleTimer = setTimeout(() => document.body.classList.add("idle"), 2500);
 }
 
-// -= Esc closes the window =-
-function onKey(e) {
-  if (e.key === "Escape" && window.pywebview?.api) window.pywebview.api.close();
+let toastTimer;
+
+// -= Show a centered message =-
+function toast(text, sub = "") {
+  const el = $("#toast");
+  el.innerHTML = `&gt; ${text}${sub ? `<small>${sub}</small>` : ""}`;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2500);
+}
+
+// -= Esc closes, M moves to the next monitor =-
+async function onKey(e) {
+  const api = window.pywebview?.api;
+  if (!api) return;
+  if (e.key === "Escape") api.close();
+  if (e.key === "m" || e.key === "M") {
+    const where = await api.next_monitor();
+    if (where) toast(where, "PRESS M AGAIN FOR THE NEXT ONE");
+  }
+  if (e.key === "i" || e.key === "I") {
+    const where = await api.where();
+    if (where) toast(where, "M = NEXT MONITOR // ESC = CLOSE");
+  }
 }
 
 

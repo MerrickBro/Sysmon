@@ -21,7 +21,13 @@ Clock, FPS with a frame graph, CPU and GPU load / temperature / clock / fan / po
    - `Options > Remote Web Server > Run` (port 8085)
    - `Options > Run On Windows Startup`, `Start Minimized`, `Minimize To Tray`
 4. Optional FPS: download the PresentMon console exe from [PresentMon releases](https://github.com/GameTechDev/PresentMon/releases), rename it to `PresentMon.exe` and put it in `tools/`. FPS needs the monitor to run as admin.
-5. Run `start.bat`. `Esc` closes the window.
+5. Run `start.bat`.
+
+## --== Keys ==--
+
+- `M`: move to the next monitor. The choice is saved to `config.json`.
+- `I`: show which display it is on.
+- `Esc`: close.
 
 ## --== Config ==--
 
@@ -29,7 +35,7 @@ Clock, FPS with a frame graph, CPU and GPU load / temperature / clock / fan / po
 
 | Key | What it does |
 | --- | --- |
-| `monitor` | Monitor number, 1 = primary. Set to your third screen. |
+| `monitor` | Windows display number, as shown in Settings > Display > Identify. `list-monitors.bat` prints them. |
 | `fullscreen` | Borderless fullscreen on that monitor. |
 | `on_top` | Keep above other windows. |
 | `ram_label` | Text beside RAM, like `DDR4-3800`. Blank shows the size. |
@@ -38,6 +44,8 @@ Clock, FPS with a frame graph, CPU and GPU load / temperature / clock / fan / po
 | `nic` | Network adapter name. Blank picks the busiest one. |
 | `drives` | Drives to show, like `["C:\\", "D:\\"]`. Blank shows up to 4. |
 | `temp_warn`, `temp_hot` | Where temperature bars turn amber and pink. |
+
+Drives show used space plus live activity (`ACT`, like Task Manager's active time) and read/write speed.
 
 Run `list-sensors.bat` to see every sensor name LHM reports, for `cpu_fan` and friends.
 
