@@ -3,3 +3,4 @@ __pycache__/
 tools/*.exe
 config.json
 sysmon.log
+sysmon.pid

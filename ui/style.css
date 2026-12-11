@@ -311,14 +311,15 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
   background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, 0.16) 2px 4px);
 }
 #scan::after {
-  content: ""; position: absolute; left: 0; right: 0; height: 140px; top: -140px;
+  content: ""; position: absolute; left: 0; right: 0; height: 140px; top: 0;
   background: linear-gradient(to bottom, transparent, rgba(176, 224, 255, 0.035), transparent);
+  will-change: transform;
   animation: sweep 9s linear infinite;
 }
 
 /* --== ANIMATIONS ==-- */
 @keyframes blink { 50% { opacity: 0; } }
-@keyframes sweep { to { top: 100%; } }
+@keyframes sweep { from { transform: translateY(-140px); } to { transform: translateY(100vh); } }
 
 /* --== BOTTOM ROW ==-- */
 .p-ram h2, .p-net h2, .p-disk h2 { font-size: 34px; margin-bottom: 16px; padding-bottom: 10px; }

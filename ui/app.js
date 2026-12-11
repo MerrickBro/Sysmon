@@ -20,7 +20,8 @@ function pushLong(key, value) {
 }
 const peak = { cpuClock: 5000, gpuClock: 2600, cpuFan: 2000, gpuFan: 2400 };
 const css = getComputedStyle(document.documentElement);
-const color = (name) => css.getPropertyValue(name).trim();
+const colorCache = {};
+const color = (name) => colorCache[name] || (colorCache[name] = css.getPropertyValue(name).trim());
 
 
 // --== HELPERS ==--
@@ -130,11 +131,12 @@ function series(ctx, w, h, data, max, stroke, fill, span = HISTORY) {
     n ? ctx.lineTo(x0 + n * dx, y) : ctx.moveTo(x0, y);
   });
   ctx.strokeStyle = stroke;
-  ctx.lineWidth = 2;
-  ctx.shadowColor = stroke;
-  ctx.shadowBlur = 8;
+  ctx.globalAlpha = 0.18;
+  ctx.lineWidth = 6;
   ctx.stroke();
-  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = 2;
+  ctx.stroke();
   if (fill) {
     ctx.lineTo(w, h);
     ctx.lineTo(x0, h);
@@ -145,7 +147,8 @@ function series(ctx, w, h, data, max, stroke, fill, span = HISTORY) {
 }
 
 // -= Canvas font in the theme font =-
-const canvasFont = (px) => `${px}px ${getComputedStyle(document.body).fontFamily}`;
+let fontFamily = null;
+const canvasFont = (px) => `${px}px ${fontFamily || (fontFamily = getComputedStyle(document.body).fontFamily)}`;
 
 // -= Scale value at the top left =-
 function scaleText(ctx, text, px = 16, y = 4) {
@@ -438,7 +441,7 @@ function render(s) {
   const compact = disks.length > 3;
   box.style.gap = compact ? "4px" : "12px";
 
-  drawGraphs(f.hz);
+  if (!(typeof detailOpen === "function" && detailOpen())) drawGraphs(f.hz);
   renderAlerts(s);
   recordLong(s);
   lastStats = s;

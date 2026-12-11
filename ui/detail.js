@@ -121,6 +121,7 @@ function openDetail(kind, arg = null) {
 function closeDetail() {
   detailKind = null;
   $("#detail").classList.remove("open");
+  if (lastStats) drawGraphs(lastStats.fps?.hz);
 }
 
 
@@ -189,9 +190,10 @@ async function renderDetail() {
   if (spec.sensors) {
     await loadSensors();
     const rows = sensorCache[spec.sensors] || [];
-    sens.innerHTML = rows.map(([g, n, v]) => `<div><span>${g.toUpperCase()}</span><span>${n}</span><span>${v ?? "-"}</span></div>`).join("");
-  } else {
-    sens.innerHTML = "";
+    const html = rows.map(([g, n, v]) => `<div><span>${g.toUpperCase()}</span><span>${n}</span><span>${v ?? "-"}</span></div>`).join("");
+    if (sens._html !== html) { sens.innerHTML = html; sens._html = html; }
+  } else if (sens._html) {
+    sens.innerHTML = ""; sens._html = "";
   }
 }
 
@@ -199,7 +201,7 @@ async function renderDetail() {
 // -= Program list with click-twice kill =-
 function renderDetailProcs(p) {
   const box = $("#d-procs");
-  if (!p) { box.innerHTML = ""; return; }
+  if (!p) { box.innerHTML = ""; box._html = ""; return; }
   const [h1, h2] = p.head;
   const head = `<div class="ph"><span class="sw"></span><span class="n">PROGRAM</span><span class="bar" style="background:none"></span><span class="c">${h1}</span>${h2 ? `<span class="m">${h2}</span>` : ""}</div>`;
   const rows = p.list.slice(0, 26).map((x) => {
@@ -207,7 +209,8 @@ function renderDetailProcs(p) {
     const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", detailHover === x.name ? "hov" : ""].join(" ");
     return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="n">${prog(x.name)}</span><div class="bar"><i class="info" style="width:${Math.min(100, x.pct)}%"></i></div><span class="c">${armedRow ? "KILL?" : x.v}</span>${h2 ? `<span class="m ${x.xc || ""}">${x.x}</span>` : ""}</div>`;
   }).join("");
-  box.innerHTML = head + (rows || '<div class="dim">NO DATA</div>') + '<div class="hint">CLICK A PROGRAM TWICE TO KILL IT</div>';
+  const html = head + (rows || '<div class="dim">NO DATA</div>') + '<div class="hint">CLICK A PROGRAM TWICE TO KILL IT</div>';
+  if (box._html !== html) { box.innerHTML = html; box._html = html; }
 }
 
 // -= Block map of RAM by program =-
@@ -239,9 +242,7 @@ function drawMap(el, cv, ctx, m) {
     const lit = !detailHover || detailHover === b.name;
     ctx.globalAlpha = lit ? 0.55 + 0.35 * Math.max(0, Math.sin(t * 2 - i * 0.05)) : 0.12;
     ctx.fillStyle = b.c;
-    if (lit && b.name) { ctx.shadowColor = b.c; ctx.shadowBlur = detailHover ? 10 : 4; }
     ctx.fillRect(x, y, cell, cell);
-    ctx.shadowBlur = 0;
   }
   ctx.globalAlpha = 1;
   $(".d-now", el).textContent = `${n} BLOCKS // 1 = ${bytes(per)}`;
