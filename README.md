@@ -10,7 +10,7 @@ Clock, FPS with a frame graph, the top RAM user and fastest RAM riser, CPU and G
 - `monitor.py` collects stats once a second and serves the page in `ui/` on `http://127.0.0.1:8790`.
 - CPU load, RAM, network and drives come from `psutil` and always work.
 - Temperatures, clocks, fans, power and GPU stats come from **LibreHardwareMonitor**'s built-in web server.
-- FPS comes from **PresentMon** (optional). It follows the focused window; when that window draws nothing (or Sysmon itself is focused) it keeps the last focused app, else the busiest one.
+- FPS comes from **PresentMon** (optional). It follows the focused window; when that window draws nothing (or Sysmon itself is focused) it keeps the last focused app, else the busiest one. Click the app name under the FPS number to pin it to any app that is drawing frames (or back to AUTO); a pinned app shows 0 while idle and goes back to auto 10 s after it stops.
 - The window is a borderless fullscreen `pywebview` window on the monitor set in `config.json`.
 
 ## --== Quick install (no Python) ==--

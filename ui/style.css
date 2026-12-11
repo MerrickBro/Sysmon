@@ -133,7 +133,15 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .big { font-size: 110px; line-height: 0.95; text-shadow: 0 0 18px rgba(176, 255, 224, 0.3); }
 .unit { font-size: 56px; color: var(--dim); margin-left: 16px; }
 .fps-meta { display: flex; gap: 28px; white-space: nowrap; color: var(--muted); font-size: 30px; margin-top: 4px; }
-#fps-app { font-size: 22px; margin-top: 4px; }
+#fps-app { font-size: 22px; margin-top: 4px; cursor: pointer; }
+#fps-app:hover { color: var(--text); }
+.fps-num { position: relative; }
+#fps-pick { display: none; position: absolute; left: 0; top: 100%; z-index: 30; min-width: 330px; margin-top: 8px; padding: 8px 0; background: #080e16; border: 1px solid var(--frame); box-shadow: 0 8px 30px #000; font-size: 22px; }
+#fps-pick.open { display: block; }
+#fps-pick div { display: flex; justify-content: space-between; gap: 24px; padding: 6px 16px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+#fps-pick div:hover { color: var(--bright); background: rgba(176, 224, 255, 0.06); }
+#fps-pick div.on { color: var(--ok); }
+#fps-pick .hint { color: var(--dim); font-size: 16px; cursor: default; }
 .graph-wrap { flex: 1; height: 100%; position: relative; border: 2px solid var(--frame); }
 .graph-wrap canvas { width: 100%; height: 100%; display: block; }
 .g-top, .g-bot { position: absolute; left: 8px; font-size: 18px; color: var(--dim); }
@@ -395,3 +403,4 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .clock-side .obs-row .hot { color: var(--hot); }
 .clock-side .obs-row .warn { color: var(--warn); }
 .clock-side .obs-row .ok { color: var(--ok); }
+.panel.p-fps { overflow: visible; z-index: 20; }
