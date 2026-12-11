@@ -4,6 +4,8 @@ let detailKind = null;
 let sensorCache = {};
 let sensorTime = 0;
 let detailArmed = null, detailArmTimer, detailHover = null, detailSpec = null, mapState = null;
+let detailRange = "10m", histData = null, histAt = 0, alertCache = [], alertAt = 0;
+const RANGES = { "10m": "LAST 10 MIN", "24h": "LAST 24 H", "7d": "LAST 7 DAYS" };
 
 const MB = 1048576;
 const GB = 1073741824;
@@ -57,6 +59,7 @@ const DETAIL = {
     ],
   }),
   ram: (s) => ramSpec(s),
+  alerts: () => ({ title: "> ALERT LOG", sensors: null, log: true, cards: [] }),
 };
 
 // -= Programs by bandwidth =-
@@ -158,6 +161,14 @@ function openDetail(kind, arg = null) {
   renderDetail();
 }
 
+// -= Next graph range =-
+function cycleRange(to) {
+  const keys = Object.keys(RANGES);
+  detailRange = to || keys[(keys.indexOf(detailRange) + 1) % keys.length];
+  histAt = 0;
+  renderDetail();
+}
+
 // -= Close detail =-
 function closeDetail() {
   detailKind = null;
@@ -180,6 +191,46 @@ async function loadSensors() {
   }
 }
 
+// -= Day / week history from the backend =-
+async function loadHistory() {
+  if (detailRange === "10m") return;
+  if (histData?.range === detailRange && Date.now() - histAt < 30000) return;
+  histAt = Date.now();
+  try {
+    histData = { ...(await (await fetch(`/api/history?range=${detailRange}`, { cache: "no-store" })).json()), range: detailRange };
+  } catch {}
+}
+
+// -= Series and width for the chosen range =-
+function srcOf(key) {
+  if (detailRange === "10m") return [long[key] || [], LONG];
+  if (histData?.range !== detailRange) return [[], 2];
+  return [histData.series[key] || [], histData.n];
+}
+
+// -= Header with the range picker =-
+function renderRangeBar(log) {
+  const pick = Object.entries(RANGES).map(([k]) => `<b class="rg${k === detailRange ? " on" : ""}" data-range="${k}">[ ${k.toUpperCase()} ]</b>`).join(" ");
+  const html = log ? "CLICK OR ESC TO CLOSE" : `GRAPHS: ${RANGES[detailRange]} ${pick} // R = RANGE // ESC TO CLOSE`;
+  const el = $("#d-range");
+  if (el._html !== html) { el.innerHTML = html; el._html = html; }
+}
+
+// -= Alert log table =-
+async function renderLog() {
+  if (Date.now() - alertAt > 2000) {
+    alertAt = Date.now();
+    try { alertCache = await (await fetch("/api/alerts", { cache: "no-store" })).json(); } catch {}
+  }
+  const when = (t) => new Date(t * 1000).toLocaleString([], { weekday: "short", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).toUpperCase();
+  const dur = (a, b) => { const m = Math.round((b - a) / 60); return m < 1 ? `${Math.max(1, Math.round(b - a))} S` : m < 60 ? `${m} MIN` : `${fix(m / 60, 1)} H`; };
+  const rows = alertCache.slice(0, 60).map((e) => `<div class="lr${e.end ? "" : " live"}"><span>${when(e.start)}</span><span>${e.name}</span><span>${fix(e.peak)}${e.unit}</span><span>${e.end ? dur(e.start, e.end) : "NOW"}</span><span>${e.app ? prog(e.app) : "-"}</span></div>`).join("");
+  const html = `<div class="lr lh"><span>WHEN</span><span>WHAT</span><span>PEAK</span><span>LASTED</span><span>RUNNING</span></div>` + (rows || '<div class="dim">NO ALERTS YET</div>');
+  const box = $("#d-grid");
+  box.dataset.layout = "log";
+  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+}
+
 // -= Min and max of a series =-
 function range(list) {
   const vals = (list || []).filter((v) => v != null);
@@ -192,9 +243,18 @@ async function renderDetail() {
   const [kind, arg] = detailKind;
   const spec = DETAIL[kind](lastStats, arg);
   setText($("#d-title"), spec.title);
+  renderRangeBar(spec.log);
+  if (spec.log) {
+    detailSpec = spec;
+    renderDetailProcs(null);
+    $("#d-sens").innerHTML = ""; $("#d-sens")._html = "";
+    return renderLog();
+  }
+  await loadHistory();
 
   const box = $("#d-grid");
   box.dataset.layout = spec.layout || "";
+  if (box._html) { box.innerHTML = ""; box._html = ""; }
   if (box.children.length !== spec.cards.length) {
     box.innerHTML = spec.cards.map((c) => `<div class="d-card${c.wide ? " wide" : ""}"><div class="d-top"><span class="k"></span><span class="d-mm"></span><span class="d-now"></span></div><div class="bar d-meter"><i></i></div><div class="graph-wrap"><canvas></canvas></div><div class="d-legend"></div></div>`).join("");
   }
@@ -205,9 +265,10 @@ async function renderDetail() {
     meter.style.display = card.meter == null ? "none" : "";
     if (card.meter != null) setBar(meter, card.meter, card.meter >= 90 ? "hot" : card.meter >= 75 ? "warn" : "info");
     if (card.map) return drawMap(el, $("canvas", el), card.map);
-    const data = card.key ? long[card.key] || [] : [];
+    const [data] = card.key ? srcOf(card.key) : [[]];
     const [lo, hi] = range(data);
-    setText($(".d-now", el), card.now ?? card.fmt(data[data.length - 1]));
+    const liveNow = (long[card.key] || []).at(-1);
+    setText($(".d-now", el), card.now ?? card.fmt(liveNow ?? data[data.length - 1]));
     setText($(".d-mm", el), card.mm ?? (hi != null ? `LO ${card.fmt(lo)} // HI ${card.fmt(hi)}` : ""));
   });
   detailSpec = spec;
@@ -230,15 +291,16 @@ async function renderDetail() {
 // -= Draw every card canvas, called each frame =-
 function drawDetailCards() {
   const spec = detailSpec, box = $("#d-grid");
-  if (!spec || !detailKind || box.children.length !== spec.cards.length) return;
+  if (!spec || spec.log || !detailKind || box.children.length !== spec.cards.length) return;
   spec.cards.forEach((card, i) => {
     const cv = $("canvas", box.children[i]), ctx = fitCanvas(cv);
     ctx.clearRect(0, 0, cv.width, cv.height);
     if (card.map) return paintMap(ctx, cv);
     grid(ctx, cv.width, cv.height, 24);
-    const data = card.key ? long[card.key] || [] : [];
+    const [data, span] = card.key ? srcOf(card.key) : [[], 2];
     const [lo, hi] = range(data);
     if (!card.key || hi == null) return;
+    const live = detailRange === "10m";
     let base = 0, top = card.max || Math.max(1, hi * 1.15);
     if (card.zoom) {
       const pad = Math.max((hi - lo) * 0.25, card.zoom / 2);
@@ -247,9 +309,9 @@ function drawDetailCards() {
     }
     const shifted = data.map((v) => (v == null ? null : v - base));
     const fmt = (v) => card.fmt(v + base);
-    series(ctx, cv.width, cv.height, shifted, top, color(card.c), "rgba(176, 224, 255, 0.06)", LONG);
+    series(ctx, cv.width, cv.height, shifted, top, color(card.c), live ? "rgba(176, 224, 255, 0.06)" : null, span, !live);
     axis(ctx, cv.width, cv.height, top, fmt, base > 0);
-    peakLabel(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), LONG, 20);
+    peakLabel(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), span, 20);
   });
 }
 
@@ -384,6 +446,12 @@ function onPanelClick(e) {
 // --== START ==--
 
 $("#screen").addEventListener("click", onPanelClick);
-$("#detail").addEventListener("click", (e) => (e.target.closest("#d-procs") ? onDetailProcClick(e) : closeDetail()));
+$("#detail").addEventListener("click", (e) => {
+  const rg = e.target.closest("[data-range]");
+  if (rg) return cycleRange(rg.dataset.range);
+  return e.target.closest("#d-procs") ? onDetailProcClick(e) : closeDetail();
+});
+$("#alert-btn").addEventListener("click", () => openDetail("alerts"));
+$("#alert").addEventListener("click", () => openDetail("alerts"));
 $("#d-procs").addEventListener("mouseover", (e) => { detailHover = e.target.closest("[data-kill]")?.dataset.kill || null; });
 $("#d-procs").addEventListener("mouseleave", () => { detailHover = null; });

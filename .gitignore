@@ -4,3 +4,5 @@ tools/*.exe
 config.json
 sysmon.log
 sysmon.pid
+history.json
+history.tmp

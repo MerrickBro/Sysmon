@@ -155,17 +155,19 @@ function grid(ctx, w, h, step) {
 }
 
 // -= Draw a line series =-
-function series(ctx, w, h, data, max, stroke, fill, span = HISTORY) {
+function series(ctx, w, h, data, max, stroke, fill, span = HISTORY, gaps = false) {
   if (!data.length) return;
   const dx = w / (span - 1);
-  const x0 = w - (data.length - 1) * dx - scrollPhase * dx;
-  let lastY = h;
+  const x0 = w - (data.length - 1) * dx - (gaps ? 0 : scrollPhase) * dx;
+  let lastY = h, pen = false;
   ctx.beginPath();
   data.forEach((v, n) => {
+    if (gaps && v == null) { pen = false; return; }
     lastY = h - 3 - (Math.min(v || 0, max) / max) * (h - 8);
-    n ? ctx.lineTo(x0 + n * dx, lastY) : ctx.moveTo(x0, lastY);
+    pen ? ctx.lineTo(x0 + n * dx, lastY) : ctx.moveTo(x0 + n * dx, lastY);
+    pen = true;
   });
-  ctx.lineTo(w, lastY);
+  if (!gaps) ctx.lineTo(w, lastY);
   ctx.strokeStyle = stroke;
   ctx.globalAlpha = 0.18;
   ctx.lineWidth = 6;
@@ -616,6 +618,8 @@ async function onKey(e) {
     return;
   }
   if (e.key === "s" || e.key === "S") return openSettings();
+  if ((e.key === "r" || e.key === "R") && typeof detailOpen === "function" && detailOpen()) return cycleRange();
+  if (e.key === "a" || e.key === "A") return openDetail("alerts");
   if (e.key === "Escape" && typeof detailOpen === "function" && detailOpen()) return closeDetail();
   const api = window.pywebview?.api;
   if (!api) return;
