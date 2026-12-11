@@ -4,7 +4,7 @@ let detailKind = null;
 let sensorCache = {};
 let sensorTime = 0;
 let detailArmed = null, detailArmTimer, detailHover = null, procsIn = false, procsOrder = [], detailSpec = null, mapState = null;
-let detailRange = "10m", histData = null, histAt = 0, alertCache = [], alertAt = 0;
+let detailRange = "1m", histData = null, histAt = 0, alertCache = [], alertAt = 0;
 const RANGES = { "1m": "LAST 1 MIN", "10m": "LAST 10 MIN", "30m": "LAST 30 MIN", "1h": "LAST 1 H", "6h": "LAST 6 H", "12h": "LAST 12 H", "24h": "LAST 24 H", "7d": "LAST 7 DAYS" };
 
 const MB = 1048576;
