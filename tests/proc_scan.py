@@ -189,3 +189,20 @@ print("PING LOSS ALERT OK")
 used, limit = monitor.commit_charge()
 print(f"COMMIT {used / 2**30:.1f} of {limit / 2**30:.1f} GB")
 assert limit >= psutil.virtual_memory().total * 0.9 and 0 < used < limit, (used, limit)
+
+# --== READS AND WRITES PER PROGRAM ==--
+
+io = monitor.IoWatch()
+table.scan()
+io.read(table)
+blob = Path(os.environ.get("TEMP", "/tmp")) / "sysmon-io-test.bin"
+blob.write_bytes(os.urandom(8_000_000))
+blob.read_bytes()
+blob.unlink()
+time.sleep(0.3)
+table.scan()
+assert table.mode == "nt", table.mode
+users = io.read(table)
+mine = next((u for u in users if u["name"] == monitor.ProcTable.SELF), None)
+print("IO USERS", [(u["name"], round(u["read"]), round(u["write"])) for u in users[:6]])
+assert mine and mine["write"] > 1_000_000 and mine["read"] > 1_000_000, mine
