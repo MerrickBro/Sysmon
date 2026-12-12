@@ -285,3 +285,41 @@ trace.report(trace.parse(shot(5)))
 assert trace.first[0] == 9 and "canvas 40.0" in logs[-3] and "canvas/ResourceProvider_*/CanvasResource_* +24.0 (16.0 > 40.0)" in logs[-1], logs[-3:]
 assert "memory_trace" in monitor.EDITABLE and monitor.DEFAULT_CONFIG["memory_trace"] is False
 print("MEMORY TRACE OK")
+
+# --== AUTO UPDATE ==--
+
+import hashlib, tempfile, zipfile
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    (tmp / "Sysmon.exe").write_bytes(b"old build")
+    (tmp / "config.json").write_text("mine")
+    with zipfile.ZipFile(tmp / "update.zip", "w") as z:
+        z.writestr("Sysmon/Sysmon.exe", b"N" * (2 << 20))
+        z.writestr("Sysmon/README.md", "new readme")
+        z.writestr("Sysmon/config.json", "theirs")
+        z.writestr("Sysmon/assets/sysmon.ico", b"ico")
+        z.writestr("Sysmon/../escape.txt", "no")
+    digest = hashlib.sha256((tmp / "update.zip").read_bytes()).hexdigest()
+    up = monitor.Updater(tmp, "v1.0.152 (abc1234)")
+    link = "https://github.com/MerrickBro/Sysmon/releases/download/v1.0.160/Sysmon-windows.zip"
+    rel = lambda tag, **kw: {"tag_name": tag, "assets": [{"name": "Sysmon-windows.zip", "browser_download_url": link, "digest": "sha256:" + digest}], **kw}
+    assert up.pick(rel("v1.0.152")) is None and up.pick(rel("v1.0.99")) is None and up.pick(rel("v1.0.160", prerelease=True)) is None
+    assert up.pick({"tag_name": "v1.0.160", "assets": [{"name": "Sysmon-windows.zip", "browser_download_url": "https://example.com/x.zip"}]}) is None
+    assert up.pick(rel("v1.0.160")) == {"tag": "v1.0.160", "url": link, "sha256": digest}
+    assert monitor.Updater(tmp, "git 21c6609").pick(rel("v1.0.160")) is None
+    up.install(tmp / "update.zip")
+    assert (tmp / "Sysmon.exe").stat().st_size == 2 << 20 and (tmp / "Sysmon.old.exe").read_bytes() == b"old build"
+    assert (tmp / "config.json").read_text() == "mine" and (tmp / "README.md").read_text() == "new readme" and (tmp / "assets" / "sysmon.ico").exists()
+    assert not (tmp.parent / "escape.txt").exists() and not (tmp / "update.zip").exists()
+    up.sweep()
+    assert sorted(p.name for p in tmp.iterdir()) == ["README.md", "Sysmon.exe", "assets", "config.json"], list(tmp.iterdir())
+    with zipfile.ZipFile(tmp / "bad.zip", "w") as z:
+        z.writestr("Sysmon/README.md", "no exe")
+    try:
+        up.install(tmp / "bad.zip")
+        raise AssertionError("installed a zip with no exe")
+    except ValueError:
+        pass
+    assert (tmp / "Sysmon.exe").stat().st_size == 2 << 20
+assert "auto_update" in monitor.EDITABLE and monitor.DEFAULT_CONFIG["auto_update"] is False
+print("AUTO UPDATE OK")

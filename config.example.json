@@ -47,6 +47,7 @@
   "typewriter": true,
   "debug_log": false,
   "memory_trace": false,
+  "auto_update": false,
   "haze": true,
   "packet_flow": true,
   "drive_leds": true,
