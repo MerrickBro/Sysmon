@@ -124,7 +124,17 @@ c.icons = {}
 print("ICON VIA COLLECTOR", len(monitor.Collector.icon(c, "explorer.exe") or b"") if "explorer.exe" in watch.pids else "no explorer")
 me = monitor.Collector.info(c, monitor.ProcTable.SELF)
 print("INFO SELF", me)
-assert me.get("lock") == "THIS IS SYSMON" and me.get("locked") and "path" not in me, me
+assert not me.get("locked") and "lock" not in me and "path" not in me, me
+quits, real_quit = [], monitor.shutdown
+monitor.shutdown = quits.append
+had = watch.pids.get(monitor.ProcTable.SELF)
+watch.pids[monitor.ProcTable.SELF] = [os.getpid()]
+res = watch.kill(monitor.ProcTable.SELF)
+time.sleep(0.3)
+monitor.shutdown = real_quit
+watch.pids[monitor.ProcTable.SELF] = had or []
+assert res == {"ok": True, "killed": 1, "denied": 0, "quit": True} and quits == ["QUIT REQUESTED FROM THE PROGRAM LIST"], (res, quits)
+print("SELF KILL CLOSES CLEANLY OK")
 assert monitor.Collector.icon(c, monitor.ProcTable.SELF) == monitor.own_icon() and monitor.own_icon()
 
 # --== SETTINGS ==--

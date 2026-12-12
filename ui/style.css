@@ -427,6 +427,15 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .s-num input { width: 90px; text-align: center; -moz-appearance: textfield; }
 .s-num input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .s-num button { width: 40px; padding: 4px 0; }
+.s-profs { display: flex; flex-direction: column; gap: 8px; }
+#settings .s-prof { display: flex; align-items: center; gap: 22px; text-align: left; font-size: 26px; padding: 14px 20px; color: var(--muted); }
+.s-prof .n { width: 30px; color: var(--dim); }
+.s-prof .t { width: 190px; }
+.s-prof .d { font-size: 20px; color: var(--dim); }
+#settings .s-prof.on { color: var(--ok); border-color: var(--ok); }
+.s-prof.on .n, .s-prof.on .d { color: var(--text); }
+.s-prof.on .t::before { content: "> "; }
+.s-note { font-size: 18px; line-height: 1.5; margin: 22px 0 0; }
 .s-foot { display: flex; align-items: center; gap: 16px; font-size: 22px; }
 .s-foot button { font-size: 24px !important; }
 #s-restart.hl { color: var(--warn); border-color: var(--warn); animation: blink 1s steps(1) infinite; }

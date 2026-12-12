@@ -563,7 +563,7 @@ async function onProcClick(e) {
       body: JSON.stringify({ name }),
     });
     const r = await res.json();
-    if (r.ok) toast(`KILLED ${prog(name)}`, `${r.killed} PROCESS${r.killed === 1 ? "" : "ES"}${r.denied ? ` // ${r.denied} DENIED` : ""}`);
+    if (r.ok) toast(r.quit ? "CLOSING MERSYSMON" : `KILLED ${prog(name)}`, `${r.killed} PROCESS${r.killed === 1 ? "" : "ES"}${r.denied ? ` // ${r.denied} DENIED` : ""}`);
     else toast(`COULD NOT KILL ${prog(name)}`, r.error || "");
   } catch {
     toast(`COULD NOT KILL ${prog(name)}`, "NO LINK");
