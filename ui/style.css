@@ -448,6 +448,9 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-procs .kvr b.hot { color: var(--hot); }
 #d-procs .pinfo { order: -1; flex: none; margin-bottom: 14px; }
 #d-procs .pinfo:empty { display: none; }
+#d-procs .pinfo.small .kvr { font-size: 18px; padding: 5px 0; }
+#d-procs .pinfo.small .kvr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#d-procs .pinfo .dim { color: var(--dim); font-size: 16px; padding: 4px 0; }
 
 /* --== RANGES + ALERT LOG ==-- */
 #alert-btn { cursor: pointer; }

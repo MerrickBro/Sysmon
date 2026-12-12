@@ -1715,6 +1715,38 @@ class FpsReader:
 
 # --== RAM CONSUMERS ==--
 
+class GrowthWatch:
+    STEP, KEEP, MIN_MINS = 60, 60, 20
+
+    def __init__(self):
+        self.samples = deque(maxlen=self.KEEP)
+        self.found = []
+
+    # -= Minutes of history so far =-
+    def mins(self, now):
+        return round((now - self.samples[0][0]) / 60) if self.samples else 0
+
+    # -= Programs whose memory climbed steadily over the last hour, sampled once a minute =-
+    def read(self, cur, now):
+        if self.samples and now - self.samples[-1][0] < self.STEP:
+            return self.found
+        self.samples.append((now, dict(cur)))
+        out, n = [], len(self.samples)
+        if n > self.MIN_MINS:
+            cuts = [self.samples[round(i * (n - 1) / 6)] for i in range(7)]
+            hours = (cuts[-1][0] - cuts[0][0]) / 3600
+            for name, last in cuts[-1][1].items():
+                seq = [c[1].get(name) for c in cuts]
+                if None in seq:
+                    continue
+                grew, ups = last - seq[0], sum(1 for a, b in zip(seq, seq[1:]) if b > a)
+                if ups >= 5 and grew >= 48 * 2**20 and grew >= seq[0] * 0.15:
+                    out.append({"name": name, "grew": grew, "per_h": round(grew / hours), "now": last})
+            out.sort(key=lambda g: -g["grew"])
+        self.found = out[:5]
+        return self.found
+
+
 class ProcWatch:
     SKIP = {"system idle process", "system", "registry", "memory compression", ""}
     PROTECTED = {"csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "smss.exe",
@@ -1729,6 +1761,7 @@ class ProcWatch:
         self.frozen = None
         self.states = {}
         self.rise, self.deltas, self.rise_at = (None, 0), {}, 0
+        self.growth = GrowthWatch()
 
     # -= RAM per program name =-
     def snapshot(self, table):
@@ -1816,6 +1849,7 @@ class ProcWatch:
                 "rise_total": cur.get(rise[0], 0) if rise[0] else 0,
                 "list": [{"name": n, "bytes": b} for n, b in ranked],
                 "all": [{"name": n, "bytes": b, "delta": deltas.get(n, 0), "count": len(self.pids.get(n, []))} for n, b in top_rows(full)],
+                "growers": self.growth.read(cur, now), "growers_mins": self.growth.mins(now),
                 "suspended": frozen}
 
 
@@ -2643,6 +2677,7 @@ class DemoCollector(Collector):
             "self": {"cpu": w(1.6, 0.4), "mem": 412 * 2**20, "ms": w(62, 8)},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
                     "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("MerSysmon.exe", 96))], "suspended": ["Spotify.exe"],
+                    "growers": [{"name": "Discord.exe", "grew": 412 * 2**20, "per_h": 430 * 2**20, "now": 1210 * 2**20}, {"name": "chrome.exe", "grew": 655 * 2**20, "per_h": 655 * 2**20, "now": 3480 * 2**20}], "growers_mins": 58,
                     "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svc:dps", 96, 0, 1), ("svc:wuauserv", 61, 0, 1), ("svc:audiosrv", 24, 0, 1), ("svc:other", 410, 0, 52), ("MerSysmon.exe", 210, 0, 9))]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1],
                     "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1), "loss": 0}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8), "loss": 3.4 if self.t % 40 < 15 else 0}],
