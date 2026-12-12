@@ -46,6 +46,7 @@
   "spring_gauges": true,
   "typewriter": true,
   "debug_log": false,
+  "memory_trace": false,
   "haze": true,
   "packet_flow": true,
   "drive_leds": true,

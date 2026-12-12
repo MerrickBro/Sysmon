@@ -256,3 +256,22 @@ monitor.add_cooling(snap)
 monitor.HISTORY = real
 assert snap["cpu"]["cool"] == 0.6 and snap["gpu"]["cool"] is None and snap["cooling"] == got, snap
 print("COOLING CHECK OK")
+
+# --== MEMORY TRACE ==--
+
+import json
+node = lambda mb, live=None: {"attrs": {"size": {"value": format(mb * 2**20, "x")}, **({"allocated_objects_size": {"value": format(live * 2**20, "x")}} if live else {})}}
+shot = lambda canvases: json.dumps({"traceEvents": [
+    {"pid": 7, "args": {"dumps": {"allocators": {"malloc": node(30)}}}},
+    {"pid": 9, "args": {"dumps": {"allocators": {"v8": node(20), "blink_gc": node(10, 4), "canvas": node(8 * canvases),
+                                                  **{f"canvas/ResourceProvider_0x{i:X}/CanvasResource_0x{i + 64:X}": node(8) for i in range(canvases)}}}}},
+    {"pid": 9, "name": "other"}]})
+trace = monitor.MemTrace()
+first = trace.parse(shot(2))
+assert first[9]["canvas/ResourceProvider_*/CanvasResource_*"] == 16 * 2**20 and first[9]["blink_gc [live]"] == 4 * 2**20, first
+logs.clear()
+trace.report(first)
+trace.report(trace.parse(shot(5)))
+assert trace.first[0] == 9 and "canvas 40.0" in logs[-3] and "canvas/ResourceProvider_*/CanvasResource_* +24.0 (16.0 > 40.0)" in logs[-1], logs[-3:]
+assert "memory_trace" in monitor.EDITABLE and monitor.DEFAULT_CONFIG["memory_trace"] is False
+print("MEMORY TRACE OK")

@@ -83,6 +83,7 @@ DEFAULT_CONFIG = {
     "show_throttle": True,
     "show_frozen": True,
     "debug_log": False,
+    "memory_trace": False,
     "cpu_limit": 0,
     "lhm_url": "http://localhost:8085/data.json",
     "monitor": 2,
@@ -3124,9 +3125,124 @@ class History:
 HISTORY = History()
 
 
+# --== MEMORY TRACE ==--
+
+# -= Asks the WebView2 debugger which allocators hold the page's memory =-
+class MemTrace:
+    PORT = 9229
+    FIRST, EVERY = 120, 600
+    TOP = ("malloc", "v8", "blink_gc", "partition_alloc", "canvas", "cc", "gpu", "skia", "shared_memory", "discardable", "web_cache", "font_caches")
+    take, send_frame, recv = ObsWatch.take, ObsWatch.send_frame, ObsWatch.recv
+
+    def __init__(self, port=None):
+        self.port = port or self.PORT
+        self.first = None
+        self.n = 0
+
+    def start(self):
+        threading.Thread(target=self.loop, daemon=True).start()
+
+    def loop(self):
+        time.sleep(self.FIRST)
+        while True:
+            try:
+                self.report(self.dump())
+            except Exception as err:
+                log(f"MEMORY TRACE FAILED: {type(err).__name__} {err}")
+            time.sleep(self.EVERY)
+
+    # -= Open the browser debugger socket =-
+    def connect(self):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json/version", timeout=3) as res:
+            path = "/" + json.loads(res.read())["webSocketDebuggerUrl"].split("/", 3)[3]
+        self.buf = b""
+        self.sock = socket.create_connection(("127.0.0.1", self.port), timeout=60)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall((f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                           f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        while b"\r\n\r\n" not in self.buf:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("closed")
+            self.buf += chunk
+        head, self.buf = self.buf.split(b"\r\n\r\n", 1)
+        if b" 101 " not in head.split(b"\r\n")[0]:
+            raise ConnectionError("no websocket")
+
+    # -= One command, returning its result and keeping events =-
+    def call(self, method, **params):
+        self.n += 1
+        self.send_frame(json.dumps({"id": self.n, "method": method, "params": params}).encode())
+        while True:
+            msg = self.recv()
+            if msg.get("id") == self.n:
+                if "error" in msg:
+                    raise RuntimeError(f"{method}: {msg['error'].get('message')}")
+                return msg.get("result") or {}
+            self.events.append(msg)
+
+    # -= One detailed dump as {pid: {allocator: bytes}} =-
+    def dump(self):
+        self.events = []
+        self.connect()
+        try:
+            self.call("Tracing.start", transferMode="ReturnAsStream", traceConfig={
+                "includedCategories": ["disabled-by-default-memory-infra"], "excludedCategories": ["*"], "memoryDumpConfig": {"triggers": []}})
+            self.call("Tracing.requestMemoryDump", levelOfDetail="detailed")
+            self.call("Tracing.end")
+            done = next((e for e in self.events if e.get("method") == "Tracing.tracingComplete"), None)
+            while not done:
+                msg = self.recv()
+                done = msg if msg.get("method") == "Tracing.tracingComplete" else None
+            parts = []
+            while True:
+                r = self.call("IO.read", handle=done["params"]["stream"])
+                parts.append(base64.b64decode(r["data"]).decode("utf-8", "replace") if r.get("base64Encoded") else r["data"])
+                if r.get("eof"):
+                    break
+        finally:
+            self.sock.close()
+        return self.parse("".join(parts))
+
+    # -= Sum sizes per allocator name, with addresses folded together =-
+    @staticmethod
+    def parse(text):
+        procs = {}
+        for ev in json.loads(text).get("traceEvents", []):
+            alloc = ((ev.get("args") or {}).get("dumps") or {}).get("allocators")
+            if not alloc:
+                continue
+            sizes = procs.setdefault(ev.get("pid"), {})
+            for name, node in alloc.items():
+                attrs = node.get("attrs") or {}
+                for field, tag in (("size", ""), ("allocated_objects_size", " [live]")):
+                    value = (attrs.get(field) or {}).get("value")
+                    if value:
+                        key = re.sub(r"0x[0-9A-Fa-f]+|\b[0-9A-F]{32}\b|__[0-9a-f]{8,}", "*", name) + tag
+                        sizes[key] = sizes.get(key, 0) + int(value, 16)
+        return procs
+
+    # -= Log the page's totals, its biggest entries and what grew since the first dump =-
+    def report(self, procs):
+        pages = [(sum(v for k, v in d.items() if k in self.TOP), pid, d) for pid, d in procs.items() if "blink_gc" in d and "v8" in d]
+        if not pages:
+            return log(f"MEMORY TRACE: no page among {len(procs)} processes")
+        _, pid, d = max(pages)
+        mb = lambda b: f"{b / 1048576:.1f}"
+        log(f"MEMORY TRACE pid {pid} MB // " + ", ".join(f"{k} {mb(d[k])}" for k in sorted((k for k in self.TOP if k in d), key=lambda k: -d[k])))
+        leaves = [k for k in d if not k.endswith(" [live]") and not any(o.startswith(k + "/") for o in d)]
+        log("MEMORY TRACE BIGGEST // " + ", ".join(f"{k} {mb(d[k])}" for k in sorted(leaves, key=lambda k: -d[k])[:14]))
+        if self.first is None or self.first[0] != pid:
+            self.first = (pid, d)
+            return
+        base = self.first[1]
+        grew = sorted(((d[k] - base.get(k, 0), k) for k in d), reverse=True)[:30]
+        log("MEMORY TRACE GREW // " + ", ".join(f"{k} +{mb(g)} ({mb(base.get(k, 0))} > {mb(d[k])})" for g, k in grew if g > 262144))
+
+
 # --== SETTINGS ==--
 
-EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "cpu_limit",
+EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "memory_trace", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
             "hover_card", "hover_ms", "detail_range", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_frozen",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
@@ -3721,6 +3837,14 @@ def open_window(cfg, url):
                   width=cfg["width"], height=cfg["height"])
     if not IS_WIN:
         kwargs["fullscreen"] = cfg["fullscreen"]
+    if cfg.get("memory_trace"):
+        try:
+            webview.settings["REMOTE_DEBUGGING_PORT"] = MemTrace.PORT
+        except Exception as err:
+            log(f"MEMORY TRACE: pywebview has no debugging port setting ({err})")
+        os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", f"--remote-debugging-port={MemTrace.PORT}")
+        MemTrace().start()
+        log(f"MEMORY TRACE ON // port {MemTrace.PORT}, first dump in {MemTrace.FIRST} s")
     win = webview.create_window(**kwargs)
 
     def on_shown():
