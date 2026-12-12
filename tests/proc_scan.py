@@ -236,3 +236,19 @@ for m in range(61):
     assert m >= 20 or not found, (m, found)
 assert [g["name"] for g in found] == ["leak.exe"] and found[0]["grew"] == 590 * M and abs(found[0]["per_h"] - 600 * M) < M, found
 print("SLOW GROWERS OK")
+
+# --== COOLING CHECK ==--
+
+h = monitor.History.__new__(monitor.History)
+h.lock, h.days, h.cool = threading.Lock(), {}, (0, {})
+now = time.time()
+stamp = lambda back: time.strftime("%Y-%m-%d", time.localtime(now - back * 86400))
+h.days = {stamp(0): {"cpu": [0.5 * 100, 100]}, stamp(2): {"cpu": [0.7 * 200, 200]}, stamp(20): {"cpu": [0.9 * 200, 200]}, stamp(3): {"gpu": [0.2 * 10, 10]}}
+got = h.cooling(now)
+assert got["cpu"] == {"today": 0.5, "week": 0.7, "month": 0.8, "days": 3} and got["gpu"]["week"] is None, got
+real, monitor.HISTORY = monitor.HISTORY, h
+snap = {"cpu": {"temp": 85, "power": 100}, "gpu": {"temp": 70, "power": 30}}
+monitor.add_cooling(snap)
+monitor.HISTORY = real
+assert snap["cpu"]["cool"] == 0.6 and snap["gpu"]["cool"] is None and snap["cooling"] == got, snap
+print("COOLING CHECK OK")
