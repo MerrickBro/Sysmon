@@ -364,3 +364,21 @@ with monitor.STATE["lock"]:
     monitor.STATE["stats"] = old_stats
 assert monitor.ws_frame(b"a" * 5) == b"\x81\x05aaaaa" and monitor.ws_frame(b"a" * 300)[:4] == b"\x81\x7e\x01\x2c"
 print("LIVE SOCKET OK")
+
+# --== HISTORY SAVE ==--
+
+import tempfile
+with tempfile.TemporaryDirectory() as tmp:
+    hist = monitor.History.__new__(monitor.History)
+    hist.lock, hist.tiers, hist.alerts, hist.days, hist.saved = threading.Lock(), {}, [{"t": 1}], {}, 0
+    hist.FILE = Path(tmp) / "history.json"
+    threads = [threading.Thread(target=hist.save) for _ in range(12)]
+    logs.clear()
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert json.loads(hist.FILE.read_text())["alerts"] == [{"t": 1}] and not any("HISTORY SAVE FAILED" in str(l) for l in logs), logs
+    assert monitor.History.SAVING.acquire(blocking=False)
+    monitor.History.SAVING.release()
+print("HISTORY SAVE OK")

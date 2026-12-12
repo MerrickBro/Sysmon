@@ -2969,8 +2969,19 @@ class History:
             hour["cur"] = day["cur"] * 6
             hour["series"] = {k: [x for x in v[-120:] for _ in range(6)] for k, v in day["series"].items()}
 
-    # -= Write history.json =-
+    SAVING = threading.Lock()
+
+    # -= Write history.json, one save at a time =-
     def save(self):
+        if not self.SAVING.acquire(blocking=False):
+            return
+        try:
+            self.write()
+        finally:
+            self.SAVING.release()
+
+    # -= Snapshot under the lock, then write through a temp file =-
+    def write(self):
         with self.lock:
             data = {"tiers": {n: {"cur": t["cur"], "series": t["series"],
                                   "acc": {k: [round(sum(v) / len(v), 2), len(v)] for k, v in t["acc"].items() if v}}
@@ -4220,7 +4231,7 @@ def main():
     threading.Thread(target=collector.loop, daemon=True).start()
 
     server = ThreadingHTTPServer(("127.0.0.1", CFG["port"]), Handler)
-    server.handle_error = lambda req, addr: log(f"HTTP ERROR: {traceback.format_exc().rstrip()}")
+    server.handle_error = lambda req, addr: None if isinstance(sys.exc_info()[1], ConnectionError) else log(f"HTTP ERROR: {traceback.format_exc().rstrip()}")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{CFG['port']}/" + ("?nolive" if args.poll else "")
     print(f"> MERRICKBRO MONITOR ONLINE AT {url}")
