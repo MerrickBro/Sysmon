@@ -718,7 +718,7 @@ function recordLong(s) {
   const c = s.cpu || {}, g = s.gpu || {}, n = s.net || {};
   pushLong("cpu.load", c.load); pushLong("cpu.temp", c.temp); pushLong("cpu.clock", c.clock); pushLong("cpu.power", c.power);
   pushLong("gpu.load", g.load); pushLong("gpu.temp", g.temp); pushLong("gpu.clock", g.clock); pushLong("gpu.power", g.power);
-  pushLong("gpu.hot", g.hotspot); pushLong("gpu.fan", g.fan_pct); pushLong("gpu.mem", g.mem_clock);
+  pushLong("gpu.hot", g.hotspot); pushLong("gpu.fan", g.fan_pct); pushLong("gpu.mem", g.mem_clock); pushLong("gpu.enc", g.enc); pushLong("gpu.dec", g.dec);
   pushLong("net.down", n.down); pushLong("net.up", n.up);
   pushLong("fps", s.fps?.status === "on" ? s.fps.fps ?? 0 : null);
   const o = s.obs?.status === "on" ? s.obs : {};

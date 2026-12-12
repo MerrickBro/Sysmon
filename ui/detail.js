@@ -26,7 +26,7 @@ const DETAIL = {
   gpu: (s) => ({
     title: `> GPU :: ${(s.gpu?.name || "-").toUpperCase()}${s.gpu?.limits?.length ? `  // LIMIT: ${s.gpu.limits.join(" + ")}` : ""}`,
     sensors: "gpu",
-    layout: "six",
+    layout: s.gpu?.enc != null ? "eight" : "six",
     procs: { list: (s.gpu?.users || []).map((x) => ({ ...x, cols: [[`${fix(x.pct, 1)}%`, "on"], [bytes(x.vram)], [s.gpu?.vram_total ? `${fix((x.vram / (s.gpu.vram_total * MB)) * 100)}%` : "-"]] })), head: ["GPU", "VRAM", "OF VRAM"], counts: countOf(s) },
     cards: [
       { k: "LOAD", key: "gpu.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
@@ -35,6 +35,10 @@ const DETAIL = {
       { k: "CLOCK", mm: s.gpu?.mem_clock ? `MEMORY ${fix(s.gpu.mem_clock)} MHz` : undefined, key: "gpu.clock", fmt: (v) => `${fix(v)} MHz`, c: "--ok" },
       { k: "POWER", key: "gpu.power", fmt: (v) => `${fix(v, 1)} W`, c: "--up" },
       { k: "FAN", key: "gpu.fan", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
+      ...(s.gpu?.enc != null ? [
+        { k: "ENCODER", key: "gpu.enc", max: 100, fmt: (v) => `${fix(v)}%`, c: "--hot" },
+        { k: "DECODER", key: "gpu.dec", max: 100, fmt: (v) => `${fix(v)}%`, c: "--bright" },
+      ] : []),
     ],
   }),
   net: (s) => ({

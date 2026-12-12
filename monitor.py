@@ -1099,6 +1099,7 @@ class GpuLimits:
     def __init__(self):
         self.mask = 0
         self.at = 0
+        self.video = (None, None, 0)
 
     # -= Locate nvidia-smi =-
     def find(self):
@@ -1113,6 +1114,34 @@ class GpuLimits:
         exe = self.find() if IS_WIN else None
         if exe:
             threading.Thread(target=self.run, args=(exe,), daemon=True).start()
+            threading.Thread(target=self.run_video, args=(exe,), daemon=True).start()
+
+    # -= Stream encoder and decoder use once a second from nvidia-smi dmon =-
+    def run_video(self, exe):
+        try:
+            proc = subprocess.Popen([exe, "dmon", "-s", "u", "-d", "1"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, creationflags=0x08000000)
+        except OSError:
+            return
+        cols = None
+        for line in proc.stdout:
+            cols = self.video_line(line, cols)
+        log("NVIDIA-SMI VIDEO READER EXITED")
+
+    # -= One dmon line: a "# gpu sm mem enc dec" header names the columns, data rows fill them =-
+    def video_line(self, line, cols):
+        parts = line.split()
+        if parts[:1] == ["#"]:
+            names = [p.lower() for p in parts[1:]]
+            return (names.index("enc"), names.index("dec")) if "enc" in names and "dec" in names else cols
+        if cols and len(parts) > max(cols) and parts[0] == "0":
+            enc, dec = (float(parts[i]) if parts[i].replace(".", "", 1).isdigit() else None for i in cols)
+            self.video = (enc, dec, time.time())
+        return cols
+
+    # -= Encoder and decoder load in %, or None when nvidia-smi gives none =-
+    def read_video(self):
+        enc, dec, at = self.video
+        return (enc, dec) if time.time() - at <= 5 else (None, None)
 
     # -= Stream throttle reasons once a second =-
     def run(self, exe):
@@ -2407,6 +2436,7 @@ class Collector:
                    "mem_clock": pick(s, "clock", r"gpu memory", r"memory"),
                    "vram_used": used, "vram_total": total}
             gpu["limits"], gpu["throttle"] = self.gpu_limits.read()
+            gpu["enc"], gpu["dec"] = self.gpu_limits.read_video()
         hw_mark("sensors")
 
         fps, fps_app = self.fps.read()
@@ -2606,7 +2636,7 @@ class DemoCollector(Collector):
                     "threads": [max(0, w(25, 50)) for _ in range(16)],
                     "users": [{"name": "game.exe", "pct": w(14, 4)}, {"name": "chrome.exe", "pct": w(5, 3)}, {"name": "Discord.exe", "pct": 2.1}, {"name": "Spotify.exe", "pct": 1.2}, {"name": "explorer.exe", "pct": 0.4}, {"name": "svc:dps", "pct": 0.3}]},
             "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": w(92, 2), "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "fan_pct": w(62, 4), "mem_clock": 2000,
-                    "limits": ["POWER"] if self.t % 40 >= 12 else ["POWER", "THERMAL"], "throttle": self.t % 40 < 12, "vram_used": 5943, "vram_total": 16368,
+                    "limits": ["POWER"] if self.t % 40 >= 12 else ["POWER", "THERMAL"], "throttle": self.t % 40 < 12, "vram_used": 5943, "vram_total": 16368, "enc": max(0, round(w(34, 16))), "dec": max(0, round(w(6, 8))),
                     "users": [{"name": "game.exe", "pct": w(88, 6), "vram": 4.1 * 2**30}, {"name": "dwm.exe", "pct": 3.2, "vram": 310 * 2**20}, {"name": "chrome.exe", "pct": 1.4, "vram": 520 * 2**20}, {"name": "Discord.exe", "pct": 0.6, "vram": 140 * 2**20}]},
             "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800", "swap_used": w(2.1, 0.2) * 2**30, "swap_total": 8 * 2**30, "procs": 214,
                     "commit_used": w(27.5, 0.4) * 2**30, "commit_total": 40 * 2**30, "commit_pct": 68.8},
@@ -2824,7 +2854,7 @@ def flatten(s):
     c, g, r, n = s.get("cpu") or {}, s.get("gpu") or {}, s.get("ram") or {}, s.get("net") or {}
     out = {"cpu.load": c.get("load"), "cpu.temp": c.get("temp"), "cpu.clock": c.get("clock"), "cpu.power": c.get("power"),
            "gpu.load": g.get("load"), "gpu.temp": g.get("temp"), "gpu.clock": g.get("clock"), "gpu.power": g.get("power"),
-           "gpu.hot": g.get("hotspot"), "gpu.fan": g.get("fan_pct"), "gpu.mem": g.get("mem_clock"),
+           "gpu.hot": g.get("hotspot"), "gpu.fan": g.get("fan_pct"), "gpu.mem": g.get("mem_clock"), "gpu.enc": g.get("enc"), "gpu.dec": g.get("dec"),
            "net.down": n.get("down"), "net.up": n.get("up"),
            "ram.load": r.get("load"), "ram.used": r.get("used"), "ram.swap": r.get("swap_used"), "ram.commit": r.get("commit_used"),
            "fps": (s.get("fps") or {}).get("fps")}
