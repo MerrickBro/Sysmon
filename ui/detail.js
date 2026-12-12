@@ -226,7 +226,7 @@ function ramSpec(s) {
       { k: "PAGE FILE", key: "ram.swap", zoom: GB / 4, fmt: (v) => gb(v), c: "--up",
         now: r.swap_total ? `${fix(r.swap_used / GB, 1)} / ${gb(r.swap_total)}` : "-",
         meter: r.swap_total ? (r.swap_used / r.swap_total) * 100 : null },
-      { k: `MEMORY MAP // ${r.procs || "-"} PROCS`, map: { list: all, used: r.used, total }, wide: true },
+      { k: `MEMORY MAP // ${r.procs || "-"} PROCS`, map: { list: all, used: r.used, total, cpu: Object.fromEntries((s.cpu?.users || []).map((u) => [u.name, u.pct])), still: s.procs?.suspended || [] }, wide: true },
     ],
   };
 }
@@ -534,14 +534,18 @@ function drawMap(el, cv, m) {
   const top = m.list.slice(0, MAP_COLORS.length);
   const blocks = [];
   let shown = 0;
+  const busy = (x) => (m.still.includes(x.name) ? 0 : Math.min(1, Math.max(Math.sqrt((m.cpu[x.name] || 0) / 25), Math.abs(x.delta || 0) / (64 * MB))));
   top.forEach((x, i) => {
-    const k = Math.max(1, Math.round(x.bytes / per));
-    for (let j = 0; j < k; j++) blocks.push({ c: MAP_COLORS[i], name: x.name });
+    const k = Math.max(1, Math.round(x.bytes / per)), rate = m.still.includes(x.name) ? 0 : 0.12 + 5 * busy(x);
+    for (let j = 0; j < k; j++) blocks.push({ c: MAP_COLORS[i], name: x.name, rate });
     shown += x.bytes;
   });
+  const rest = m.list.slice(top.length), restBytes = rest.reduce((a, x) => a + x.bytes, 0) || 1;
+  const restRate = 0.12 + 5 * rest.reduce((a, x) => a + busy(x) * x.bytes, 0) / restBytes;
   const other = Math.max(0, Math.round(((m.used || 0) - shown) / per));
-  for (let j = 0; j < other; j++) blocks.push({ c: color("--dim"), name: null });
-  mapState = { blocks, n, cols, ox, step, cell };
+  for (let j = 0; j < other; j++) blocks.push({ c: color("--dim"), name: null, rate: restRate });
+  const glow = mapState?.glow?.length === n ? mapState.glow : new Float32Array(n);
+  mapState = { blocks, n, cols, ox, step, cell, glow, last: mapState?.last || 0 };
   setText($(".d-now", el), `${n} BLOCKS // 1 = ${bytes(per)}`);
   setText($(".d-mm", el), "");
   const legend = top.map((x, i) => `<span><i style="background:${MAP_COLORS[i]}"></i>${prog(x.name)} ${bytes(x.bytes)}</span>`).join("")
@@ -550,12 +554,13 @@ function drawMap(el, cv, m) {
   if (leg._html !== legend) { leg.innerHTML = legend; leg._html = legend; }
 }
 
-// -= Paint the map with a travelling glow =-
+// -= Paint the map: blocks flash at random, more often the busier their program is =-
 function paintMap(ctx, cv) {
   const st = mapState;
   if (!st) return;
-  const { blocks, n, cols, ox, step, cell } = st;
-  const t = performance.now() / 1000;
+  const { blocks, n, cols, ox, step, cell, glow } = st;
+  const t = performance.now() / 1000, dt = Math.min(0.25, t - (st.last || t)), fade = Math.exp(-dt / 0.22);
+  st.last = t;
   ctx.lineWidth = 1;
   ctx.strokeStyle = "rgba(176, 224, 255, 0.12)";
   for (let i = 0; i < n; i++) {
@@ -563,7 +568,8 @@ function paintMap(ctx, cv) {
     const b = blocks[i];
     if (!b) { ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1); continue; }
     const lit = !detailHover || detailHover === b.name;
-    ctx.globalAlpha = lit ? 0.5 + 0.45 * Math.max(0, Math.sin(t * 4 - i * 0.08)) ** 3 : 0.12;
+    glow[i] = Math.random() < b.rate * dt ? 1 : glow[i] * fade;
+    ctx.globalAlpha = lit ? 0.5 + 0.45 * glow[i] : 0.12;
     ctx.fillStyle = b.c;
     ctx.fillRect(x, y, cell, cell);
   }
@@ -703,7 +709,8 @@ async function showTip(row, name, main = false) {
   const path = d.path || "", cut = path.lastIndexOf("\\");
   const parts = (d.parts || []).map(([n, c]) => `${n}${c > 1 ? ` x${c}` : ""}`).join(", ");
   const svcs = (d.services || []).map((x) => `<div class="svc"><b>${esc(x.display)}</b> <em>${esc(x.name)}</em>${x.note ? `<p>${esc(x.note)}</p>` : ""}</div>`).join("") + (d.more ? `<div class="svc"><em>+${d.more} MORE</em></div>` : "");
-  const html = `<h3>&gt; ${esc(title(name))}</h3>` + (d.gone ? `<div class="kv"><span>STATUS</span><b>NO LONGER RUNNING</b></div>` :
+  const icon = cfg.icons === false || name.startsWith("svc:") ? "" : `<img alt="" src="/api/icon?name=${encodeURIComponent(name)}">`;
+  const html = `<h3>${icon}<span>&gt; ${esc(title(name))}</span></h3>` + (d.gone ? `<div class="kv"><span>STATUS</span><b>NO LONGER RUNNING</b></div>` :
     kv("FILE", d.file || (cut >= 0 ? path.slice(cut + 1) : name.startsWith("svc:") ? "svchost.exe" : name)) + kv("PRODUCT", d.productname) + kv("COMPANY", d.companyname) + kv("VERSION", d.fileversion) +
     kv("FOLDER", d.folder || (cut >= 0 ? path.slice(0, cut) : "")) + kv("KIND", d.kind) + kv("RUNS AS", d.user) + kv("STARTED", d.started ? ago(d.started) : "") +
     kv("PROCESSES", `${d.count}${parts && (d.parts.length > 1 || d.parts[0][0] !== name) ? ` // ${parts}` : ""}`) + kv("KILL", d.locked ? `LOCKED // ${d.lock || "WINDOWS NEEDS IT"}` : "CLICK TWICE") + svcs);
@@ -711,6 +718,8 @@ async function showTip(row, name, main = false) {
   let tip = $(`#${id}`);
   if (!tip) { tip = document.createElement("div"); tip.id = id; tip.className = "tipcard"; (main ? $("#screen") : $("#d-procs").parentElement).appendChild(tip); }
   tip.innerHTML = html;
+  const img = $("h3 img", tip);
+  if (img) { img.onload = () => img.classList.add("on"); img.onerror = () => img.remove(); }
   const host = tip.parentElement.getBoundingClientRect(), r = row.getBoundingClientRect(), k = host.height / tip.parentElement.offsetHeight || 1;
   tip.classList.add("on");
   const top = (r.top - host.top) / k - 10, max = tip.parentElement.offsetHeight - tip.offsetHeight - (main ? 28 : 0);

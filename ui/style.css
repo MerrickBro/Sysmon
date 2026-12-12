@@ -491,7 +491,10 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .d-body { position: relative; }
 .tipcard { position: absolute; width: 540px; background: var(--panel); border: 2px solid var(--frame); padding: 14px 18px; font-size: 17px; line-height: 22px; color: var(--muted); opacity: 0; pointer-events: none; transition: opacity 0.12s; z-index: 5; box-shadow: 0 0 0 6px rgba(8, 14, 22, 0.85); }
 .tipcard.on { opacity: 1; }
-.tipcard h3 { font-size: 20px; font-weight: normal; color: var(--bright); margin: 0 0 8px; padding-bottom: 8px; border-bottom: 2px dashed var(--frame); overflow-wrap: anywhere; }
+.tipcard h3 { font-size: 20px; font-weight: normal; color: var(--bright); margin: 0 0 8px; padding-bottom: 8px; border-bottom: 2px dashed var(--frame); overflow-wrap: anywhere; display: flex; align-items: center; gap: 12px; }
+.tipcard h3 span { min-width: 0; }
+.tipcard h3 img { width: 40px; height: 40px; flex: none; visibility: hidden; filter: drop-shadow(0 0 8px rgba(176, 224, 255, 0.25)); }
+.tipcard h3 img.on { visibility: visible; }
 .tipcard .kv { display: flex; gap: 14px; justify-content: flex-start; text-align: left; }
 .tipcard .kv span { width: 10ch; flex: none; color: var(--dim); }
 .tipcard .kv b { font-weight: normal; color: var(--text, var(--bright)); overflow-wrap: anywhere; min-width: 0; }
