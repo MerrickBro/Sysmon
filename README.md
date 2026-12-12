@@ -87,6 +87,7 @@ Settings live in `config.json`. Copy `config.example.json` to `config.json` and 
 | `breathe` | Panel frames breathe amber past their warn level and pink past hot: CPU/GPU by `temp_warn`/`temp_hot`, RAM at 75/90%, storage at 90% / `alerts.disk_full` (default on). |
 | `spring_gauges` | CPU and GPU dials swing to the new load and settle with a little overshoot (default on). |
 | `debug_log` | Verbose sysmon.log: every reading once a minute plus UI clicks (default off). |
+| `memory_trace` | Diagnostic, needs a restart: opens the window's debugger on 127.0.0.1:9229 and logs which allocators hold the page's memory, 2 minutes after start and then every 10 minutes (default off). Turn it off again when done. |
 | `typewriter` | TOP USER, FASTEST RISE and the FPS app name type themselves out when they change (default on). |
 | `haze`, `packet_flow`, `drive_leds`, `fan_spin`, `grid_drift` | Separate switches for the heat haze over hot panels, the packets streaming past the NET arrows, the drive R/W lights, the spinning fan icons and the drifting background grid (all default on). |
 | `icons` | Program icons beside TOP USER and FASTEST RISE and in the hover card (default on). |
