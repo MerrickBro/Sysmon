@@ -235,7 +235,9 @@ function ramSpec(s) {
     title: `> RAM :: ${(r.label || "MEMORY").toUpperCase()}  ${bytes(r.total)}`,
     sensors: "ram",
     layout: "ram",
-    procs: { list, head: ["MEMORY", "OF RAM", "3S"], counts: countOf(s) },
+    procs: { list, head: ["MEMORY", "OF RAM", "3S"], counts: countOf(s), small: true, title: `SLOW GROWERS // LAST ${Math.max(1, Math.min(60, s.procs?.growers_mins || 0))} MIN`,
+      none: (s.procs?.growers_mins || 0) < 20 ? `WATCHING // NEEDS 20 MIN, HAS ${s.procs?.growers_mins || 0}` : "NOTHING HAS CLIMBED STEADILY",
+      info: (s.procs?.growers || []).slice(0, 4).map((g) => [title(g.name), `+${bytes(g.grew)} // ${bytes(g.per_h)}/H`, g.grew >= 512 * MB ? "hot" : "warn"]) },
     cards: [
       { k: "LOAD", key: "ram.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "IN USE", key: "ram.used", zoom: GB, fmt: (v) => gb(v), c: "--ok",
@@ -520,7 +522,7 @@ function renderDetailProcs(p) {
   }
   const side = p.info ? `<div class="ph"><span class="n">${p.title || ""}</span></div>` + (p.info.map(([k, v, c]) => `<div class="kvr"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("") || `<div class="dim">${p.none || ""}</div>`) : "";
   const sideEl = box.lastElementChild;
-  if (sideEl._html !== side) { sideEl.innerHTML = side; sideEl._html = side; }
+  if (sideEl._html !== side) { sideEl.innerHTML = side; sideEl._html = side; sideEl.classList.toggle("small", !!p.small); }
   const [headEl, findEl, rowsEl, , hintEl] = box.children;
   if (findEl.control.value !== procFind) findEl.control.value = procFind;
   if (headEl._html !== head) { headEl.outerHTML = head; box.children[0]._html = head; }
