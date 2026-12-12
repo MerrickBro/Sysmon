@@ -206,3 +206,14 @@ users = io.read(table)
 mine = next((u for u in users if u["name"] == monitor.ProcTable.SELF), None)
 print("IO USERS", [(u["name"], round(u["read"]), round(u["write"])) for u in users[:6]])
 assert mine and mine["write"] > 1_000_000 and mine["read"] > 1_000_000, mine
+
+# --== RECORDING TIME LEFT ==--
+
+obs, prev, base = monitor.ObsWatch({}), None, {}
+for i in range(40):
+    got = {"GetStats": {"availableDiskSpace": 100000}, "GetStreamStatus": {}, "GetRecordStatus": {"outputActive": True, "outputBytes": i * 2_000_000, "outputDuration": i * 1000}}
+    out, prev, base = obs.shape(got, prev, base, 1000 + i)
+assert out["rec_bps"] == 2_000_000 and out["rec_left_s"] == round(100000 * 1048576 / 2_000_000) and out["kbps"] == 16000, out
+got["GetRecordStatus"]["outputPaused"] = True
+assert obs.shape(got, prev, base, 1041)[0]["rec_left_s"] is None
+print("RECORDING TIME LEFT OK")
