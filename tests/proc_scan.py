@@ -217,3 +217,13 @@ assert out["rec_bps"] == 2_000_000 and out["rec_left_s"] == round(100000 * 10485
 got["GetRecordStatus"]["outputPaused"] = True
 assert obs.shape(got, prev, base, 1041)[0]["rec_left_s"] is None
 print("RECORDING TIME LEFT OK")
+
+# --== NVENC LOAD ==--
+
+lim, cols = monitor.GpuLimits(), None
+for line in ("# gpu     sm    mem    enc    dec    jpg    ofa\n", "# Idx      %      %      %      %      %      %\n", "    0     12      5     37      4      0      0\n"):
+    cols = lim.video_line(line, cols)
+assert lim.read_video() == (37.0, 4.0), lim.video
+lim.video_line("    0      -      -      -      -\n", cols)
+assert lim.read_video() == (None, None), lim.video
+print("NVENC PARSE OK")
