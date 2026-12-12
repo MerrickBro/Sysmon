@@ -427,6 +427,10 @@ function obsState(o) {
   return ["READY", "ok"];
 }
 
+// -= Time until the recording drive fills, and how urgent that is =-
+const leftDur = (s) => (s >= 360000 ? `${fix(s / 86400)} DAYS` : s >= 3600 ? `${Math.floor(s / 3600)} H ${Math.floor((s % 3600) / 60)} M` : `${Math.max(0, Math.floor(s / 60))} MIN`);
+const leftLvl = (o) => (o?.rec && o.rec_left_s != null ? (o.rec_left_s < 600 ? "hot" : o.rec_left_s < 1800 ? "warn" : "") : "");
+
 // -= OBS rows in the clock panel =-
 function renderObs(o) {
   const on = o?.status === "on", show = on || o?.status === "auth";
@@ -438,6 +442,9 @@ function renderObs(o) {
   st.className = `v ${cls}`;
   const html = (el, h) => { if (el._html !== h) { el.innerHTML = h; el._html = h; } };
   html($("#obs-lag"), on ? `R <b class="${lagLvl(o.render_pct)}">${fix(o.render)}</b> // E <b class="${lagLvl(o.encode_pct)}">${fix(o.encode)}</b>` : "-");
+  const space = on && o.rec && !o.live;
+  setText($("#obs-drop").previousElementSibling, space ? "SPACE" : "DROPPED");
+  if (space) return html($("#obs-drop"), o.rec_left_s != null ? `<b class="${leftLvl(o)}">${leftDur(o.rec_left_s)} LEFT</b>` : `<b class="dim">${o.paused ? "PAUSED" : "MEASURING"}</b>`);
   html($("#obs-drop"), on && o.live ? `<b class="${lagLvl(o.drop_pct)}">${fix(o.drop)} (${fix(o.drop_pct, 1)}%)</b>` : '<b class="dim">NOT LIVE</b>');
 }
 
@@ -632,6 +639,7 @@ function renderAlerts(s) {
   flag(".p-disk", full.length, `${full.map((d) => d.mount.slice(0, 2)).join(" ")} FULL`);
   const lossy = a.ping_loss ? (s.net?.ping || []).filter((p) => p.loss >= a.ping_loss && (p.sent ?? 10) >= 10) : [];
   flag(".p-net", lossy.length, `PING LOSS ${lossy.map((p) => p.name).join(" ")}`);
+  if (leftLvl(s.obs) === "hot") out.push(`RECORDING SPACE ${leftDur(s.obs.rec_left_s)}`);
   setText($("#alert"), out.length ? `[ ALERT: ${out.join(" // ")} ]` : "");
   const on = cfg.breathe;
   const breathe = (sel, lvl) => {

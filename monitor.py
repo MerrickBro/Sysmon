@@ -1875,6 +1875,7 @@ class ObsWatch:
         self.status = "off"
         self.sock = None
         self.buf = b""
+        self.rec_hist = deque()
 
     # -= Start the connect loop =-
     def start(self):
@@ -2006,6 +2007,24 @@ class ObsWatch:
                 self.data = data
             time.sleep(max(0.1, 1 - (time.time() - t0)))
 
+    # -= Bytes a second the recording grows by, averaged over the last minute =-
+    def rec_rate(self, rc, rec, now):
+        hist = self.rec_hist
+        if not rec or rc.get("outputPaused"):
+            hist.clear()
+            return 0.0
+        size = rc.get("outputBytes", 0)
+        if hist and size < hist[-1][1]:
+            hist.clear()
+        hist.append((now, size))
+        while now - hist[0][0] > 60:
+            hist.popleft()
+        span = now - hist[0][0]
+        if span >= 5:
+            return max(0.0, (size - hist[0][1]) / span)
+        secs = (rc.get("outputDuration") or 0) / 1000
+        return size / secs if secs >= 5 else 0.0
+
     # -= Turn the three replies into one snapshot with per second rates =-
     def shape(self, got, prev, base, now):
         st, sm, rc = got.get("GetStats", {}), got.get("GetStreamStatus", {}), got.get("GetRecordStatus", {})
@@ -2014,6 +2033,7 @@ class ObsWatch:
                "encode": st.get("outputSkippedFrames", 0), "encode_total": st.get("outputTotalFrames", 0),
                "drop": sm.get("outputSkippedFrames", 0) if live else 0, "drop_total": sm.get("outputTotalFrames", 0) if live else 0,
                "bytes": sm.get("outputBytes", 0) if live else 0, "t": now}
+        rec_bps, free = self.rec_rate(rc, rec, now), (st.get("availableDiskSpace") or 0) * 1048576
         on = live or rec
         if on and not base.get("on"):
             base = {"on": True, **{k: cur[k] for k in ("render", "render_total", "encode", "encode_total")}}
@@ -2029,7 +2049,8 @@ class ObsWatch:
                "encode": since("encode"), "encode_pct": pct(since("encode"), since("encode_total")),
                "drop": cur["drop"], "drop_pct": pct(cur["drop"], cur["drop_total"]),
                "render_ps": round(per("render"), 2), "encode_ps": round(per("encode"), 2), "drop_ps": round(per("drop"), 2),
-               "kbps": round(per("bytes") * 8 / 1000, 1) if live else 0,
+               "kbps": round(per("bytes") * 8 / 1000, 1) if live else round(rec_bps * 8 / 1000, 1),
+               "rec_bps": round(rec_bps), "rec_left_s": round(free / rec_bps) if rec_bps > 0 and free else None,
                "congestion": round(100 * (sm.get("outputCongestion") or 0), 1) if live else 0,
                "cpu": st.get("cpuUsage"), "fps": st.get("activeFps"), "frame_ms": st.get("averageFrameRenderTime"),
                "mem": (st.get("memoryUsage") or 0) * 1048576, "disk_free": (st.get("availableDiskSpace") or 0) * 1048576}
@@ -2610,10 +2631,11 @@ class DemoCollector(Collector):
                                 [{"user": "MerrickBro", "id": 99, "host": "MERRICK-PC", "players": 1, "max": 4, "online": True, "watch": False},
                                  {"user": "Pal", "id": 555, "host": "PAL-LAPTOP", "players": 0, "max": 2, "online": True, "watch": False}],
                        "events": [{"t": time.time() - 3600, "user": "Friend", "host": "FRIEND-PC", "up": True}]},
-            "obs": {"status": "on", "live": True, "rec": False, "paused": False, "reconnecting": False, "live_ms": 5025000 + self.t * 500, "rec_ms": 0,
+            "obs": {"status": "on", "live": self.t % 240 >= 120, "rec": self.t % 240 < 120, "paused": False, "reconnecting": False, "live_ms": 5025000 + self.t * 500, "rec_ms": 1825000 + self.t * 500,
                     "render": 12, "render_pct": 0.01, "encode": 0, "encode_pct": 0.0, "drop": 38 + self.t // 20, "drop_pct": 0.4,
                     "render_ps": max(0, w(0.2, 1)), "encode_ps": 0, "drop_ps": max(0, w(0.3, 1.2)), "kbps": w(6000, 400), "congestion": w(4, 4),
-                    "cpu": w(3.2, 1), "fps": 60, "frame_ms": w(2.1, 0.6), "mem": 410 * 2**20, "disk_free": 380e9},
+                    "cpu": w(3.2, 1), "fps": 60, "frame_ms": w(2.1, 0.6), "mem": 410 * 2**20, "disk_free": 380e9,
+                    "rec_bps": 2.4e6, "rec_left_s": 380e9 / 2.4e6},
             "io_users": [{"name": n, "read": r, "write": wr} for n, r, wr in (("game.exe", w(28e6, 18e6), w(2e5, 1e5)), ("chrome.exe", w(1.6e6, 1e6), w(3e5, 2e5)),
                          ("MsMpEng.exe", w(8e5, 6e5), 0), ("Discord.exe", w(4e4, 3e4), w(9e4, 5e4)), ("svc:dps", 0, w(2e4, 1e4)))],
             "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12, "active": w(12, 20), "read": w(2.4e6, 2e6), "write": w(5e5, 4e5),

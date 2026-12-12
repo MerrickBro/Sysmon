@@ -157,6 +157,8 @@ function obsSpec(o) {
         ["OBS FPS", fix(o.fps, 1), ""],
         ["OBS MEMORY", bytes(o.mem), ""],
         ["DISK FREE", bytes(o.disk_free), ""],
+        ["RECORDING GROWS", o.rec && o.rec_bps ? `${bytes(o.rec_bps * 3600)} / H` : "-", ""],
+        ["SPACE LASTS", o.rec ? (o.rec_left_s != null ? leftDur(o.rec_left_s) : o.paused ? "PAUSED" : "MEASURING") : "-", leftLvl(o)],
       ] : [],
     },
     cards: [
