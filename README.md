@@ -42,7 +42,7 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 - Auto FPS source: a game you have focused, then any game, then the focused app, then OBS. Spotify, Discord, browsers, launchers, OBS and similar apps only count as games if nothing else is drawing frames. It switches only after the better choice holds for 2 seconds. Click the app name to pin one instead.
 - Click CPU, GPU, RAM, NET or a drive for a full-screen detail view with graphs (min / max, opening on the last minute) and every LHM sensor for that part. Click or `Esc` to go back.
 - CPU, GPU, RAM and NET views list up to 80 programs in a scrolling list, each with a number and a percentage (memory and share of RAM, CPU and memory, GPU load and VRAM, down / up and share of traffic) and its process count. Programs are shown by their Windows description, as in Task Manager (`AUDIODG` reads `WINDOWS AUDIO DEVICE GRAPH ISOLATION`); hover a row for the file name. Program memory is the private working set, the same number as Task Manager's Memory column, so memory shared between an app's processes is not counted more than once. Click a program twice to kill it; the list holds its order while the mouse is over it or a kill is armed.
-- RAM view has a memory map: each block is a slice of RAM, colored by program. Hover a program to light up its blocks.
+- RAM view has a memory map: each block is a slice of RAM, colored by program. Hover a program to light up its blocks. Blocks flash at random, more often the busier their program is (its CPU use and how fast its memory is changing); suspended programs stay still.
 - Drive views graph used space, zoomed in so small changes show.
 - Running start.bat (or Sysmon.exe) again closes the copy that is already running and starts fresh.
 - The window has no taskbar button. Its icon sits in the tray (hidden icons): double-click to show, right-click for Next monitor or Quit.
@@ -84,7 +84,7 @@ Settings live in `config.json`. Copy `config.example.json` to `config.json` and 
 | `debug_log` | Verbose sysmon.log: every reading once a minute plus UI clicks (default off). |
 | `typewriter` | TOP USER, FASTEST RISE and the FPS app name type themselves out when they change (default on). |
 | `haze`, `packet_flow`, `drive_leds`, `fan_spin`, `grid_drift` | Separate switches for the heat haze over hot panels, the packets streaming past the NET arrows, the drive R/W lights, the spinning fan icons and the drifting background grid (all default on). |
-| `icons` | Program icons beside TOP USER and FASTEST RISE (default on). |
+| `icons` | Program icons beside TOP USER and FASTEST RISE and in the hover card (default on). |
 | `kind_symbols` | The type symbol in front of each program in the popout lists, and its legend (default on). |
 | `group_helpers` | Count helper processes under the app that launched them, as Task Manager does (default on). Off lists every exe under its own name. |
 | `split_services`, `service_min_mb` | Split Host Process into its Windows services; a service gets its own row once it uses `service_min_mb` (default on, 8). Off shows one protected Host Process row. |

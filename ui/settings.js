@@ -33,7 +33,7 @@ const SETTINGS = [
     ["grid_drift", "BACKGROUND GRID DRIFT", "bool"],
   ]],
   ["PROGRAMS", [
-    ["icons", "ICONS IN PROCS", "bool"],
+    ["icons", "PROGRAM ICONS", "bool"],
     ["kind_symbols", "TYPE SYMBOLS IN LISTS", "bool"],
     ["group_helpers", "GROUP HELPERS UNDER THEIR APP", "bool"],
     ["split_services", "SPLIT HOST PROCESS INTO SERVICES", "bool"],
