@@ -442,6 +442,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-procs .kvr b { font-weight: normal; color: var(--bright); white-space: nowrap; }
 #d-procs .kvr b.warn { color: var(--warn); }
 #d-procs .kvr b.hot { color: var(--hot); }
+#d-procs .pinfo { order: -1; flex: none; margin-bottom: 14px; }
+#d-procs .pinfo:empty { display: none; }
 
 /* --== RANGES + ALERT LOG ==-- */
 #alert-btn { cursor: pointer; }

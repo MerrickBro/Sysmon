@@ -580,14 +580,14 @@ class ProcTable:
         return self.parse(self.buf, min(need.value or self.size, self.size))
 
     # -= Walk SYSTEM_PROCESS_INFORMATION entries (x64 layout) in place; memory is the private working set, as in Task Manager =-
-    ENTRY = struct.Struct("<IIQ16xQQQH6xQ8xQQ48xQ")
+    ENTRY = struct.Struct("<IIQ16xQQQH6xQ8xQQ48xQ80xQQ")
     THREAD = struct.Struct("<II")
 
     def parse(self, buf, end):
         off, rows, parents, created = 0, {}, {}, {}
         entry, thread = self.ENTRY.unpack_from, self.THREAD.unpack_from
-        while off + 152 <= end:
-            nxt, nthreads, private, born, user, kernel, nlen, nptr, pid, parent, ws = entry(buf, off)
+        while off + 248 <= end:
+            nxt, nthreads, private, born, user, kernel, nlen, nptr, pid, parent, ws, rd, wr = entry(buf, off)
             name = ctypes.string_at(nptr, nlen).decode("utf-16-le", "replace") if nptr and nlen else ""
             parents[pid] = parent
             created[pid] = born
@@ -597,7 +597,7 @@ class ProcTable:
                 if to + 8 > end or thread(buf, to) != (5, 5):
                     susp = False
                     break
-            rows[pid] = (name, private or ws, (user + kernel) / 1e7, susp)
+            rows[pid] = (name, private or ws, (user + kernel) / 1e7, susp, rd, wr)
             if not nxt:
                 break
             off += nxt
@@ -607,13 +607,13 @@ class ProcTable:
     # -= psutil fallback =-
     def ps_scan(self):
         rows, parents, created = {}, {}, {}
-        for proc in psutil.process_iter(["name", "memory_info", "cpu_times", "ppid", "create_time"]):
+        for proc in psutil.process_iter(["name", "memory_info", "cpu_times", "ppid", "create_time", "io_counters"]):
             info = proc.info
             parents[proc.pid] = info.get("ppid") or 0
             created[proc.pid] = info.get("create_time") or 0
-            mem, ct = info.get("memory_info"), info.get("cpu_times")
+            mem, ct, io = info.get("memory_info"), info.get("cpu_times"), info.get("io_counters")
             rows[proc.pid] = (info.get("name") or "", (getattr(mem, "private", 0) or mem.rss) if mem else 0,
-                              (ct.user + ct.system) if ct else 0.0, False)
+                              (ct.user + ct.system) if ct else 0.0, False, io.read_bytes if io else 0, io.write_bytes if io else 0)
         self.parents, self.created = parents, created
         return rows
 
@@ -1063,6 +1063,31 @@ class CpuWatch:
             totals[name] = totals.get(name, 0) + (cpu - old) / span * 100
         ranked = top_rows(sorted(totals.items(), key=lambda kv: kv[1], reverse=True))
         return [{"name": n, "pct": min(100.0, p)} for n, p in ranked]
+
+
+# --== READS AND WRITES PER PROGRAM ==--
+
+class IoWatch:
+    def __init__(self):
+        self.prev = None
+
+    # -= Bytes a second each program read and wrote since the last scan, busiest first =-
+    def read(self, table):
+        now = (table.time, {pid: (r[4], r[5]) for pid, r in table.rows.items()})
+        prev, self.prev = self.prev, now
+        if not prev or now[0] <= prev[0]:
+            return []
+        span, totals = now[0] - prev[0], {}
+        for pid, (rd, wr) in now[1].items():
+            old = prev[1].get(pid)
+            if old is None or rd < old[0] or wr < old[1]:
+                continue
+            name = table.rows[pid][0]
+            got = totals.setdefault(name, [0, 0])
+            got[0] += (rd - old[0]) / span
+            got[1] += (wr - old[1]) / span
+        ranked = top_rows(sorted(((n, v[0] + v[1]) for n, v in totals.items() if v[0] + v[1] >= 1024), key=lambda kv: kv[1], reverse=True))
+        return [{"name": n, "read": totals[n][0], "write": totals[n][1]} for n, _ in ranked]
 
 
 # --== GPU THROTTLE REASONS ==--
@@ -1679,7 +1704,7 @@ class ProcWatch:
     # -= RAM per program name =-
     def snapshot(self, table):
         totals, pids, susp = {}, {}, {}
-        for pid, (name, rss, _, frozen) in table.rows.items():
+        for pid, (name, rss, _, frozen, _, _) in table.rows.items():
             if name.lower() in self.SKIP:
                 continue
             totals[name] = totals.get(name, 0) + rss
@@ -2172,6 +2197,7 @@ class Collector:
         self.icons = {}
         self.nic_cache = (0, None, "-")
         self.cpu_users = CpuWatch()
+        self.io_users = IoWatch()
         self.gpu_users = GpuWatch()
         self.gpu_limits = GpuLimits()
         self.net_users = NetWatch()
@@ -2395,6 +2421,7 @@ class Collector:
             "self": own,
             "net": net,
             "disks": disks,
+            "io_users": self.io_users.read(self.table),
             "obs": self.obs.read(),
             "parsec": self.parsec.read(),
             "hung": self.hangs.read(self.procs.pid_names()),
@@ -2587,6 +2614,8 @@ class DemoCollector(Collector):
                     "render": 12, "render_pct": 0.01, "encode": 0, "encode_pct": 0.0, "drop": 38 + self.t // 20, "drop_pct": 0.4,
                     "render_ps": max(0, w(0.2, 1)), "encode_ps": 0, "drop_ps": max(0, w(0.3, 1.2)), "kbps": w(6000, 400), "congestion": w(4, 4),
                     "cpu": w(3.2, 1), "fps": 60, "frame_ms": w(2.1, 0.6), "mem": 410 * 2**20, "disk_free": 380e9},
+            "io_users": [{"name": n, "read": r, "write": wr} for n, r, wr in (("game.exe", w(28e6, 18e6), w(2e5, 1e5)), ("chrome.exe", w(1.6e6, 1e6), w(3e5, 2e5)),
+                         ("MsMpEng.exe", w(8e5, 6e5), 0), ("Discord.exe", w(4e4, 3e4), w(9e4, 5e4)), ("svc:dps", 0, w(2e4, 1e4)))],
             "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12, "active": w(12, 20), "read": w(2.4e6, 2e6), "write": w(5e5, 4e5),
                        "health": {"model": "Samsung SSD 980 PRO 1TB", "temp": w(48, 2), "life": 96, "hours": 6120, "starts": 1830, "written": 38.2e12, "read": 51.9e12}},
                       {"mount": "D:\\", "pct": 88, "used": 1.76e12, "total": 2e12, "active": w(48, 30), "read": w(31e6, 20e6), "write": 0,

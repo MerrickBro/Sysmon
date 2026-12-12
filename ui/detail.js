@@ -50,7 +50,7 @@ const DETAIL = {
   disk: (s, arg) => ({
     title: `> DRIVE :: ${arg}${healthOf(s, arg)?.model ? `  ${healthOf(s, arg).model.toUpperCase()}` : ""}`,
     sensors: null,
-    procs: diskHealth(healthOf(s, arg)),
+    procs: { ...diskHealth(healthOf(s, arg)), none: diskHealth(healthOf(s, arg)).empty, ...ioProcs(s) },
     cards: [
       { k: "ACTIVE TIME", key: `disk.${arg}.act`, max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "READ", key: `disk.${arg}.read`, fmt: (v) => rate(v).join(" "), c: "--ok" },
@@ -78,6 +78,17 @@ function netProcs(n, s) {
   return {
     head: ["DOWN", "UP", "SHARE"], empty, counts: countOf(s),
     list: list.map((x) => ({ name: x.name, pct: ((x.down + x.up) / top) * 100, cols: [[rate(x.down).join(" ").replace("/s", ""), "on"], [rate(x.up).join(" ").replace("/s", ""), "on"], [`${fix(((x.down + x.up) / all) * 100)}%`]] })),
+  };
+}
+
+// -= Programs reading and writing right now, across every drive =-
+function ioProcs(s) {
+  const list = s.io_users || [];
+  const all = Math.max(1, list.reduce((a, x) => a + x.read + x.write, 0));
+  const short = (v) => (v >= 1 ? rate(v).join(" ").replace("/s", "") : "--");
+  return {
+    head: ["READ", "WRITE", "SHARE"], label: "PROGRAM // ALL DRIVES", empty: "NOTHING IS READING OR WRITING", counts: countOf(s),
+    list: list.map((x) => ({ name: x.name, cols: [[short(x.read), x.read >= 1 ? "on" : ""], [short(x.write), x.write >= 1 ? "on" : ""], [`${fix(((x.read + x.write) / all) * 100)}%`]] })),
   };
 }
 
@@ -470,13 +481,13 @@ function renderDetailProcs(p) {
   const box = $("#d-procs");
   lastProcSpec = p;
   if (!p) { box.innerHTML = ""; box._html = ""; return; }
-  if (p.info) {
+  if (p.info && !p.list) {
     const rows = p.info.map(([k, v, c]) => `<div class="kvr"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("");
     const html = `<div class="ph"><span class="n">${p.title || ""}</span></div>` + (rows || `<div class="dim">${p.empty}</div>`);
     if (box._html !== html) { box.innerHTML = html; box._html = html; }
     return;
   }
-  const head = `<div class="ph"><span class="sw"></span><span class="kd"></span><span class="n">PROGRAM</span>${p.head.map((h) => `<span class="c">${h}</span>`).join("")}</div>`;
+  const head = `<div class="ph"><span class="sw"></span><span class="kd"></span><span class="n">${p.label || "PROGRAM"}</span>${p.head.map((h) => `<span class="c">${h}</span>`).join("")}</div>`;
   const fit = 80, isSvc = (x) => x.name.startsWith("svc:");
   const q = procFind.trim().toUpperCase();
   const src = q ? p.list.filter((x) => title(x.name).includes(q) || x.name.toUpperCase().includes(q)) : p.list;
@@ -498,9 +509,12 @@ function renderDetailProcs(p) {
   if (nSvc) rows.splice(list.length - nSvc, 0, `<div class="sec">&gt; WINDOWS SERVICES <em>(${nSvc})</em></div>`);
   if (!rows.length) rows.push(`<div class="dim">${q ? "NO PROGRAM MATCHES" : p.empty || "NO DATA"}</div>`);
   if (box._html !== "list") {
-    box.innerHTML = `<div class="ph"></div><label class="find"><span>&gt;</span><input id="d-find" type="text" spellcheck="false" autocomplete="off" placeholder="FILTER // CLICK HERE OR PRESS /"></label><div class="rows"></div><div class="kinds">${KINDS.map(([k, t]) => `<span><span class="kd kd-${k}"></span>${t}</span>`).join("")}</div><div class="hint"></div>`;
+    box.innerHTML = `<div class="ph"></div><label class="find"><span>&gt;</span><input id="d-find" type="text" spellcheck="false" autocomplete="off" placeholder="FILTER // CLICK HERE OR PRESS /"></label><div class="rows"></div><div class="kinds">${KINDS.map(([k, t]) => `<span><span class="kd kd-${k}"></span>${t}</span>`).join("")}</div><div class="hint"></div><div class="pinfo"></div>`;
     box._html = "list";
   }
+  const side = p.info ? `<div class="ph"><span class="n">${p.title || ""}</span></div>` + (p.info.map(([k, v, c]) => `<div class="kvr"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("") || `<div class="dim">${p.none || ""}</div>`) : "";
+  const sideEl = box.lastElementChild;
+  if (sideEl._html !== side) { sideEl.innerHTML = side; sideEl._html = side; }
   const [headEl, findEl, rowsEl, , hintEl] = box.children;
   if (findEl.control.value !== procFind) findEl.control.value = procFind;
   if (headEl._html !== head) { headEl.outerHTML = head; box.children[0]._html = head; }
