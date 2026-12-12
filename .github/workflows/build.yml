@@ -3,9 +3,9 @@ name: Build Sysmon.exe
 on:
   push:
     branches: [main]
-    paths: ["monitor.py", "ui/**", "assets/**", "requirements.txt", "*.bat", "config.example.json", ".github/workflows/build.yml"]
+    paths: ["monitor.py", "ui/**", "assets/**", "requirements.txt", "*.bat", "config.example.json", "VERSION", ".github/workflows/build.yml"]
   pull_request:
-    paths: ["monitor.py", "ui/**", "assets/**", "requirements.txt", "*.bat", "config.example.json", ".github/workflows/build.yml"]
+    paths: ["monitor.py", "ui/**", "assets/**", "requirements.txt", "*.bat", "config.example.json", "VERSION", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -16,6 +16,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -46,7 +48,14 @@ jobs:
 
       - name: Stamp version
         shell: pwsh
-        run: Set-Content -NoNewline ui/version.txt "v1.0.${{ github.run_number }} ($("${{ github.sha }}".Substring(0,7)))"
+        run: |
+          $base = (Get-Content VERSION -Raw).Trim()
+          $bump = git log -1 --format=%H -- VERSION
+          $fixes = git rev-list --count "$bump..HEAD" -- monitor.py ui assets requirements.txt "*.bat" config.example.json .github/workflows/build.yml
+          $version = "v$base.$fixes"
+          "SYSMON_VERSION=$version" >> $env:GITHUB_ENV
+          Set-Content -NoNewline ui/version.txt "$version ($("${{ github.sha }}".Substring(0,7)))"
+          Write-Host "VERSION $version"
 
       - name: Build
         run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name Sysmon --icon assets\sysmon.ico --add-data "ui;ui" --add-data "assets;assets" --collect-all webview --hidden-import pystray._win32 monitor.py
@@ -68,8 +77,8 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Sysmon v1.0.${{ github.run_number }}
+          tag_name: ${{ env.SYSMON_VERSION }}
+          name: Sysmon ${{ env.SYSMON_VERSION }}
           target_commitish: ${{ github.sha }}
           files: Sysmon-windows.zip
           generate_release_notes: true

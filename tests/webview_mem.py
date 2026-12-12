@@ -58,5 +58,4 @@ def measure(label, extra=(), wait=40, steps=6):
     time.sleep(3)
 
 
-measure("LIVE SOCKET")
-measure("REQUEST PER READING", ["--poll"])
+measure("LIVE SOCKET", steps=2)
