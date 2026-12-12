@@ -2636,6 +2636,7 @@ class Collector:
             if snap.get("ok"):
                 self.recent.append(ms)
                 snap["self"] = {**(snap.get("self") or {}), "ms": sum(self.recent) / len(self.recent)}
+            add_cooling(snap)
             with STATE["lock"]:
                 STATE["stats"] = snap
             if snap.get("ok"):
@@ -2717,6 +2718,7 @@ class DemoCollector(Collector):
         HISTORY.fake()
         while True:
             snap = self.collect()
+            add_cooling(snap)
             with STATE["lock"]:
                 STATE["stats"] = snap
             HISTORY.add(snap, self.cfg)
@@ -2882,6 +2884,23 @@ class Diag:
         log("DEBUG sections ms // " + " ".join(f"{k} {v:.0f}" for k, v in (getattr(col, "lap", None) or {}).items()) + f" // threads {threading.active_count()}")
 
 
+# --== COOLING CHECK ==--
+
+COOL_ROOM = 25
+COOL_MIN_W = {"cpu": 40, "gpu": 60}
+
+
+# -= Degrees above a 25 C room per watt, only under real load; lower means better cooling =-
+def add_cooling(snap):
+    for part, floor in COOL_MIN_W.items():
+        p = snap.get(part)
+        if not p:
+            continue
+        temp, power = p.get("temp"), p.get("power")
+        p["cool"] = round((temp - COOL_ROOM) / power, 3) if temp and power and power >= floor and temp > COOL_ROOM else None
+    snap["cooling"] = HISTORY.cooling()
+
+
 # --== LONG HISTORY + ALERT LOG ==--
 
 # -= Snapshot to flat metric keys, same names as the UI =-
@@ -2889,7 +2908,7 @@ def flatten(s):
     c, g, r, n = s.get("cpu") or {}, s.get("gpu") or {}, s.get("ram") or {}, s.get("net") or {}
     out = {"cpu.load": c.get("load"), "cpu.temp": c.get("temp"), "cpu.clock": c.get("clock"), "cpu.power": c.get("power"),
            "gpu.load": g.get("load"), "gpu.temp": g.get("temp"), "gpu.clock": g.get("clock"), "gpu.power": g.get("power"),
-           "gpu.hot": g.get("hotspot"), "gpu.fan": g.get("fan_pct"), "gpu.mem": g.get("mem_clock"), "gpu.enc": g.get("enc"), "gpu.dec": g.get("dec"),
+           "gpu.hot": g.get("hotspot"), "gpu.fan": g.get("fan_pct"), "gpu.mem": g.get("mem_clock"), "gpu.enc": g.get("enc"), "gpu.dec": g.get("dec"), "cpu.cool": c.get("cool"), "gpu.cool": g.get("cool"),
            "net.down": n.get("down"), "net.up": n.get("up"),
            "ram.load": r.get("load"), "ram.used": r.get("used"), "ram.swap": r.get("swap_used"), "ram.commit": r.get("commit_used"),
            "fps": (s.get("fps") or {}).get("fps")}
@@ -2920,6 +2939,8 @@ class History:
         self.open = {}
         self.closing = {}
         self.saved = time.time()
+        self.days = {}
+        self.cool = (0, {})
         self.load()
 
     # -= Read history.json =-
@@ -2934,6 +2955,7 @@ class History:
                 self.tiers[name]["series"] = {k: list(v) for k, v in (t.get("series") or {}).items()}
                 self.tiers[name]["acc"] = {k: [avg] * min(int(cnt), 60) for k, (avg, cnt) in (t.get("acc") or {}).items()}
         self.alerts = data.get("alerts") or []
+        self.days = {d: {k: [avg * n, n] for k, (avg, n) in v.items()} for d, v in (data.get("cooling") or {}).items()}
         day, hour = self.tiers["24h"], self.tiers["1h"]
         if hour["cur"] is None and day["cur"] is not None:
             hour["cur"] = day["cur"] * 6
@@ -2945,7 +2967,8 @@ class History:
             data = {"tiers": {n: {"cur": t["cur"], "series": t["series"],
                                   "acc": {k: [round(sum(v) / len(v), 2), len(v)] for k, v in t["acc"].items() if v}}
                               for n, t in self.tiers.items()},
-                    "alerts": self.alerts[-300:]}
+                    "alerts": self.alerts[-300:],
+                    "cooling": {d: {k: [round(tot / n, 4), n] for k, (tot, n) in v.items() if n} for d, v in sorted(self.days.items())[-400:]}}
         try:
             tmp = self.FILE.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, separators=(",", ":")))
@@ -2980,8 +3003,32 @@ class History:
                 for k, v in flat.items():
                     t["acc"].setdefault(k, []).append(v)
             self.check(snap, cfg, now)
+            today = time.strftime("%Y-%m-%d", time.localtime(now))
+            for part in COOL_MIN_W:
+                v = flat.get(f"{part}.cool")
+                if v:
+                    acc = self.days.setdefault(today, {}).setdefault(part, [0.0, 0])
+                    acc[0] += v
+                    acc[1] += 1
         if now - self.saved > 300:
             threading.Thread(target=self.save, daemon=True).start()
+
+    # -= Average cooling figure for today, the 7 days before and the 30 days before, refreshed once a minute =-
+    def cooling(self, now=None):
+        now = now or time.time()
+        if now - self.cool[0] < 60:
+            return self.cool[1]
+        day = lambda back: time.strftime("%Y-%m-%d", time.localtime(now - back * 86400))
+        out = {}
+        with self.lock:
+            for part in COOL_MIN_W:
+                def avg(lo, hi):
+                    got = [self.days[day(b)][part] for b in range(lo, hi) if part in self.days.get(day(b), {})]
+                    n = sum(g[1] for g in got)
+                    return round(sum(g[0] for g in got) / n, 3) if n >= 60 else None
+                out[part] = {"today": avg(0, 1), "week": avg(1, 8), "month": avg(1, 31), "days": sum(1 for d in self.days.values() if part in d)}
+        self.cool = (now, out)
+        return out
 
     # -= One tier for the UI, current bucket included =-
     def get(self, name):
@@ -3066,6 +3113,7 @@ class History:
                                  ("gpu.power", 160, 90), ("gpu.fan", 50, 20), ("ram.load", 45, 12), ("fps", 140, 60),
                                  ("net.down", 6e6, 5e6), ("net.up", 3e5, 2e5), ("ping.ROUTER", 20, 15), ("ping.1.1.1.1", 60, 40)):
                 t["series"][k] = [None if (i // 90) % 7 == 3 else round(base + amp * math.sin(i / 37) * math.sin(i / 11 + 1), 2) for i in range(n)]
+        self.days = {time.strftime("%Y-%m-%d", time.localtime(now - b * 86400)): {"cpu": [(0.4 + b * 0.006) * 500, 500], "gpu": [(0.21 + b * 0.001) * 500, 500]} for b in range(1, 31)}
         self.alerts = [{"name": "CPU TEMP", "start": now - 5400, "end": now - 4900, "peak": 93, "unit": "°C", "app": "game.exe"},
                        {"name": "CPU THROTTLE", "start": now - 5300, "end": now - 5000, "peak": 95, "unit": "°C TCTL", "app": "game.exe"},
                        {"name": "RAM LOAD", "start": now - 900, "end": now - 700, "peak": 92, "unit": "%", "app": "chrome.exe"}]

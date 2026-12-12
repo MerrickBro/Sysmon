@@ -268,6 +268,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .d-card .d-mm { font-size: 16px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .d-card .d-meter { height: 14px; margin-top: 10px; }
 .d-card.wide { grid-column: 1 / -1; }
+.d-card.span2 { grid-column: span 2; }
 .d-legend { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 17px; color: var(--muted); padding-top: 8px; }
 .d-legend:empty { display: none; }
 .d-legend i { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -1px; }
@@ -438,7 +439,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-grid[data-layout="eight"] .d-top { font-size: 22px; flex-wrap: wrap; gap: 2px 10px; }
 #d-grid[data-layout="eight"] .d-now { font-size: 24px; }
 #d-grid[data-layout="eight"] .d-mm { order: 3; flex-basis: 100%; }
-#d-grid[data-layout="six"] .d-top { font-size: 22px; }
+#d-grid[data-layout="six"] .d-top { font-size: 22px; flex-wrap: wrap; gap: 2px 10px; }
+#d-grid[data-layout="six"] .d-mm { order: 3; flex-basis: 100%; }
 #d-grid[data-layout="six"] .d-now { font-size: 28px; }
 
 /* --== DRIVE HEALTH ==-- */

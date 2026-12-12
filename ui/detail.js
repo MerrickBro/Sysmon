@@ -11,23 +11,30 @@ const MB = 1048576;
 const GB = 1073741824;
 const MAP_COLORS = ["#b0ffe0", "#b0e0ff", "#d0b0ff", "#ffe0b0", "#ffb0c0", "#80c8ff", "#80ffc8", "#ffc8e8"];
 const gb = (v) => `${fix(v / GB, 1)} GB`;
+// -= Cooling figure: degrees over a 25 C room per watt, lower is better =-
+const coolFmt = (v) => `${fix(v, 2)}°C/W`;
+const coolNote = (c) => (c ? `TODAY ${c.today != null ? fix(c.today, 2) : "--"} // 7 DAYS ${c.week != null ? fix(c.week, 2) : "--"} // 30 DAYS ${c.month != null ? fix(c.month, 2) : "--"} // LOWER IS BETTER` : "LOWER IS BETTER");
+
 const DETAIL = {
   cpu: (s) => ({
     title: `> CPU :: ${(s.cpu?.name || "-").toUpperCase()}${s.cpu?.throttle && cfg.show_throttle !== false ? "  // THROTTLING" : ""}`,
     sensors: "cpu",
+    layout: "six",
     procs: { list: (s.cpu?.users || []).map((x) => ({ ...x, cols: [[`${fix(x.pct, 1)}%`, "on"], [memOf(s)[x.name] ? bytes(memOf(s)[x.name]) : "-"]] })), head: ["CPU", "MEMORY"], counts: countOf(s) },
     cards: [
       { k: "LOAD", key: "cpu.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "TEMPERATURE", key: "cpu.temp", max: 100, fmt: (v) => `${fix(v)}°C`, c: "--warn" },
       { k: "CLOCK", key: "cpu.clock", fmt: (v) => `${fix(v)} MHz`, c: "--ok" },
       { k: "POWER", key: "cpu.power", fmt: (v) => `${fix(v, 1)} W`, c: "--up" },
+      { k: "COOLING", key: "cpu.cool", fmt: coolFmt, c: "--hot", span: 2, idle: false, now: s.cpu?.cool != null ? coolFmt(s.cpu.cool) : "IDLE", mm: coolNote(s.cooling?.cpu) },
     ],
   }),
   gpu: (s) => ({
     title: `> GPU :: ${(s.gpu?.name || "-").toUpperCase()}${s.gpu?.limits?.length ? `  // LIMIT: ${s.gpu.limits.join(" + ")}` : ""}`,
     sensors: "gpu",
     layout: s.gpu?.enc != null ? "eight" : "six",
-    procs: { list: (s.gpu?.users || []).map((x) => ({ ...x, cols: [[`${fix(x.pct, 1)}%`, "on"], [bytes(x.vram)], [s.gpu?.vram_total ? `${fix((x.vram / (s.gpu.vram_total * MB)) * 100)}%` : "-"]] })), head: ["GPU", "VRAM", "OF VRAM"], counts: countOf(s) },
+    procs: { list: (s.gpu?.users || []).map((x) => ({ ...x, cols: [[`${fix(x.pct, 1)}%`, "on"], [bytes(x.vram)], [s.gpu?.vram_total ? `${fix((x.vram / (s.gpu.vram_total * MB)) * 100)}%` : "-"]] })), head: ["GPU", "VRAM", "OF VRAM"], counts: countOf(s), small: true, title: "COOLING // °C OVER ROOM PER WATT // LOWER IS BETTER",
+      info: s.cooling?.gpu ? [["NOW", s.gpu?.cool != null ? coolFmt(s.gpu.cool) : "IDLE", ""], ["TODAY // 7 DAYS // 30 DAYS", ["today", "week", "month"].map((k) => (s.cooling.gpu[k] != null ? fix(s.cooling.gpu[k], 2) : "--")).join(" // "), ""]] : null },
     cards: [
       { k: "LOAD", key: "gpu.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "TEMPERATURE", key: "gpu.temp", max: 110, fmt: (v) => `${fix(v)}°C`, c: "--warn" },
@@ -422,7 +429,7 @@ async function renderDetail() {
   box.dataset.layout = spec.layout || "";
   if (box._html) { box.innerHTML = ""; box._html = ""; }
   if (box.children.length !== spec.cards.length) {
-    box.innerHTML = spec.cards.map((c) => `<div class="d-card${c.wide ? " wide" : ""}"><div class="d-top"><span class="k"></span><span class="d-mm"></span><span class="d-now"></span></div><div class="bar d-meter"><i></i></div><div class="graph-wrap"><canvas></canvas></div><div class="d-legend"></div></div>`).join("");
+    box.innerHTML = spec.cards.map((c) => `<div class="d-card${c.wide ? " wide" : ""}${c.span === 2 ? " span2" : ""}"><div class="d-top"><span class="k"></span><span class="d-mm"></span><span class="d-now"></span></div><div class="bar d-meter"><i></i></div><div class="graph-wrap"><canvas></canvas></div><div class="d-legend"></div></div>`).join("");
   }
   spec.cards.forEach((card, i) => {
     const el = box.children[i];
