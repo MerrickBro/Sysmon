@@ -323,3 +323,44 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (tmp / "Sysmon.exe").stat().st_size == 2 << 20
 assert "auto_update" in monitor.EDITABLE and monitor.DEFAULT_CONFIG["auto_update"] is False
 print("AUTO UPDATE OK")
+
+# --== LIVE SOCKET ==--
+
+import socket
+from http.server import ThreadingHTTPServer
+srv = ThreadingHTTPServer(("127.0.0.1", 0), monitor.Handler)
+port = srv.server_address[1]
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+old_port, monitor.CFG["port"] = monitor.CFG["port"], port
+with monitor.STATE["lock"]:
+    old_stats, monitor.STATE["stats"] = monitor.STATE["stats"], {"ok": True, "mark": "x" * 70000}
+
+def knock(origin):
+    s = socket.create_connection(("127.0.0.1", port), timeout=5)
+    s.sendall((f"GET /api/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+               f"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nOrigin: {origin}\r\n\r\n").encode())
+    buf = b""
+    while b"\r\n\r\n" not in buf:
+        buf += s.recv(4096)
+    return s, buf
+
+s, buf = knock("https://example.com")
+assert b" 403 " in buf.split(b"\r\n")[0], buf[:80]
+s.close()
+s, buf = knock(f"http://127.0.0.1:{port}")
+head, rest = buf.split(b"\r\n\r\n", 1)
+assert b" 101 " in head.split(b"\r\n")[0] and b"s3pPLMBiTxaQ9kYGzzhZRbK+xOo=" in head, head
+while len(rest) < 10 + 70000:
+    rest += s.recv(65536)
+assert rest[0] == 0x81 and rest[1] == 127 and int.from_bytes(rest[2:10], "big") > 70000, rest[:12]
+size = int.from_bytes(rest[2:10], "big")
+while len(rest) < 10 + size:
+    rest += s.recv(65536)
+assert json.loads(rest[10:10 + size])["stats"]["mark"] == "x" * 70000
+s.close()
+srv.shutdown()
+monitor.CFG["port"] = old_port
+with monitor.STATE["lock"]:
+    monitor.STATE["stats"] = old_stats
+assert monitor.ws_frame(b"a" * 5) == b"\x81\x05aaaaa" and monitor.ws_frame(b"a" * 300)[:4] == b"\x81\x7e\x01\x2c"
+print("LIVE SOCKET OK")

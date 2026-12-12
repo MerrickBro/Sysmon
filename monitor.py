@@ -3450,6 +3450,27 @@ class Updater:
 
 # --== HTTP SERVER ==--
 
+# -= The fast FPS reading =-
+def fps_view():
+    reader = STATE.get("fps")
+    if reader:
+        fps, app = reader.read()
+        return {"fps": fps, "app": app, "status": reader.status, "pin": reader.pin, "apps": reader.apps()}
+    if STATE.get("demo"):
+        pin = STATE.get("demo_pin")
+        apps = [{"name": "game.exe", "fps": int(119 + 14 * (random.random() - 0.5))}, {"name": "Discord.exe", "fps": 30}, {"name": "obs64.exe", "fps": 60}]
+        cur = next((a for a in apps if a["name"].lower() == pin), apps[0])
+        return {"fps": cur["fps"], "app": cur["name"], "status": "on", "pin": pin, "apps": apps}
+    return {}
+
+
+# -= One unmasked WebSocket text frame =-
+def ws_frame(payload):
+    n = len(payload)
+    head = bytes([0x81, n]) if n < 126 else bytes([0x81, 126]) + n.to_bytes(2, "big") if n < 65536 else bytes([0x81, 127]) + n.to_bytes(8, "big")
+    return head + payload
+
+
 # -= A stand-in icon for demo mode: a rounded tile in a colour picked from the name =-
 def demo_icon(name, size=64):
     if name.startswith("svc:"):
@@ -3524,19 +3545,10 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/api/live"):
+            return self.live()
         if self.path.startswith("/api/fps"):
-            reader = STATE.get("fps")
-            if reader:
-                fps, app = reader.read()
-                data = {"fps": fps, "app": app, "status": reader.status, "pin": reader.pin, "apps": reader.apps()}
-            elif STATE.get("demo"):
-                pin = STATE.get("demo_pin")
-                apps = [{"name": "game.exe", "fps": int(119 + 14 * (random.random() - 0.5))}, {"name": "Discord.exe", "fps": 30}, {"name": "obs64.exe", "fps": 60}]
-                cur = next((a for a in apps if a["name"].lower() == pin), apps[0])
-                data = {"fps": cur["fps"], "app": cur["name"], "status": "on", "pin": pin, "apps": apps}
-            else:
-                data = {}
-            body = json.dumps(data).encode()
+            body = json.dumps(fps_view()).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
@@ -3645,6 +3657,37 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(body)
+
+    # -= Push readings over one WebSocket, so the page makes no request per reading =-
+    def live(self):
+        key, origin = self.headers.get("Sec-WebSocket-Key"), self.headers.get("Origin") or ""
+        port = CFG["port"]
+        if not key or origin not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
+            self.send_error(403)
+            return
+        accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+        self.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                          f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode())
+        self.wfile.flush()
+        self.close_connection = True
+        self.connection.settimeout(10)
+        sent, fps_at = None, 0
+        try:
+            while True:
+                with STATE["lock"]:
+                    snap = STATE["stats"]
+                    body = json.dumps({"stats": snap}).encode() if snap is not sent and snap else None
+                if body:
+                    sent = snap
+                    self.wfile.write(ws_frame(body))
+                now = time.time()
+                if now - fps_at >= CFG["fps_ms"] / 1000 and CFG["fps_ms"] < CFG["refresh_ms"]:
+                    fps_at = now
+                    self.wfile.write(ws_frame(json.dumps({"fps": fps_view()}).encode()))
+                self.wfile.flush()
+                time.sleep(0.025)
+        except OSError:
+            pass
 
     def log_message(self, *args):
         pass
@@ -4142,6 +4185,7 @@ def main():
     parser.add_argument("--demo", action="store_true", help="fake data, for testing the look")
     parser.add_argument("--browser", action="store_true", help="open in the browser instead of a window")
     parser.add_argument("--server", action="store_true", help="only run the server")
+    parser.add_argument("--poll", action="store_true", help="page requests every reading instead of using the live socket")
     parser.add_argument("--monitor", type=int, help="monitor number, 1 = primary")
     parser.add_argument("--list-sensors", action="store_true", help="print LHM sensors and exit")
     parser.add_argument("--list-monitors", action="store_true", help="print monitors and exit")
@@ -4178,7 +4222,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", CFG["port"]), Handler)
     server.handle_error = lambda req, addr: log(f"HTTP ERROR: {traceback.format_exc().rstrip()}")
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{CFG['port']}/"
+    url = f"http://127.0.0.1:{CFG['port']}/" + ("?nolive" if args.poll else "")
     print(f"> MERRICKBRO MONITOR ONLINE AT {url}")
 
     if args.server:
