@@ -23,14 +23,14 @@ def role(proc):
     return kind or "browser"
 
 
-# -= Launch the demo window, wait, and sum the process tree =-
-def measure(wait=40):
-    proc = subprocess.Popen([sys.executable, str(ROOT / "monitor.py"), "--demo"], cwd=ROOT)
+# -= Launch the demo window and print the tree, then the renderer every 30 s =-
+def measure(label, extra=(), wait=40, steps=6):
+    proc = subprocess.Popen([sys.executable, str(ROOT / "monitor.py"), "--demo", *extra], cwd=ROOT)
     time.sleep(wait)
     root = psutil.Process(proc.pid)
     tree = [root] + root.children(recursive=True)
-    print("> MERSYSMON DEMO WINDOW AFTER 40 S")
-    tot = [0, 0, 0]
+    print(f"> MERSYSMON DEMO WINDOW AFTER {wait} S // {label}")
+    tot, page = [0, 0, 0], None
     for p in tree:
         try:
             m = p.memory_full_info()
@@ -38,9 +38,18 @@ def measure(wait=40):
         except psutil.Error:
             continue
         kind = role(p) if "webview" in name.lower() else ""
+        if kind == "renderer" and (page is None or m.private > page[1]):
+            page = (p, m.private)
         tot = [tot[0] + m.wset, tot[1] + m.uss, tot[2] + m.private]
         print(f"  {name:22s} {kind:28s} ws {m.wset / 2**20:7.1f} MB  private ws {m.uss / 2**20:7.1f} MB  commit {m.private / 2**20:7.1f} MB")
     print(f"  {'TOTAL':51s} ws {tot[0] / 2**20:7.1f} MB  private ws {tot[1] / 2**20:7.1f} MB  commit {tot[2] / 2**20:7.1f} MB  ({len(tree)} processes)")
+    for i in range(steps if page else 0):
+        time.sleep(30)
+        try:
+            m = page[0].memory_full_info()
+            print(f"  RENDERER +{(i + 1) * 30:3d} S  private ws {m.uss / 2**20:7.1f} MB  commit {m.private / 2**20:7.1f} MB", flush=True)
+        except psutil.Error:
+            break
     for p in reversed(tree):
         try:
             p.kill()
@@ -49,4 +58,5 @@ def measure(wait=40):
     time.sleep(3)
 
 
-measure()
+measure("LIVE SOCKET")
+measure("REQUEST PER READING", ["--poll"])

@@ -871,27 +871,51 @@ async function onFpsPick(e) {
 
 // --== LOOP ==--
 
-// -= Fast FPS poll, separate from the main readings =-
+// -= Readings pushed over one socket; a request per reading makes WebView2 keep a copy of each =-
+let live = null, liveAt = 0;
+const liveOn = () => live?.readyState === 1 && performance.now() - liveAt < 5000;
+function openLive() {
+  try {
+    live = new WebSocket(`ws://${location.host}/api/live`);
+  } catch {
+    return setTimeout(openLive, 3000);
+  }
+  live.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    liveAt = performance.now();
+    if (m.stats) gotStats(m.stats);
+    if (m.fps) gotFps(m.fps);
+  };
+  live.onclose = () => setTimeout(openLive, 3000);
+}
+
+// -= One fast FPS reading =-
+function gotFps(f) {
+  if (document.hidden || !f.status) return;
+  renderFps(f);
+  fpsLive = performance.now();
+}
+
+// -= One full reading =-
+function gotStats(s) {
+  if (s.ok) render(s);
+  else $("#link").textContent = "[ COLLECTOR ERROR ]";
+}
+
+// -= Fast FPS poll, only while the socket is down =-
 async function pollFps() {
   try {
-    if (!document.hidden && cfg.fps_ms < cfg.refresh_ms) {
-      const f = await (await fetch("/api/fps", { cache: "no-store" })).json();
-      if (f.status) {
-        renderFps(f);
-        fpsLive = performance.now();
-      }
-    }
+    if (!liveOn() && !document.hidden && cfg.fps_ms < cfg.refresh_ms) gotFps(await (await fetch("/api/fps", { cache: "no-store" })).json());
   } catch {}
   setTimeout(pollFps, Math.max(50, cfg.fps_ms));
 }
 
-// -= Poll backend =-
+// -= Poll backend, only while the socket is down =-
 async function poll() {
+  if (liveOn()) return setTimeout(poll, cfg.refresh_ms);
   try {
     const res = await fetch("/api/stats", { cache: "no-store" });
-    const s = await res.json();
-    if (s.ok) render(s);
-    else $("#link").textContent = "[ COLLECTOR ERROR ]";
+    gotStats(await res.json());
   } catch {
     const link = $("#link");
     link.textContent = "[ NO LINK ]";
@@ -1056,6 +1080,7 @@ fetch("/api/config").then((r) => r.json()).then((c) => (cfg = { ...cfg, ...c }))
   applyCfg();
   HISTORY = Math.round(120000 / cfg.refresh_ms);
   LONG = Math.round(600000 / cfg.refresh_ms);
-  poll();
+  if (!new URLSearchParams(location.search).has("nolive")) openLive();
+  setTimeout(poll, 400);
   pollFps();
 });
