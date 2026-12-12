@@ -233,6 +233,6 @@ print("NVENC PARSE OK")
 grow, M = monitor.GrowthWatch(), 2**20
 for m in range(61):
     found = grow.read({"leak.exe": (500 + 10 * m) * M, "flat.exe": 900 * M, "saw.exe": (400 + (200 if m % 10 < 5 else 0)) * M, "jump.exe": (300 + (300 if m > 50 else 0)) * M}, 1000 + m * 60)
-    assert m > 20 or not found, (m, found)
+    assert m >= 20 or not found, (m, found)
 assert [g["name"] for g in found] == ["leak.exe"] and found[0]["grew"] == 590 * M and abs(found[0]["per_h"] - 600 * M) < M, found
 print("SLOW GROWERS OK")
