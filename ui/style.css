@@ -246,7 +246,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .d-main { flex: 1; display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 #d-procs { width: 560px; flex: none; background: var(--panel); border: 2px solid var(--frame); padding: 16px 20px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; font-size: 18px; line-height: 21px; }
 #d-procs:empty { display: none; }
-#d-procs .ph { display: flex; gap: 14px; color: var(--muted); font-size: 16px; padding-bottom: 8px; margin-bottom: 6px; border-bottom: 2px solid var(--frame); }
+#d-procs .ph { display: flex; gap: 14px; color: var(--muted); font-size: 16px; padding: 0 6px 8px 0; margin-bottom: 6px; border-bottom: 2px solid var(--frame); overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; flex: none; }
+#d-procs .ph .c { width: 7.875ch; }
 #d-procs .pr { display: flex; gap: 14px; align-items: center; cursor: pointer; color: var(--muted); }
 #d-procs .pr:hover { color: var(--bright); text-shadow: 0 0 10px currentColor; }
 #d-procs .pr.armed, #d-procs .pr.armed span, #d-procs .pr.armed em { color: var(--red) !important; text-shadow: 0 0 10px var(--red); }
@@ -257,7 +258,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-procs .c.up { color: var(--up); }
 #d-procs .c.ok { color: var(--ok); }
 #d-procs .n em { font-style: normal; color: var(--dim); }
-#d-procs .rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; scrollbar-color: var(--frame) transparent; padding-right: 6px; }
+#d-procs .rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; scrollbar-gutter: stable; scrollbar-color: var(--frame) transparent; padding-right: 6px; }
 #d-procs .hint { margin-top: auto; padding-top: 8px; font-size: 16px; color: var(--dim); }
 #d-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; min-height: 0; }
 .d-card { min-width: 0; background: var(--panel); border: 2px solid var(--frame); padding: 16px 22px; display: flex; flex-direction: column; min-height: 0; }
