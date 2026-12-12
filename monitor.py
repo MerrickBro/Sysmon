@@ -1704,7 +1704,7 @@ class ProcWatch:
     # -= RAM per program name =-
     def snapshot(self, table):
         totals, pids, susp = {}, {}, {}
-        for pid, (name, rss, _, frozen) in table.rows.items():
+        for pid, (name, rss, _, frozen, _, _) in table.rows.items():
             if name.lower() in self.SKIP:
                 continue
             totals[name] = totals.get(name, 0) + rss
