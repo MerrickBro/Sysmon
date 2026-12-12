@@ -1,0 +1,34 @@
+name: Renumber old releases
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Type yes to rename the releases. Anything else only prints the plan."
+        default: "no"
+
+permissions:
+  contents: write
+
+jobs:
+  renumber:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rename v1.0.N releases to feature.fix numbers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          jq -r '.[] | [.old, .new, .sha] | @tsv' tools/renumber.json | while IFS=$'\t' read -r old new sha; do
+            if ! gh release view "$old" --json tagName >/dev/null 2>&1; then
+              echo "skip $old (no such release, already renamed?)"
+              continue
+            fi
+            echo "$old -> $new"
+            if [ "$APPLY" = "yes" ]; then
+              gh release edit "$old" --tag "$new" --target "$sha" --title "Sysmon $new" --latest=false
+              gh api -X DELETE "repos/${{ github.repository }}/git/refs/tags/$old" >/dev/null
+            fi
+          done

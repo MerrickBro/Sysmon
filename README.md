@@ -3,7 +3,16 @@
 A fullscreen system monitor in the MerrickBro Terminal style, made for a 1920x1080 side monitor.
 Clock, FPS with a frame graph, the top RAM user and fastest RAM riser, CPU and GPU load / temperature / clock / fan / power, RAM, network and drives.
 
-![Preview](previews/demo.png)
+![MerrickBro Sysmon on a real PC](previews/main.png)
+
+Click a panel for its detail view:
+
+| | |
+| --- | --- |
+| ![CPU detail](previews/cpu.png) | ![GPU detail](previews/gpu.png) |
+| ![RAM detail with memory map](previews/ram.png) | ![Network detail](previews/net.png) |
+| ![Drive detail](previews/drive.png) | ![Alert log](previews/alerts.png) |
+| ![Settings profiles](previews/profiles.png) | |
 
 ## --== How it works ==--
 
@@ -16,6 +25,8 @@ Clock, FPS with a frame graph, the top RAM user and fastest RAM riser, CPU and G
 ## --== Quick install (no Python) ==--
 
 Download `Sysmon-windows.zip` from the [latest release](https://github.com/MerrickBro/Sysmon/releases/latest), extract it, and run `Sysmon.exe`. LibreHardwareMonitor setup below still applies. Every update to `main` publishes a new release automatically. `build.bat` builds the exe yourself.
+
+Versions read `vFEATURE.FIX` after the first number: a new feature raises the middle number (`v2.1.0`), a fix raises the last (`v2.1.1`). The middle number lives in the `VERSION` file; the build counts the fixes since it last changed.
 
 ## --== Setup ==--
 
