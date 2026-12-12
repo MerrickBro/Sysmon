@@ -52,6 +52,7 @@ const SETTINGS = [
     ["alerts.cpu_temp", "CPU TEMP °C", "num", 30, 110, 1],
     ["alerts.gpu_temp", "GPU TEMP °C", "num", 30, 110, 1],
     ["alerts.ram", "RAM LOAD %", "num", 10, 100, 1],
+    ["alerts.commit", "COMMIT LIMIT % (0 = OFF)", "num", 0, 100, 1],
     ["alerts.disk_full", "DRIVE FULL %", "num", 10, 100, 1],
     ["alerts.ping_loss", "PING LOSS % (0 = OFF)", "num", 0, 100, 1],
     ["show_throttle", "THROTTLING WARNING", "bool"],

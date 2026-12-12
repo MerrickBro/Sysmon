@@ -224,8 +224,11 @@ function ramSpec(s) {
       { k: "IN USE", key: "ram.used", zoom: GB, fmt: (v) => gb(v), c: "--ok",
         mm: `FREE ${gb(r.free)}` },
       { k: "PAGE FILE", key: "ram.swap", zoom: GB / 4, fmt: (v) => gb(v), c: "--up",
-        now: r.swap_total ? `${fix(r.swap_used / GB, 1)} / ${gb(r.swap_total)}` : "-",
+        now: r.swap_total ? `${fix(r.swap_used / GB, 1)}/${gb(r.swap_total)}` : "-",
         meter: r.swap_total ? (r.swap_used / r.swap_total) * 100 : null },
+      { k: "COMMIT", key: "ram.commit", zoom: GB, fmt: (v) => gb(v), c: r.commit_pct >= (cfg.alerts?.commit || 90) ? "--hot" : "--warn",
+        now: r.commit_total ? `${gb(r.commit_total - r.commit_used)} LEFT` : "-",
+        meter: r.commit_total ? r.commit_pct : null },
       { k: `MEMORY MAP // ${r.procs || "-"} PROCS`, map: { list: all, used: r.used, total, cpu: Object.fromEntries((s.cpu?.users || []).map((u) => [u.name, u.pct])), still: s.procs?.suspended || [] }, wide: true },
     ],
   };
