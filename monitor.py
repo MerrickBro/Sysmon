@@ -1083,6 +1083,8 @@ class IoWatch:
             if old is None or rd < old[0] or wr < old[1]:
                 continue
             name = table.rows[pid][0]
+            if pid in table.own:
+                continue
             got = totals.setdefault(name, [0, 0])
             got[0] += (rd - old[0]) / span
             got[1] += (wr - old[1]) / span

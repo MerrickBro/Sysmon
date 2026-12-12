@@ -211,7 +211,7 @@ function diskHealth(h) {
 function diskSpace(s, arg) {
   const d = (s.disks || []).find((x) => x.mount.slice(0, 2) === arg);
   return {
-    k: "USED SPACE", key: `disk.${arg}.used`, zoom: GB, fmt: (v) => gb(v), c: "--warn",
+    k: "USED SPACE", wrap: true, key: `disk.${arg}.used`, zoom: GB, fmt: (v) => gb(v), c: "--warn",
     now: d ? `${fix(d.pct)}%  ${bytes(d.used)} / ${bytes(d.total)}` : "-",
     mm: d ? `FREE ${bytes(d.total - d.used)} // CHANGE ${delta(long[`disk.${arg}.used`])}` : "",
     meter: d?.pct,
@@ -429,7 +429,7 @@ async function renderDetail() {
   box.dataset.layout = spec.layout || "";
   if (box._html) { box.innerHTML = ""; box._html = ""; }
   if (box.children.length !== spec.cards.length) {
-    box.innerHTML = spec.cards.map((c) => `<div class="d-card${c.wide ? " wide" : ""}${c.span === 2 ? " span2" : ""}"><div class="d-top"><span class="k"></span><span class="d-mm"></span><span class="d-now"></span></div><div class="bar d-meter"><i></i></div><div class="graph-wrap"><canvas></canvas></div><div class="d-legend"></div></div>`).join("");
+    box.innerHTML = spec.cards.map((c) => `<div class="d-card${c.wide ? " wide" : ""}${c.span === 2 ? " span2" : ""}${c.wrap ? " wrap" : ""}"><div class="d-top"><span class="k"></span><span class="d-mm"></span><span class="d-now"></span></div><div class="bar d-meter"><i></i></div><div class="graph-wrap"><canvas></canvas></div><div class="d-legend"></div></div>`).join("");
   }
   spec.cards.forEach((card, i) => {
     const el = box.children[i];

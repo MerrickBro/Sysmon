@@ -269,6 +269,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .d-card .d-meter { height: 14px; margin-top: 10px; }
 .d-card.wide { grid-column: 1 / -1; }
 .d-card.span2 { grid-column: span 2; }
+.d-card.wrap .d-top { flex-wrap: wrap; gap: 2px 14px; }
+.d-card.wrap .d-mm { order: 3; flex-basis: 100%; }
 .d-legend { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 17px; color: var(--muted); padding-top: 8px; }
 .d-legend:empty { display: none; }
 .d-legend i { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -1px; }

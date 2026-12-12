@@ -203,8 +203,12 @@ time.sleep(0.3)
 table.scan()
 assert table.mode == "nt", table.mode
 users = io.read(table)
-mine = next((u for u in users if u["name"] == monitor.ProcTable.SELF), None)
 print("IO USERS", [(u["name"], round(u["read"]), round(u["write"])) for u in users[:6]])
+assert not any(u["name"] == monitor.ProcTable.SELF for u in users), users
+table.own = set()
+io.prev = (io.prev[0] - 1, {pid: (0, 0) for pid in io.prev[1]})
+table.time += 0.01
+mine = next((u for u in io.read(table) if u["name"] == monitor.ProcTable.SELF), None)
 assert mine and mine["write"] > 1_000_000 and mine["read"] > 1_000_000, mine
 
 # --== RECORDING TIME LEFT ==--
