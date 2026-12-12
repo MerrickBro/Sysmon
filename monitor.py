@@ -20,6 +20,7 @@ import time
 import traceback
 import urllib.error
 import urllib.request
+import zipfile
 import zlib
 from collections import deque
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -84,6 +85,7 @@ DEFAULT_CONFIG = {
     "show_frozen": True,
     "debug_log": False,
     "memory_trace": False,
+    "auto_update": False,
     "cpu_limit": 0,
     "lhm_url": "http://localhost:8085/data.json",
     "monitor": 2,
@@ -3245,7 +3247,7 @@ class MemTrace:
 
 # --== SETTINGS ==--
 
-EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "memory_trace", "cpu_limit",
+EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "memory_trace", "auto_update", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
             "hover_card", "hover_ms", "detail_range", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_frozen",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
@@ -3313,7 +3315,7 @@ def save_settings(data):
 
 
 # -= Start a fresh copy, which closes this one =-
-def restart_app():
+def restart_app(why="RESTART REQUESTED FROM SETTINGS"):
     if FROZEN:
         args = [sys.executable]
     else:
@@ -3321,9 +3323,129 @@ def restart_app():
         windowed = exe.with_name("pythonw.exe")
         args = [str(windowed if IS_WIN and windowed.exists() else exe), str(Path(__file__).resolve())]
     args += [a for a in sys.argv[1:]]
-    log("RESTART REQUESTED FROM SETTINGS")
+    log(why)
     flags = 0x00000008 | 0x00000200 if IS_WIN else 0
     subprocess.Popen(args, cwd=str(APP_DIR), creationflags=flags, close_fds=True)
+
+
+# --== AUTO UPDATE ==--
+
+# -= Swaps in the newest release build, for people who run Sysmon.exe =-
+class Updater:
+    API = "https://api.github.com/repos/MerrickBro/Sysmon/releases/latest"
+    ASSET, ROOT, EXE = "Sysmon-windows.zip", "Sysmon/", "Sysmon.exe"
+    FIRST, EVERY = 60, 6 * 3600
+    KEEP = {"config.json", "history.json", "parsec_session.json", "sysmon.log", "sysmon.old.log", "sysmon.pid"}
+
+    def __init__(self, app_dir=APP_DIR, version=APP_VERSION):
+        self.dir, self.version = Path(app_dir), version
+
+    def start(self):
+        threading.Thread(target=self.loop, daemon=True).start()
+
+    def loop(self):
+        self.sweep()
+        due = time.time() + self.FIRST
+        while True:
+            time.sleep(15)
+            if not CFG.get("auto_update") or time.time() < due:
+                continue
+            due = time.time() + self.EVERY
+            try:
+                if self.run():
+                    return
+                log(f"UPDATE CHECK: {self.version} is the newest")
+            except Exception as err:
+                log(f"UPDATE FAILED: {type(err).__name__} {err}")
+
+    # -= (1, 0, 152) from "v1.0.152 (abc1234)" =-
+    @staticmethod
+    def number(text):
+        m = re.match(r"v?(\d+)\.(\d+)\.(\d+)", text or "")
+        return tuple(int(x) for x in m.groups()) if m else None
+
+    # -= Tag, download link and checksum of a release newer than this build =-
+    def pick(self, release):
+        tag, mine = self.number(release.get("tag_name")), self.number(self.version)
+        if not tag or not mine or tag <= mine or release.get("draft") or release.get("prerelease"):
+            return None
+        for asset in release.get("assets") or []:
+            url = asset.get("browser_download_url") or ""
+            if asset.get("name") == self.ASSET and url.startswith("https://github.com/MerrickBro/Sysmon/releases/download/"):
+                digest = asset.get("digest") or ""
+                return {"tag": release["tag_name"], "url": url, "sha256": digest[7:] if digest.startswith("sha256:") else None}
+        return None
+
+    # -= Fetch the zip, checking its checksum when GitHub gives one =-
+    def download(self, found):
+        path = self.dir / "update.zip"
+        sha = hashlib.sha256()
+        req = urllib.request.Request(found["url"], headers={"User-Agent": "Sysmon-updater"})
+        with urllib.request.urlopen(req, timeout=30) as res, open(path, "wb") as out:
+            for chunk in iter(lambda: res.read(1 << 16), b""):
+                sha.update(chunk)
+                out.write(chunk)
+        if found["sha256"] and sha.hexdigest() != found["sha256"]:
+            path.unlink()
+            raise ValueError("checksum does not match the release")
+        return path
+
+    # -= Put the new files in place; the running exe is renamed aside, never overwritten =-
+    def install(self, zip_path):
+        with zipfile.ZipFile(zip_path) as z:
+            names = [n for n in z.namelist() if n.startswith(self.ROOT) and not n.endswith("/")]
+            if self.ROOT + self.EXE not in names or z.getinfo(self.ROOT + self.EXE).file_size < 1 << 20:
+                raise ValueError("no Sysmon.exe in the download")
+            fresh = self.dir / "Sysmon.new.exe"
+            fresh.write_bytes(z.read(self.ROOT + self.EXE))
+            for name in names:
+                rel = Path(name[len(self.ROOT):])
+                if rel.is_absolute() or ".." in rel.parts or rel.name.lower() in self.KEEP or str(rel) == self.EXE:
+                    continue
+                try:
+                    (self.dir / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (self.dir / rel).write_bytes(z.read(name))
+                except OSError:
+                    pass
+        live, old = self.dir / self.EXE, self.dir / "Sysmon.old.exe"
+        if old.exists():
+            old.unlink()
+        if live.exists():
+            live.rename(old)
+        try:
+            fresh.rename(live)
+        except OSError:
+            old.rename(live)
+            raise
+        Path(zip_path).unlink()
+
+    # -= Remove what the last update left behind =-
+    def sweep(self):
+        for name in ("Sysmon.old.exe", "Sysmon.new.exe", "update.zip"):
+            try:
+                (self.dir / name).unlink()
+            except OSError:
+                pass
+
+    # -= Check once; True when a new build was installed and a restart is on its way =-
+    def run(self):
+        req = urllib.request.Request(self.API, headers={"User-Agent": "Sysmon-updater", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=15) as res:
+            found = self.pick(json.loads(res.read()))
+        if not found:
+            return False
+        log(f"UPDATE FOUND {found['tag']} (running {self.version})")
+        self.install(self.download(found))
+        log(f"UPDATE INSTALLED {found['tag']}, restarting")
+        win = WINDOW_API.get("win")
+        if win:
+            try:
+                win.evaluate_js(f"toast({json.dumps('UPDATED TO ' + found['tag'])}, 'RESTARTING IN A MOMENT')")
+            except Exception:
+                pass
+        time.sleep(6)
+        restart_app("RESTART AFTER UPDATE")
+        return True
 
 
 # --== HTTP SERVER ==--
@@ -3849,6 +3971,7 @@ def open_window(cfg, url):
         MemTrace().start()
         log(f"MEMORY TRACE ON // port {MemTrace.PORT}, first dump in {MemTrace.FIRST} s")
     win = webview.create_window(**kwargs)
+    WINDOW_API["win"] = win
 
     def on_shown():
         threading.Thread(target=hotkey_loop, args=(api, win, cfg.get("hotkey")), daemon=True).start()
@@ -4045,6 +4168,9 @@ def main():
         return
 
     replace_running()
+    if FROZEN and not args.demo:
+        Updater().start()
+        log(f"AUTO UPDATE {'ON' if CFG.get('auto_update') else 'OFF'}")
     collector = DemoCollector(CFG) if args.demo else Collector(CFG)
     STATE["demo"] = args.demo
     threading.Thread(target=collector.loop, daemon=True).start()
