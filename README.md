@@ -93,6 +93,7 @@ Settings live in `config.json`. Copy `config.example.json` to `config.json` and 
 | `fps_source`, `fps_switch_s` | What the FPS counter follows on AUTO. `games` picks focused game, then any game, then the focused app, then OBS, and switches once a better pick has held for `fps_switch_s` seconds (default 2). `focus` follows the last focused window that is presenting frames and keeps it while focus sits on something that presents none. |
 | `parsec_s` | Seconds between Parsec friend checks (default 30, minimum 10). |
 | `show_throttle`, `show_frozen` | Show the THROTTLING label and the FROZEN tag in the top bar (default on). Throttling still goes to the alert log, and both still go to sysmon.log. |
+| `alerts.commit` | Committed memory as a % of the commit limit (RAM plus page files) that raises a COMMIT LIMIT alert (default 90, `0` = off). When the limit is reached Windows refuses new memory and programs crash, even if RAM is not full. The RAM popout shows it as COMMITTED. |
 | `alerts.ping_loss` | Packet loss % over the last minute that raises a PING LOSS alert for that target (default 25, `0` = off). |
 | `cpu_limit` | CPU temperature limit for the THROTTLING label (default 0 = auto: 95°C Tctl on AMD, 100°C on Intel). The GPU label uses nvidia-smi throttle reasons (thermal or hardware slowdown; power limit only shows in the GPU popout). |
 | `tray` | `true` = tray icon only, no taskbar button. |

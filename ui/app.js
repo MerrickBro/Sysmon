@@ -626,7 +626,8 @@ function renderAlerts(s) {
   const flag = (sel, on, text) => { $(sel)?.classList.toggle("alerting", !!on); if (on) out.push(text); };
   flag("#cpu", s.cpu?.temp >= (a.cpu_temp ?? 90), `CPU ${fix(s.cpu?.temp)}°C`);
   flag("#gpu", s.gpu?.temp >= (a.gpu_temp ?? 85), `GPU ${fix(s.gpu?.temp)}°C`);
-  flag(".p-ram", s.ram?.load >= (a.ram ?? 90), `RAM ${fix(s.ram?.load)}%`);
+  const over = a.commit && s.ram?.commit_pct >= a.commit;
+  flag(".p-ram", s.ram?.load >= (a.ram ?? 90) || over, over ? `COMMIT ${fix(s.ram.commit_pct)}%` : `RAM ${fix(s.ram?.load)}%`);
   const full = (s.disks || []).filter((d) => d.pct >= (a.disk_full ?? 97));
   flag(".p-disk", full.length, `${full.map((d) => d.mount.slice(0, 2)).join(" ")} FULL`);
   const lossy = a.ping_loss ? (s.net?.ping || []).filter((p) => p.loss >= a.ping_loss && (p.sent ?? 10) >= 10) : [];
@@ -716,7 +717,7 @@ function recordLong(s) {
   pushLong("obs.render", o.render_ps); pushLong("obs.encode", o.encode_ps); pushLong("obs.drop", o.drop_ps);
   pushLong("obs.kbps", o.kbps); pushLong("obs.cpu", o.cpu); pushLong("obs.frame", o.frame_ms);
   const r = s.ram || {};
-  pushLong("ram.load", r.load); pushLong("ram.used", r.used); pushLong("ram.swap", r.swap_used);
+  pushLong("ram.load", r.load); pushLong("ram.used", r.used); pushLong("ram.swap", r.swap_used); pushLong("ram.commit", r.commit_used);
   (n.ping || []).forEach((p) => pushLong(`ping.${p.name}`, p.ms));
   const apps = Object.fromEntries(((s.fps || {}).apps || []).filter((a) => a.fps >= 1).slice(0, 8).map((a) => [`fpsapp.${a.name}`, a.fps]));
   for (const k of Object.keys(apps)) if (!long[k]) long[k] = Array(Math.min(longCount - 1, LONG)).fill(null);

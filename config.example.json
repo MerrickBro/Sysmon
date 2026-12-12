@@ -25,6 +25,7 @@
     "cpu_temp": 90,
     "gpu_temp": 85,
     "ram": 90,
+    "commit": 90,
     "disk_full": 97,
     "ping_loss": 25
   },

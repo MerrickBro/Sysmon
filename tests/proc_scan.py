@@ -183,3 +183,9 @@ hist.alerts.clear(), hist.open.clear()
 hist.check(snap, {"alerts": {"ping_loss": 0}}, 1000)
 assert not hist.alerts, hist.alerts
 print("PING LOSS ALERT OK")
+
+# --== COMMIT CHARGE ==--
+
+used, limit = monitor.commit_charge()
+print(f"COMMIT {used / 2**30:.1f} of {limit / 2**30:.1f} GB")
+assert limit >= psutil.virtual_memory().total * 0.9 and 0 < used < limit, (used, limit)

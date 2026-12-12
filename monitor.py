@@ -102,7 +102,7 @@ DEFAULT_CONFIG = {
     "parsec_watch": [],
     "hotkey": "ctrl+alt+m",
     "ping_hosts": ["gateway", "1.1.1.1"],
-    "alerts": {"cpu_temp": 90, "gpu_temp": 85, "ram": 90, "disk_full": 97, "ping_loss": 25},
+    "alerts": {"cpu_temp": 90, "gpu_temp": 85, "ram": 90, "commit": 90, "disk_full": 97, "ping_loss": 25},
     "temp_warn": {"cpu": 70, "gpu": 75},
     "temp_hot": {"cpu": 85, "gpu": 85},
 }
@@ -142,6 +142,18 @@ def load_config():
         except (OSError, ValueError) as err:
             print(f"> CONFIG ERROR: {err}, using defaults")
     return cfg
+
+
+# -= Committed bytes and the commit limit (RAM + page files) =-
+def commit_charge():
+    if not IS_WIN:
+        return 0, 0
+    class MemStatus(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(k, ctypes.c_ulonglong) for k in ("phys", "phys_free", "limit", "free", "virt", "virt_free", "ext")]
+    st = MemStatus(length=ctypes.sizeof(MemStatus))
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+        return 0, 0
+    return st.limit - st.free, st.limit
 
 
 # -= Parse number from LHM value =-
@@ -2478,13 +2490,17 @@ class Collector:
             out["more"] = max(0, len(svcs) - 12)
         return out
 
-    # -= Page file use =-
+    # -= Page file use and committed memory against the commit limit =-
     def swap(self):
         try:
             sw = psutil.swap_memory()
-            return {"swap_used": sw.used, "swap_total": sw.total, "procs": len(self.table.rows)}
+            out = {"swap_used": sw.used, "swap_total": sw.total, "procs": len(self.table.rows)}
         except Exception:
-            return {}
+            out = {}
+        used, limit = commit_charge()
+        if limit:
+            out.update({"commit_used": used, "commit_total": limit, "commit_pct": round(used * 100 / limit, 1)})
+        return out
 
     # -= Loop forever =-
     def loop(self):
@@ -2544,7 +2560,8 @@ class DemoCollector(Collector):
             "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": w(92, 2), "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "fan_pct": w(62, 4), "mem_clock": 2000,
                     "limits": ["POWER"] if self.t % 40 >= 12 else ["POWER", "THERMAL"], "throttle": self.t % 40 < 12, "vram_used": 5943, "vram_total": 16368,
                     "users": [{"name": "game.exe", "pct": w(88, 6), "vram": 4.1 * 2**30}, {"name": "dwm.exe", "pct": 3.2, "vram": 310 * 2**20}, {"name": "chrome.exe", "pct": 1.4, "vram": 520 * 2**20}, {"name": "Discord.exe", "pct": 0.6, "vram": 140 * 2**20}]},
-            "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800", "swap_used": w(2.1, 0.2) * 2**30, "swap_total": 8 * 2**30, "procs": 214},
+            "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800", "swap_used": w(2.1, 0.2) * 2**30, "swap_total": 8 * 2**30, "procs": 214,
+                    "commit_used": w(27.5, 0.4) * 2**30, "commit_total": 40 * 2**30, "commit_pct": 68.8},
             "self": {"cpu": w(1.6, 0.4), "mem": 412 * 2**20, "ms": w(62, 8)},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
                     "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("MerSysmon.exe", 96))], "suspended": ["Spotify.exe"],
@@ -2758,7 +2775,7 @@ def flatten(s):
            "gpu.load": g.get("load"), "gpu.temp": g.get("temp"), "gpu.clock": g.get("clock"), "gpu.power": g.get("power"),
            "gpu.hot": g.get("hotspot"), "gpu.fan": g.get("fan_pct"), "gpu.mem": g.get("mem_clock"),
            "net.down": n.get("down"), "net.up": n.get("up"),
-           "ram.load": r.get("load"), "ram.used": r.get("used"), "ram.swap": r.get("swap_used"),
+           "ram.load": r.get("load"), "ram.used": r.get("used"), "ram.swap": r.get("swap_used"), "ram.commit": r.get("commit_used"),
            "fps": (s.get("fps") or {}).get("fps")}
     for a in ((s.get("fps") or {}).get("apps") or [])[:8]:
         if a.get("fps", 0) >= 1:
@@ -2878,6 +2895,7 @@ class History:
         app = fps.get("app") if fps.get("fps") else (users[0]["name"] if users else None)
         tests = [("CPU TEMP", c.get("temp"), a.get("cpu_temp", 90), "°C"), ("GPU TEMP", g.get("temp"), a.get("gpu_temp", 85), "°C"),
                  ("RAM LOAD", r.get("load"), a.get("ram", 90), "%"),
+                 ("COMMIT LIMIT", r.get("commit_pct") if a.get("commit", 90) else None, a.get("commit", 90), "%"),
                  ("CPU THROTTLE", c.get("tctl") if c.get("throttle") else None, 0, "°C TCTL"),
                  ("GPU THROTTLE", g.get("temp") if g.get("throttle") else None, 0, "°C")]
         for d in s.get("disks") or []:
