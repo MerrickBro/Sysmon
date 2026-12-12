@@ -2,7 +2,18 @@
 
 let settingsData = null;
 let settingsTab = 0;
+const PROFILE_KEYS = ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "breathe", "grid_drift", "haze", "roll_numbers"];
+const PROFILES = [
+  ["MINIMAL", "READINGS EVERY 2 S // NO MOTION // NO ICONS", [2000, 0, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+  ["LOW", "READINGS EVERY 1 S // 10 FPS // DRIVE LIGHTS AND FAN ONLY", [1000, 10, 500, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+  ["LIGHT", "READINGS EVERY 750 MS // 15 FPS // SMOKE, SPARKS, PACKETS, GAUGES", [750, 15, 250, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]],
+  ["BALANCED", "READINGS EVERY 500 MS // 25 FPS // ALL MOTION BUT ROLLING NUMBERS", [500, 25, 125, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0]],
+  ["HIGH", "READINGS EVERY 500 MS // 30 FPS // ALL MOTION", [500, 30, 100, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
+  ["MAXIMUM", "READINGS EVERY 250 MS // 60 FPS // ALL MOTION", [250, 60, 50, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
+];
+let customValues = null;
 const SETTINGS = [
+  ["PROFILE", []],
   ["DISPLAY", [
     ["monitor", "MONITOR", "monitor"],
     ["fullscreen", "FULLSCREEN", "bool"],
@@ -94,6 +105,54 @@ function setKey(obj, key, value) {
 const settingsOpen = () => $("#settings").classList.contains("open");
 
 
+// --== PROFILES ==--
+
+// -= A profile value in the type of its setting =-
+const profileValue = (i, v) => (i < 3 ? v : !!v);
+
+// -= Current value of each profile setting, read from the form =-
+function formProfile() {
+  return PROFILE_KEYS.map((key) => {
+    const el = document.querySelector(`#s-body [data-key="${key}"]`);
+    return el.dataset.kind === "bool" ? el.classList.contains("on") : Number(el.value);
+  });
+}
+
+// -= Index of the preset the form matches, or -1 for custom =-
+function profileIndex() {
+  const now = formProfile();
+  return PROFILES.findIndex(([, , vals]) => vals.every((v, i) => profileValue(i, v) === now[i]));
+}
+
+// -= Write a set of profile values into the form =-
+function fillProfile(vals) {
+  PROFILE_KEYS.forEach((key, i) => {
+    const el = document.querySelector(`#s-body [data-key="${key}"]`), v = profileValue(i, vals[i]);
+    if (el.dataset.kind === "bool") {
+      el.classList.toggle("on", v);
+      el.textContent = v ? "[ ON  ]" : "[ OFF ]";
+    } else el.value = v;
+  });
+  markProfile();
+}
+
+// -= Light the matching row; remember custom values so CUSTOM can bring them back =-
+function markProfile() {
+  const at = profileIndex();
+  if (at < 0) customValues = formProfile();
+  document.querySelectorAll("#s-body .s-prof").forEach((el) => el.classList.toggle("on", +el.dataset.profile === at));
+  const tab = $("#s-body .s-tab .dim");
+  if (tab) tab.textContent = at < 0 ? "CUSTOM" : PROFILES[at][0];
+}
+
+// -= The profile list =-
+function profileHtml() {
+  const row = (i, n, name, text) => `<button class="s-prof" data-profile="${i}"><span class="n">${n}</span><span class="t">${name}</span><span class="d">${text}</span></button>`;
+  return `<div class="s-profs">${PROFILES.map(([name, text], i) => row(i, i + 1, name, text)).join("")}${row(-1, "*", "CUSTOM", "YOUR OWN MIX FROM THE SPEED, MOTION AND PROGRAMS TABS")}</div>
+    <p class="s-note dim">A PROFILE SETS READING SPEED, ANIMATION FPS, FPS COUNTER SPEED, PROGRAM ICONS AND THE MOTION SWITCHES. PICK ONE, THEN SAVE. CHANGE ANY OF THOSE SETTINGS YOURSELF AND IT BECOMES CUSTOM.</p>`;
+}
+
+
 // --== RENDER ==--
 
 // -= One control =-
@@ -116,10 +175,12 @@ function control([key, , kind, lo, hi, step], cfgNow) {
 function renderSettings() {
   const c = settingsData.config, restart = new Set(settingsData.restart);
   const tabs = SETTINGS.map(([title, rows], i) => `<button class="s-tab" data-tab="${i}"><span>${title}</span><span class="dim">${rows.length}</span></button>`).join("");
-  const groups = SETTINGS.map(([title, rows], i) => `<section class="s-group" data-group="${i}"><h3>&gt; ${title}</h3><div class="s-rows">${rows.map((r) =>
+  const groups = SETTINGS.map(([title, rows], i) => `<section class="s-group" data-group="${i}"><h3>&gt; ${title}</h3>${i ? "" : profileHtml()}<div class="s-rows">${rows.map((r) =>
     `<label class="s-row"><span class="s-k">${r[1]}${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`).join("")}</div></section>`).join("");
   $("#s-body").innerHTML = `<nav id="s-tabs">${tabs}<span class="hint dim">UP / DOWN TO SWITCH</span></nav>${groups}`;
   showTab(settingsTab);
+  customValues = null;
+  markProfile();
   setText($("#s-status"), "* = APPLIES AFTER RESTART");
 }
 
@@ -200,13 +261,20 @@ async function saveSettings(restart) {
 function onSettingsClick(e) {
   const tab = e.target.closest(".s-tab");
   if (tab) return showTab(+tab.dataset.tab);
+  const prof = e.target.closest(".s-prof");
+  if (prof) {
+    const i = +prof.dataset.profile;
+    if (i >= 0) fillProfile(PROFILES[i][2]);
+    else if (customValues) fillProfile(customValues);
+    return;
+  }
   const tog = e.target.closest(".s-tog");
   if (tog) {
     e.preventDefault();
     const on = !tog.classList.contains("on");
     tog.classList.toggle("on", on);
     tog.textContent = on ? "[ ON  ]" : "[ OFF ]";
-    return;
+    return markProfile();
   }
   const stepBtn = e.target.closest("[data-step]");
   if (stepBtn) {
@@ -214,7 +282,7 @@ function onSettingsClick(e) {
     const input = stepBtn.parentElement.querySelector("input");
     const v = Number(input.value) + Number(stepBtn.dataset.step);
     input.value = Math.max(Number(input.min), Math.min(Number(input.max), v));
-    return;
+    return markProfile();
   }
   if (e.target.closest("#s-save")) return saveSettings(false);
   if (e.target.closest("#s-restart")) return saveSettings(true);
@@ -225,6 +293,7 @@ function onSettingsClick(e) {
 // --== START ==--
 
 $("#settings").addEventListener("click", onSettingsClick);
+$("#settings").addEventListener("input", markProfile);
 document.addEventListener("keydown", (e) => {
   if (!settingsOpen() || /INPUT|SELECT/.test(e.target.tagName)) return;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {

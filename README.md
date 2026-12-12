@@ -64,11 +64,13 @@ Download `Sysmon-windows.zip` from the [latest release](https://github.com/Merri
 
 - Click a program name, then click it again within 3 seconds to kill every process with that name. Windows system processes like `svchost` are protected.
 - When a program's window stops responding (Windows' "Not Responding"), the top bar shows `[ ! DISCORD FROZEN 12S ]` in amber and the program turns amber in every list. Suspended programs in the PROCS list show there too (red in the lists). Both are logged (`NOT RESPONDING`, `RESPONDING AGAIN`).
-- Sysmon's own processes (pythonw or Sysmon.exe, its WebView2 window, nvidia-smi and PresentMon) are grouped as one program named `MERSYSMON` in every list, so its real total use is easy to spot. Other apps' WebView2 processes stay under `MSEDGEWEBVIEW2`. It can't kill itself from the list. The RAM panel's bottom row shows its share of the PC's CPU, its memory and the average time per update, and turns amber at 10% CPU or 300 ms. Its nvidia-smi and PresentMon are closed when Sysmon exits, and any left behind by a crash are cleaned up on the next start.
+- Sysmon's own processes (pythonw or Sysmon.exe, its WebView2 window, nvidia-smi and PresentMon) are grouped as one program named `MERSYSMON` in every list, so its real total use is easy to spot. Other apps' WebView2 processes stay under `MSEDGEWEBVIEW2`. Killing it from the list (click twice) closes Sysmon cleanly, the same as Quit in the tray menu. The RAM panel's bottom row shows its share of the PC's CPU, its memory and the average time per update, and turns amber at 10% CPU or 300 ms. Its nvidia-smi and PresentMon are closed when Sysmon exits, and any left behind by a crash are cleaned up on the next start.
 - Killing programs that run as admin needs Sysmon to run as admin, which `autostart.bat` sets up.
 - Names turn red when the program is suspended (every process of it is paused, like a sleeping Store app).
 
 ## --== Config ==--
+
+The settings screen opens on a PROFILE tab with six presets from lightest to heaviest: MINIMAL, LOW, LIGHT, BALANCED (the defaults), HIGH and MAXIMUM. A profile sets reading speed, animation FPS, FPS counter speed, program icons and the motion switches; changing any of those yourself shows CUSTOM, and clicking CUSTOM brings your own mix back.
 
 Settings live in `config.json`. Copy `config.example.json` to `config.json` and edit it. Pressing `M` creates it for you. It is not tracked by git, so `git pull` never overwrites it.
 

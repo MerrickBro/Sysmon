@@ -1753,8 +1753,7 @@ class GrowthWatch:
 class ProcWatch:
     SKIP = {"system idle process", "system", "registry", "memory compression", ""}
     PROTECTED = {"csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "smss.exe",
-                 "svchost.exe", "dwm.exe", "fontdrvhost.exe", "lsaiso.exe", "sihost.exe", "ctfmon.exe",
-                 ProcTable.SELF.lower()}
+                 "svchost.exe", "dwm.exe", "fontdrvhost.exe", "lsaiso.exe", "sihost.exe", "ctfmon.exe"}
 
     def __init__(self, window=3):
         self.window = window
@@ -1810,6 +1809,10 @@ class ProcWatch:
             return {"ok": False, "error": "PROTECTED"}
         if name.startswith("svc:") and (not self.services or self.services.locked(name, self.pids.get(name, []))):
             return {"ok": False, "error": "WINDOWS NEEDS THIS SERVICE"}
+        if name == ProcTable.SELF:
+            log("KILL MerSysmon: closing itself")
+            threading.Thread(target=shutdown, args=("QUIT REQUESTED FROM THE PROGRAM LIST",), daemon=True).start()
+            return {"ok": True, "killed": len(self.pids.get(name, [])), "denied": 0, "quit": True}
         me = os.getpid()
         killed, denied = 0, 0
         for pid in self.pids.get(name, []):
@@ -2586,7 +2589,7 @@ class Collector:
             out["started"] = first / 1e7 - 11644473600 if table.mode == "nt" else first
         if name == ProcTable.SELF:
             out.update({"file": "MerSysmon" if FROZEN else "MerSysmon (Python script)", "folder": str(APP_DIR), "productname": "MerrickBro Sysmon",
-                        "fileversion": APP_VERSION, "lock": "THIS IS SYSMON"})
+                        "fileversion": APP_VERSION})
         else:
             try:
                 proc = psutil.Process(lead)
@@ -3345,7 +3348,7 @@ def demo_icon(name, size=64):
 # -= Hover card details for demo mode =-
 def demo_info(name):
     if name == ProcTable.SELF:
-        return {"name": name, "kind": "SYSMON ITSELF", "count": 9, "locked": True, "lock": "THIS IS SYSMON", "parts": [["msedgewebview2.exe", 6], ["python.exe", 1]],
+        return {"name": name, "kind": "SYSMON ITSELF", "count": 9, "locked": False, "parts": [["msedgewebview2.exe", 6], ["python.exe", 1]],
                 "started": time.time() - 600, "file": "MerSysmon (Python script)", "folder": str(APP_DIR), "productname": "MerrickBro Sysmon", "fileversion": APP_VERSION}
     if name.startswith("svc:"):
         return {"name": name, "kind": "WINDOWS SERVICE", "count": 1, "locked": name == "svc:other", "parts": [["svchost.exe", 1]], "started": time.time() - 8000,
@@ -3667,9 +3670,9 @@ def stop_tray():
 
 
 # -= Close cleanly when a new copy starts =-
-def shutdown():
+def shutdown(why="QUIT REQUESTED BY NEW INSTANCE"):
     time.sleep(0.2)
-    log("QUIT REQUESTED BY NEW INSTANCE")
+    log(why)
     stop_tray()
     HISTORY.save()
     if STATE.get("net"):
