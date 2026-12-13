@@ -368,6 +368,10 @@ un = monitor.Uninstaller(monitor.Path("apps") / "Sysmon", monitor.Path("data") /
 text = un.script()
 assert text.count(str(monitor.Path("apps") / "Sysmon" / "Sysmon.exe")) == 2 and "config.json" not in text and "/s /q" in text, text
 assert text.rstrip().splitlines()[-2] == f'rmdir "{monitor.Path("apps") / "Sysmon"}" 2>nul', text
+ran = []
+un.quiet = lambda args, secs=30: ran.append(args) or False
+un.unhook()
+assert ran[0][:4] == ["schtasks", "/Delete", "/TN", "MerrickBro Monitor"] and ran[1] == ["logman", "stop", "SysmonNet", "-ets"], ran
 print("VERSION WATCH OK", monitor.APP_VERSION)
 
 # --== SHARED DATA FOLDER ==--

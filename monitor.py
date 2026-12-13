@@ -4682,7 +4682,7 @@ class Uninstaller:
     def unhook(self):
         if self.quiet(["schtasks", "/Delete", "/TN", self.TASK, "/F"]):
             self.note("start-at-logon task removed")
-        self.quiet(["logman", "stop", NetTrace.SESSION, "-ets"])
+        self.quiet(["logman", "stop", NetWatch.SESSION, "-ets"])
         try:
             buf = ctypes.create_unicode_buffer(260)
             ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buf)
