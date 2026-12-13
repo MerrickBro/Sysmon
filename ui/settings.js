@@ -47,6 +47,12 @@ const SETTINGS = [
     ["breathe", "BREATHING BORDERS", "bool"],
     ["spring_gauges", "SPRINGY GAUGES", "bool"],
     ["peak_ticks", "PEAK MARK ON CPU / GPU DIALS", "bool"],
+    ["dial_sweep", "DIALS SWEEP TO FULL ON START", "bool"],
+    ["power_on", "PANELS POWER ON ONE BY ONE", "bool"],
+    ["pop_open", "POP-OUTS OPEN AND CLOSE FROM A LINE", "bool"],
+    ["draw_in", "POP-OUT GRAPHS DRAW IN", "bool"],
+    ["key_flash", "FLASH THE LABEL ON A KEY PRESS", "bool"],
+    ["theme_fade", "FADE BETWEEN COLOR THEMES", "bool"],
     ["typewriter", "TYPEWRITER NAMES", "bool"],
     ["haze", "HEAT HAZE", "bool"],
     ["packet_flow", "NET PACKET FLOW", "bool"],
@@ -243,12 +249,12 @@ async function openSettings() {
     return toast("SETTINGS UNAVAILABLE", "NO LINK");
   }
   renderSettings();
-  $("#settings").classList.add("open");
+  unshut($("#settings"));
 }
 
 // -= Close settings; an unsaved theme preview goes back to the saved one =-
 function closeSettings() {
-  $("#settings").classList.remove("open");
+  shut($("#settings"));
   setTheme(cfg.theme, cfg.theme_main, cfg.theme_accent);
 }
 

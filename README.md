@@ -73,6 +73,11 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - Scroll bars: thin square bars in the theme color, matching the Discord terminal theme; they brighten when you hover the list.
 - Fill the window: the panels stretch to fit wide and tall screens (up to 32:9 wide or 4:3 tall) instead of leaving black bars. Settings > Display > FILL THE WHOLE WINDOW turns it off for the fixed 16:9 layout.
 - Peak marks: the CPU and GPU dials keep one amber tick lit at the highest load of the last minute, so a short spike stays visible after it passes. Settings > Motion > PEAK MARK ON CPU / GPU DIALS turns it off.
+- Start-up show: after the boot screen the panels flicker on one by one, then the CPU and GPU dials sweep to full and settle on the real reading, like a car dashboard.
+- Pop-outs open from a thin bright line and fold back into one when closed; their graphs draw in from left to right behind a glowing scan line, also when you change the range.
+- Key flash: pressing S, A, P or V (or clicking the label) flashes that label in the title bar.
+- Theme fade: switching color themes crossfades over half a second instead of snapping.
+- Each of these has its own switch under Settings > Motion, and all of them stay off when animation is set to 0 FPS.
 - Click the FPS panel for a graph per app drawing frames (top 5, with average and 1% low), plus the followed one. Per-app FPS is kept in history, so every range works.
 - Auto FPS source: a game you have focused, then any game, then the focused app, then OBS. Spotify, Discord, browsers, launchers, OBS and similar apps only count as games if nothing else is drawing frames. It switches only after the better choice holds for 2 seconds, and a game keeps its place through up to 5 seconds of no frames, such as a loading screen. FPS is timed from when each frame was presented, not when PresentMon reports it, so it stays steady when reports come in bursts. Click the app name to pin one instead.
 - Click CPU, GPU, RAM, NET or a drive for a full-screen detail view with graphs (min / max, opening on the last minute) and every LHM sensor for that part. Click or `Esc` to go back.
