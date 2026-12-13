@@ -62,6 +62,7 @@ rest = sorted(str(p.relative_to(app)) for p in app.rglob("*")) if app.exists() e
 task = subprocess.run(["schtasks", "/Query", "/TN", "MerrickBro Monitor"], capture_output=True).returncode
 left = subprocess.run(["tasklist"], capture_output=True, text=True).stdout
 print("UNINSTALL EXIT", done.returncode, "// LEFT IN FOLDER", rest, "// ENTRY", entry(), "// START MENU", menu.exists(), "// TASK QUERY", task, "// DATA KEPT", data.exists(), "// FIRST COPY", proc.poll())
+assert done.returncode == 0, f"the uninstaller ended with code {done.returncode}"
 assert rest == ["my-notes.txt"], f"the uninstaller left or took the wrong files: {rest}"
 assert entry() is None, "the Windows Apps entry is still there"
 assert not menu.exists(), "the Start menu shortcut is still there"
