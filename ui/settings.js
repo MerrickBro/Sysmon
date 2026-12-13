@@ -20,6 +20,7 @@ const SETTINGS = [
     ["on_top", "ALWAYS ON TOP", "bool"],
     ["tray", "TRAY ICON ONLY", "bool"],
     ["hotkey", "MOVE HOTKEY", "text"],
+    ["update_check", "CHECK GITHUB FOR NEW VERSIONS", "bool"],
     ["auto_update", "AUTO UPDATE (SYSMON.EXE ONLY)", "bool"],
   ]],
   ["SPEED", [

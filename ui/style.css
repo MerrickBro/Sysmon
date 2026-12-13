@@ -216,7 +216,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .tag.alert { color: var(--red); animation: blink 1s steps(1) infinite; }
 .tag.alert:empty { display: none; }
 .tag.hung { color: var(--warn); white-space: nowrap; animation: blink 1s steps(1) infinite; }
-.tag.hung:empty, #host.gone { display: none; }
+.tag.hung:empty, .tag.update:empty, #ver:empty, #host.gone { display: none; }
+.tag.update { color: var(--hi); cursor: pointer; }
 .p-proc .hung, .p-proc .hung span, #d-procs .pr.hung .n { color: var(--warn) !important; }
 .breath-glow { position: absolute; pointer-events: none; z-index: 4; opacity: 0; will-change: opacity; display: none; }
 .breath-glow.warn { display: block; border: 2px solid var(--warn); box-shadow: 0 0 22px -8px var(--warn); animation: breathGlow 2.6s ease-in-out infinite; }
