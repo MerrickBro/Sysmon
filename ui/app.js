@@ -111,6 +111,14 @@ function setGauge(panel, pct, watts) {
   setText($(".g-watt", panel), watts == null ? "-- W" : `${fix(watts, 1)} W`);
 }
 
+// -= Tick of the highest load in the last minute, or -1 =-
+function peakTick(list) {
+  if (!list || !list.length) return -1;
+  const recent = list.slice(-Math.round(60000 / cfg.refresh_ms)).filter((v) => v != null);
+  const top = recent.length ? Math.max(...recent) : 0;
+  return top > 0 ? Math.max(0, Math.min(TICKS - 1, Math.round((top / 100) * TICKS) - 1)) : -1;
+}
+
 // -= Ease every gauge toward its reading =-
 const gauges = new Set();
 function animGauges() {
@@ -123,11 +131,17 @@ function animGauges() {
       panel._gCur = Math.abs(diff) < 0.3 ? panel._gTarget : panel._gCur + diff * 0.2;
     }
     const lit = Math.round((panel._gCur / 100) * TICKS);
-    if (lit !== panel._gLit) {
+    const pk = cfg.peak_ticks === false ? -1 : peakTick(hist[panel.id]);
+    if (lit !== panel._gLit || pk !== panel._gPk) {
       const lines = panel.querySelectorAll(".gauge line");
-      const on = color("--text"), tip = color("--ok"), off = color("--track");
-      lines.forEach((l, n) => l.setAttribute("stroke", n < lit - 1 ? on : n === lit - 1 ? tip : off));
+      const on = color("--text"), tip = color("--ok"), off = color("--track"), mark = color("--warn");
+      lines.forEach((l, n) => {
+        const peakOnly = n === pk && n > lit - 1;
+        l.setAttribute("stroke", peakOnly ? mark : n < lit - 1 ? on : n === lit - 1 ? tip : off);
+        l.setAttribute("stroke-opacity", peakOnly ? 0.55 : 1);
+      });
       panel._gLit = lit;
+      panel._gPk = pk;
     }
     setText($(".g-val", panel), fix(panel._gCur));
   }

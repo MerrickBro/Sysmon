@@ -51,6 +51,7 @@
   "roll_numbers": false,
   "breathe": true,
   "spring_gauges": true,
+  "peak_ticks": true,
   "typewriter": true,
   "debug_log": false,
   "memory_trace": false,
