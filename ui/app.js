@@ -268,7 +268,10 @@ function setText(el, text) {
 // -= Size canvas to its box =-
 let sizeEpoch = 0;
 addEventListener("resize", () => sizeEpoch++);
+const canvasWatch = typeof ResizeObserver === "function" ? new ResizeObserver((list) => { for (const e of list) e.target._w = 0; }) : null;
+const dropCanvases = (el) => { if (canvasWatch) el.querySelectorAll("canvas").forEach((cv) => canvasWatch.unobserve(cv)); };
 function fitCanvas(cv) {
+  if (!cv._watched && canvasWatch) { cv._watched = true; canvasWatch.observe(cv); }
   if (cv._epoch !== sizeEpoch || !cv._w) { cv._w = cv.clientWidth; cv._h = cv.clientHeight; cv._epoch = sizeEpoch; }
   const w = cv._w, h = cv._h;
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }

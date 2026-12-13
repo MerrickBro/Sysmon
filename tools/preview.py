@@ -9,8 +9,8 @@ from playwright.sync_api import sync_playwright
 
 URL = "http://127.0.0.1:8790/"
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "previews-out")
-SHOTS = [("blue", 1920, 1080), ("amber", 1920, 1080), ("green", 1920, 1080), ("white", 1920, 1080),
-         ("blue-wide", 2560, 1080), ("blue-tall", 1920, 1200)]
+THEMES = ["blue", "amber", "green", "white"]
+SHOTS = [(t, 1920, 1080) for t in THEMES] + [("blue-wide", 2560, 1080), ("blue-tall", 1920, 1200)]
 
 
 # -= Wait for the demo server =-
@@ -38,4 +38,25 @@ with sync_playwright() as pw:
         page.screenshot(path=str(OUT / f"{name}.png"))
         page.close()
         print(f"> PREVIEW {name} {w}x{h}")
+    page = browser.new_page(viewport={"width": 1920, "height": 1080})
+    page.goto(f"{URL}?noboot")
+    page.wait_for_timeout(8000)
+    page.click("#cpu")
+    page.wait_for_timeout(2500)
+    page.screenshot(path=str(OUT / "pop-cpu-first-open.png"))
+    page.keyboard.press("Escape")
+    for n in range(5):
+        page.keyboard.press("v")
+        page.wait_for_timeout(1500)
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(300)
+    page.keyboard.press("v")
+    page.wait_for_timeout(2000)
+    page.screenshot(path=str(OUT / "pop-versions-sixth-open.png"))
+    page.keyboard.press("Escape")
+    page.click("#alert-btn")
+    page.wait_for_timeout(2500)
+    page.screenshot(path=str(OUT / "pop-alerts.png"))
+    page.close()
+    print("> PREVIEW pop-outs")
     browser.close()
