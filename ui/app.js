@@ -1126,6 +1126,7 @@ async function onKey(e) {
   if ((e.key === "r" || e.key === "R") && typeof detailOpen === "function" && detailOpen()) return cycleRange();
   if (e.key === "a" || e.key === "A") return openDetail("alerts");
   if (e.key === "p" || e.key === "P") return openDetail("parsec");
+  if (e.key === "v" || e.key === "V") return openDetail("versions");
   if (e.key === "Escape" && typeof detailOpen === "function" && detailOpen()) return closeDetail();
   const api = window.pywebview?.api;
   if (!api) return;

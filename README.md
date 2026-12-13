@@ -62,6 +62,7 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - `M`: same, while Sysmon is focused.
 - `move.bat`: same, from a script or a Stream Deck button.
 - `I`: show which display it is on.
+- `V`: versions pop-out (also a click on the version in the title bar). Lists every release with its changes. `[ SWITCH ]` installs that build and restarts; it shows for v2.11.0 and newer, since those can switch back. Switching to an older build pauses `auto_update` until you switch to the newest or press the update tag.
 - `S`: settings screen (also `[ S ] SETTINGS` in the title bar or Settings in the tray menu). Changes are saved to `config.json`; ones marked `*` apply after **SAVE + RESTART**.
 - `Esc`: close.
 

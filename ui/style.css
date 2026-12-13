@@ -518,6 +518,13 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-grid .p-sub { color: var(--dim); font-size: 18px; margin: 22px 0 8px; }
 #d-grid .p-foot { margin-top: auto; padding-top: 14px; display: flex; gap: 24px; align-items: center; color: var(--dim); font-size: 18px; }
 #d-grid .p-foot .spacer { flex: 1; }
+#d-grid .v-list { overflow-y: auto; flex: 1; }
+#d-grid .vr { display: grid; grid-template-columns: 180px 170px 1fr 260px; gap: 18px; padding: 9px 0; border-bottom: 1px dashed var(--frame); color: var(--muted); align-items: start; }
+#d-grid .vr.lh { color: var(--dim); font-size: 18px; border-bottom: 2px solid var(--frame); }
+#d-grid .vr span:first-child { color: var(--bright); }
+#d-grid .vr.here span:first-child, #d-grid .vr .ok { color: var(--ok); }
+#d-grid .vr .vn { font-size: 18px; color: var(--text); }
+#ver { cursor: pointer; }
 #d-grid button, #d-grid input { font: inherit; font-size: 22px; background: #080e16; color: var(--bright); border: 1px solid var(--frame); padding: 8px 14px; }
 #d-grid button { cursor: pointer; color: var(--text); }
 #d-grid button:hover { border-color: var(--text); }
