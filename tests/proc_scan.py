@@ -361,6 +361,9 @@ def broken():
 got = watch.now(True, fetch=broken, exe=True)
 assert got == {"ok": False, "error": "OSError offline"}, got
 assert monitor.fresh_env({"_PYI_APPLICATION_HOME_DIR": "x", "_MEIPASS2": "y", "PATH": "p"}) == {"PATH": "p", "PYINSTALLER_RESET_ENVIRONMENT": "1"}
+assert monitor.launch_line("C:/x/Sysmon.exe", ["--no-admin", "--poll"], frozen=True) == (str(monitor.Path("C:/x/Sysmon.exe")), ["--poll"])
+exe, argv = monitor.launch_line(sys.executable, ["--monitor", "2"], frozen=False, script="monitor.py")
+assert argv == ["monitor.py", "--monitor", "2"] and monitor.Path(exe).name.lower() in ("pythonw.exe", monitor.Path(sys.executable).name.lower()), (exe, argv)
 print("VERSION WATCH OK", monitor.APP_VERSION)
 
 # --== SHARED DATA FOLDER ==--

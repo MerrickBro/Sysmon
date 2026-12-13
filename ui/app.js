@@ -981,12 +981,13 @@ function gotNote(note) {
 const SETUP = {
   pawnio: ["[ ! NO SENSOR DRIVER ]", ""],
   "server off": ["[ ! LHM WEB SERVER IS OFF ]", "IN LIBREHARDWAREMONITOR: OPTIONS > REMOTE WEB SERVER > RUN"],
-  admin: ["[ ! NOT ADMIN ]", "WITHOUT ADMIN RIGHTS THERE IS NO FPS, NO PER-PROGRAM NETWORK AND NO TEMPERATURES. RESTART AND ANSWER YES."],
+  admin: ["[ ! NOT ADMIN ]", "WITHOUT ADMIN RIGHTS THERE IS NO FPS, NO PER-PROGRAM NETWORK AND NO TEMPERATURES."],
   error: ["[ ! LHM DID NOT START ]", "SEE SYSMON.LOG"],
 };
 let askShown = false;
 function gotSetup(setup, linked) {
-  const kind = setup && !linked ? setup.lhm : "";
+  let kind = setup && !linked ? setup.lhm : "";
+  if (setup && setup.admin === false && !SETUP[kind]) kind = "admin";
   setText($("#setup"), SETUP[kind]?.[0] || "");
   $("#setup").dataset.kind = kind || "";
   if (kind === "pawnio" && !setup.skip && !askShown) openAsk();
@@ -1019,10 +1020,19 @@ async function onAsk(install) {
   toast(r.ok ? "PAWNIO INSTALLED" : "PAWNIO WAS NOT INSTALLED", r.ok ? "TEMPERATURES APPEAR IN A FEW SECONDS" : r.error || "");
 }
 
+// -= Relaunch with admin rights; the new copy closes this one =-
+async function askAdmin() {
+  toast("ASKING WINDOWS FOR ADMIN RIGHTS", "ANSWER YES AND SYSMON RELAUNCHES");
+  let r = { ok: false };
+  try { r = await (await fetch("/api/elevate", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: "{}" })).json(); } catch {}
+  if (!r.ok) toast("STILL NOT ADMIN", SETUP.admin[1]);
+}
+
 // -= Click on the setup tag =-
 function onSetupClick() {
   const kind = $("#setup").dataset.kind;
   if (kind === "pawnio") return openAsk();
+  if (kind === "admin") return askAdmin();
   if (SETUP[kind]) toast(SETUP[kind][0].replace(/[\[\]!]/g, "").trim(), SETUP[kind][1]);
 }
 

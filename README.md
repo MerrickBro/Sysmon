@@ -30,7 +30,7 @@ Click a panel for its detail view:
 
 Nothing else to install. No Python, and LibreHardwareMonitor and PresentMon come in the zip (`tools/`).
 
-- **Admin prompt.** Sysmon asks Windows for admin rights once per start. FPS, per-program network use and the sensors need them. Say no (or start with `--no-admin`) and it still runs with what works without them. `autostart.bat` adds a logon task that starts it with admin rights and no prompt.
+- **Admin prompt.** Sysmon asks Windows for admin rights on every start, from the exe and from `start.bat` alike. Without them the title bar shows `[ ! NOT ADMIN ]`; click it to relaunch with admin rights. FPS, per-program network use and the sensors need them. Say no (or start with `--no-admin`) and it still runs with what works without them. `autostart.bat` adds a logon task that starts it with admin rights and no prompt.
 - **Sensor driver question.** Temperatures, fans and power need the PawnIO driver, which LibreHardwareMonitor uses to read the hardware. If it is missing, the title bar shows `[ ! NO SENSOR DRIVER ]` and Sysmon asks once whether to install it. `INSTALL` downloads the official PawnIO installer, checks its signature and runs it; `NOT NOW` keeps everything else working and the tag stays clickable.
 - **LibreHardwareMonitor.** If one already answers on `lhm_url`, Sysmon uses it. Otherwise it starts the bundled copy hidden in the tray with the web server on, and closes it again on exit. Turn that off with `lhm_auto`.
 - **Settings and history** live in `%LOCALAPPDATA%\MerrickBro\Sysmon`, so a new version in a new folder keeps them.
