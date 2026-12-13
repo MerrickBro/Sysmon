@@ -31,8 +31,12 @@ jobs:
             fi
             echo "$old -> $new"
             [ "$APPLY" = "yes" ] || continue
-            if git tag -f "$new" "$sha" >/dev/null && git push -q origin "refs/tags/$new" \
-              && gh release edit "$old" --tag "$new" --title "Sysmon $new" --latest=false </dev/null >/dev/null \
+            if ! git rev-parse -q --verify "refs/tags/$new" >/dev/null; then
+              echo "  FAILED $old (tag $new is missing, run tools/renumber-tags.ps1 on a PC first)"
+              failed=$((failed + 1))
+              continue
+            fi
+            if gh release edit "$old" --tag "$new" --title "Sysmon $new" --latest=false </dev/null >/dev/null \
               && git push -q origin ":refs/tags/$old"; then
               echo "  done"
             else
