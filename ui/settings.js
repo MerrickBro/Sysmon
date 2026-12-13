@@ -18,7 +18,9 @@ const SETTINGS = [
   ]],
   ["DISPLAY", [
     ["monitor", "MONITOR", "monitor"],
-    ["theme", "COLOR THEME", "choice", [["blue", "BLUE"], ["amber", "AMBER"], ["green", "GREEN"], ["white", "WHITE"]]],
+    ["theme", "COLOR THEME", "choice", [["blue", "BLUE"], ["amber", "AMBER"], ["green", "GREEN"], ["white", "WHITE"], ["red", "RED"], ["purple", "PURPLE"], ["pink", "PINK"], ["cyan", "CYAN"], ["custom", "CUSTOM"]]],
+    ["theme_main", "CUSTOM: MAIN COLOR", "color"],
+    ["theme_accent", "CUSTOM: ACCENT COLOR", "color"],
     ["fullscreen", "FULLSCREEN", "bool"],
     ["fill_window", "FILL THE WHOLE WINDOW (OFF = 16:9 WITH BARS)", "bool"],
     ["on_top", "ALWAYS ON TOP", "bool"],
@@ -198,6 +200,7 @@ function control([key, , kind, lo, hi, step], cfgNow) {
       .map((m) => `<option value="${m.num}"${m.num === val ? " selected" : ""}>${m.label}</option>`).join("");
     return `<select data-key="${key}" data-kind="num">${opts}</select>`;
   }
+  if (kind === "color") return `<span class="s-color"><input type="color" data-key="${key}" data-kind="text" value="${val}"><b>${String(val).toUpperCase()}</b></span>`;
   if (kind === "choice") return `<select data-key="${key}" data-kind="text">${lo.map(([v, t]) => `<option value="${v}"${v === val ? " selected" : ""}>${t}</option>`).join("")}</select>`;
   if (kind === "num") return `<span class="s-num"><button data-step="-${step}">-</button><input data-key="${key}" data-kind="num" type="number" min="${lo}" max="${hi}" step="${step}" value="${val}"><button data-step="${step}">+</button></span>`;
   const text = Array.isArray(val) ? val.join(", ") : val ?? "";
@@ -243,9 +246,20 @@ async function openSettings() {
   $("#settings").classList.add("open");
 }
 
-// -= Close settings =-
+// -= Close settings; an unsaved theme preview goes back to the saved one =-
 function closeSettings() {
   $("#settings").classList.remove("open");
+  setTheme(cfg.theme, cfg.theme_main, cfg.theme_accent);
+}
+
+// -= Show the picked theme right away; picking a color switches to CUSTOM =-
+function previewTheme(el) {
+  const pick = (k) => $(`#s-body [data-key="${k}"]`);
+  if (el.type === "color") {
+    setText(el.nextElementSibling, el.value.toUpperCase());
+    pick("theme").value = "custom";
+  }
+  setTheme(pick("theme").value, pick("theme_main").value, pick("theme_accent").value);
 }
 
 // -= Gather values from the form =-
@@ -361,7 +375,10 @@ function onSettingsClick(e) {
 // --== START ==--
 
 $("#settings").addEventListener("click", onSettingsClick);
-$("#settings").addEventListener("input", (e) => (e.target.dataset.slide ? onSlide(e.target) : markProfile()));
+$("#settings").addEventListener("input", (e) => {
+  if (/^theme/.test(e.target.dataset.key || "")) return previewTheme(e.target);
+  return e.target.dataset.slide ? onSlide(e.target) : markProfile();
+});
 document.addEventListener("keydown", (e) => {
   if (!settingsOpen() || /INPUT|SELECT/.test(e.target.tagName)) return;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {

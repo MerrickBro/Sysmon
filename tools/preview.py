@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 
 URL = "http://127.0.0.1:8790/"
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "previews-out")
-THEMES = ["blue", "amber", "green", "white"]
+THEMES = ["blue", "amber", "green", "white", "red", "purple", "pink", "cyan"]
 SHOTS = [(t, 1920, 1080) for t in THEMES] + [("blue-wide", 2560, 1080), ("blue-tall", 1920, 1200)]
 
 

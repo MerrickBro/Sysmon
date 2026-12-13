@@ -1,6 +1,8 @@
 {
   "monitor": 2,
   "theme": "blue",
+  "theme_main": "#b0e0ff",
+  "theme_accent": "#b0ffe0",
   "fullscreen": true,
   "fill_window": true,
   "on_top": false,

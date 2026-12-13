@@ -25,7 +25,7 @@ const css = getComputedStyle(document.documentElement);
 const colorCache = {};
 const color = (name) => colorCache[name] || (colorCache[name] = css.getPropertyValue(name).trim());
 const tint = (name, a) => `rgba(${color(name)}, ${a})`;
-const THEMES = ["blue", "amber", "green", "white"];
+const THEMES = ["blue", "amber", "green", "white", "red", "purple", "pink", "cyan", "custom"];
 
 
 // --== HELPERS ==--
@@ -1064,16 +1064,59 @@ function onSetupClick() {
 // -= Apply settings that are not read on every frame =-
 function applyCfg() {
   document.body.classList.toggle("no-kinds", cfg.kind_symbols === false);
-  setTheme(new URLSearchParams(location.search).get("theme") || cfg.theme);
+  setTheme(new URLSearchParams(location.search).get("theme") || cfg.theme, cfg.theme_main, cfg.theme_accent);
   if (cfg.fill_window !== applyCfg.fill) { applyCfg.fill = cfg.fill_window; fit(); }
   if (cfg.detail_range && cfg.detail_range !== applyCfg.range) detailRange = applyCfg.range = cfg.detail_range;
 }
 
+// -= Hex to hue, saturation, lightness and back =-
+function hexHsl(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), l = (hi + lo) / 2, d = hi - lo;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function hslHex(h, s, l) {
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return "#" + [r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join("");
+}
+const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ");
+
+// -= Whole palette from one main color and one accent, shaped like the built-in themes =-
+function customPalette(main, accent) {
+  const isHex = (v) => /^#[0-9a-f]{6}$/i.test(v || "");
+  const [h, sat, l] = hexHsl(isHex(main) ? main.toLowerCase() : "#b0e0ff");
+  const [ah, as, al] = hexHsl(isHex(accent) ? accent.toLowerCase() : "#b0ffe0");
+  const tone = (s, lt) => hslHex(h, Math.min(1, sat * s), lt);
+  const textL = Math.min(0.88, Math.max(0.62, l));
+  const near = (deg) => Math.min(Math.abs(h - deg), 360 - Math.abs(h - deg)) < 30 && sat > 0.15;
+  const pal = {
+    "--text": hslHex(h, sat, textL), "--bright": hslHex(h, sat, textL + (1 - textL) * 0.6),
+    "--muted": tone(0.25, Math.min(0.7, textL * 0.83)), "--dim": tone(0.12, 0.44), "--frame": tone(0.1, 0.22), "--frame-hi": tone(0.14, 0.33),
+    "--track": tone(0.24, 0.13), "--line": tone(0.18, 0.13), "--panel": tone(0.5, 0.06), "--field": tone(0.5, 0.04),
+    "--ok": hslHex(ah, as, Math.min(0.9, Math.max(0.62, al))),
+    "--warn": near(36) ? "#ff9a4d" : "#ffe0b0", "--hot": near(350) ? "#ffffff" : "#ffb0c0", "--up": near(270) ? "#ffb0f0" : "#d0b0ff",
+  };
+  pal["--glow-rgb"] = hexRgb(pal["--text"]);
+  pal["--accent-rgb"] = hexRgb(pal["--ok"]);
+  pal["--panel-rgb"] = hexRgb(pal["--panel"]);
+  return pal;
+}
+
 // -= Switch palette and redraw anything that cached a color =-
-function setTheme(name) {
+let themeKey = null, themeVars = [];
+function setTheme(name, main, accent) {
   const theme = THEMES.includes(name) ? name : "blue";
+  const key = theme === "custom" ? `custom ${main} ${accent}` : theme;
+  if (themeKey === key) return;
+  themeKey = key;
   const root = document.documentElement;
-  if (root.dataset.theme === theme) return;
+  for (const v of themeVars) root.style.removeProperty(v);
+  themeVars = [];
+  if (theme === "custom") for (const [v, val] of Object.entries(customPalette(main, accent))) { root.style.setProperty(v, val); themeVars.push(v); }
   root.dataset.theme = theme;
   for (const k in colorCache) delete colorCache[k];
   document.querySelectorAll(".gauge line").forEach((l) => l.setAttribute("stroke", color("--track")));

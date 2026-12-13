@@ -18,13 +18,20 @@ NEEDED = ["--panel", "--frame", "--track", "--text", "--bright", "--muted", "--d
 assert monitor.DEFAULT_CONFIG["theme"] == "blue"
 assert "theme" in monitor.EDITABLE and "theme" in monitor.UI_KEYS
 assert monitor.clean_value("theme", "amber", "blue") == "amber"
-assert monitor.clean_value("theme", "pink", "blue") == "blue", "unknown theme falls back"
+assert monitor.clean_value("theme", "orange", "blue") == "blue", "unknown theme falls back"
+assert monitor.clean_value("theme", "custom", "blue") == "custom"
+for key in ("theme_main", "theme_accent"):
+    assert key in monitor.EDITABLE and key in monitor.UI_KEYS, key
+    assert monitor.DEFAULT_CONFIG[key].startswith("#")
+assert monitor.clean_value("theme_main", " #FF8800 ", "#b0e0ff") == "#ff8800"
+assert monitor.clean_value("theme_main", "red", "#b0e0ff") == "#b0e0ff", "only #rrggbb is kept"
+assert monitor.clean_value("theme_main", "#fff", "#b0e0ff") == "#b0e0ff"
 
 # --== PALETTES ==--
 
 js_list = re.search(r"const THEMES = \[([^\]]*)\]", (ROOT / "ui" / "app.js").read_text(encoding="utf-8")).group(1)
 assert [t.strip(' "') for t in js_list.split(",")] == list(THEMES), js_list
-for name in THEMES[1:]:
+for name in [t for t in THEMES[1:] if t != "custom"]:
     block = re.search(r':root\[data-theme="%s"\] \{([^}]*)\}' % name, CSS)
     assert block, f"no palette for {name}"
     missing = [v for v in NEEDED if v + ":" not in block.group(1)]
