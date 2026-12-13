@@ -84,7 +84,7 @@ Versions read `vFEATURE.FIX` after the first number: a new feature raises the mi
 
 The settings screen opens on a PROFILE tab with six presets from lightest to heaviest: MINIMAL, LOW, LIGHT, BALANCED (the defaults), HIGH and MAXIMUM. A profile sets reading speed, animation FPS, FPS counter speed, program icons and the motion switches; changing any of those yourself shows CUSTOM, and clicking CUSTOM brings your own mix back. Under the list are four sliders, SCAN SPEED, GRAPH FPS, FPS COUNTER SPEED and VISUALS, for the same settings; right is always faster and busier.
 
-Settings live in `config.json`. Copy `config.example.json` to `config.json` and edit it. Pressing `M` creates it for you. It is not tracked by git, so `git pull` never overwrites it.
+Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\Sysmon`, together with `history.json` and `parsec_session.json`. `Sysmon.exe` and a copy run from source both use that folder, so switching between them (or unzipping a new release anywhere) keeps your settings and history. The first start copies any of those files that sit next to the app into the shared folder; the originals are left alone and no longer read. The settings screen shows the folder at the bottom. Set the `SYSMON_DATA` environment variable to use another folder. `PresentMon.exe` is also found there. To edit by hand, copy `config.example.json` to `config.json` in that folder. On Linux and macOS the files stay next to the app.
 
 
 | Key | What it does |

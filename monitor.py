@@ -69,8 +69,36 @@ def app_version():
 
 
 APP_VERSION = app_version()
-CONFIG_PATH = APP_DIR / "config.json"
 IS_WIN = sys.platform == "win32"
+DATA_FILES = ("config.json", "history.json", "parsec_session.json")
+
+
+# -= One folder for settings and history, shared by Sysmon.exe and the source copy =-
+def data_dir(app_dir=APP_DIR, env=os.environ, win=IS_WIN):
+    if env.get("SYSMON_DATA"):
+        return Path(env["SYSMON_DATA"])
+    return Path(env["LOCALAPPDATA"]) / "MerrickBro" / "Sysmon" if win and env.get("LOCALAPPDATA") else Path(app_dir)
+
+
+# -= First run with the shared folder: bring over the files that sat next to the app =-
+def adopt_data(src, dst):
+    moved = []
+    try:
+        Path(dst).mkdir(parents=True, exist_ok=True)
+        for name in DATA_FILES:
+            if (Path(src) / name).exists() and not (Path(dst) / name).exists():
+                shutil.copy2(Path(src) / name, Path(dst) / name)
+                moved.append(name)
+    except OSError:
+        return None
+    return moved
+
+
+DATA_DIR = data_dir()
+ADOPTED = adopt_data(APP_DIR, DATA_DIR) if DATA_DIR != APP_DIR else []
+if ADOPTED is None:
+    DATA_DIR, ADOPTED = APP_DIR, []
+CONFIG_PATH = DATA_DIR / "config.json"
 
 DEFAULT_CONFIG = {
     "port": 8790,
@@ -1509,7 +1537,7 @@ class FpsReader:
 
     # -= Locate PresentMon =-
     def find(self):
-        for cand in (APP_DIR / self.exe, APP_DIR / "tools" / self.exe):
+        for cand in (APP_DIR / self.exe, APP_DIR / "tools" / self.exe, DATA_DIR / self.exe):
             if cand.exists():
                 return str(cand)
         return shutil.which(self.exe)
@@ -2158,7 +2186,7 @@ class ObsWatch:
 class ParsecWatch:
     API = "https://kessel-api.parsec.app"
     UA = "parsec/150-93b Windows/11 libmatoya/4.0"
-    FILE = APP_DIR / "parsec_session.json"
+    FILE = DATA_DIR / "parsec_session.json"
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -2817,6 +2845,7 @@ class Diag:
     # -= One-off summary once the first snapshot is in =-
     def startup(self, col, snap):
         hw = ", ".join(f"{h['kind']}={h['name'].strip()}" for h in col.lhm_hw if h["kind"] != "chip") or "NONE"
+        log(f"DATA FOLDER {DATA_DIR}" + (f" // COPIED IN {', '.join(ADOPTED)}" if ADOPTED else ""))
         log(f"START {APP_VERSION} // PYTHON {platform.python_version()} // {'EXE' if FROZEN else 'SCRIPT'} // ADMIN {is_admin()}")
         log(f"CONFIG: monitor={CFG.get('monitor')} refresh_ms={CFG.get('refresh_ms')} fps_ms={CFG.get('fps_ms')} anim_fps={CFG.get('anim_fps')} smoke={CFG.get('smoke')} tray={CFG.get('tray')}")
         log(f"LHM {CFG.get('lhm_url')}: {'OK' if snap.get('lhm') else 'NO RESPONSE'} // {hw}")
@@ -2965,7 +2994,7 @@ def flatten(s):
 
 class History:
     TIERS = {"1h": (5, 720), "24h": (30, 2880), "7d": (300, 2016)}
-    FILE = APP_DIR / "history.json"
+    FILE = DATA_DIR / "history.json"
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -3321,7 +3350,7 @@ def clean_value(key, value, default):
 # -= Current editable settings and what the screen needs =-
 def settings_view():
     mons = list_monitors()
-    return {"config": {k: AUTO.saved.get(k, CFG[k]) if AUTO.saved else CFG[k] for k in EDITABLE}, "restart": sorted(RESTART_KEYS), "profiles": {"keys": PROFILE_KEYS, "list": PROFILES},
+    return {"config": {k: AUTO.saved.get(k, CFG[k]) if AUTO.saved else CFG[k] for k in EDITABLE}, "restart": sorted(RESTART_KEYS), "profiles": {"keys": PROFILE_KEYS, "list": PROFILES}, "folder": str(DATA_DIR),
             "monitors": [{"num": m["num"], "label": f"DISPLAY {m['num']}  {m['w']}x{m['h']}" + ("  PRIMARY" if m["primary"] else "")} for m in mons]}
 
 
@@ -4302,7 +4331,7 @@ def sweep_orphans():
 
 # --== SINGLE INSTANCE ==--
 
-PID_FILE = APP_DIR / "sysmon.pid"
+PID_FILE = DATA_DIR / "sysmon.pid"
 
 
 # -= True when this process is a Sysmon =-
