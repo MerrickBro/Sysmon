@@ -123,6 +123,8 @@ DEFAULT_CONFIG = {
     "obs_password": "",
     "parsec_watch": [],
     "hotkey": "ctrl+alt+m",
+    "profile_hotkey": "ctrl+alt+p",
+    "profile_custom": [],
     "ping_hosts": ["gateway", "1.1.1.1"],
     "alerts": {"cpu_temp": 90, "gpu_temp": 85, "ram": 90, "commit": 90, "disk_full": 97, "ping_loss": 25},
     "temp_warn": {"cpu": 70, "gpu": 75},
@@ -3279,12 +3281,12 @@ class MemTrace:
 
 # --== SETTINGS ==--
 
-EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
+EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "profile_hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
             "hover_card", "hover_ms", "detail_range", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_frozen",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
-RESTART_KEYS = {"fullscreen", "tray", "hotkey", "presentmon", "ping_hosts", "port"}
+RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "presentmon", "ping_hosts", "port"}
 LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16),
           "service_min_mb": (1, 500), "hover_ms": (0, 3000), "parsec_s": (10, 600), "fps_switch_s": (0, 30), "ping_loss": (0, 100)}
 CHOICES = {"detail_range": ("1m", "10m", "30m", "1h", "6h", "12h", "24h", "7d"), "fps_source": ("games", "focus")}
@@ -3314,7 +3316,7 @@ def clean_value(key, value, default):
 # -= Current editable settings and what the screen needs =-
 def settings_view():
     mons = list_monitors()
-    return {"config": {k: CFG[k] for k in EDITABLE}, "restart": sorted(RESTART_KEYS),
+    return {"config": {k: CFG[k] for k in EDITABLE}, "restart": sorted(RESTART_KEYS), "profiles": {"keys": PROFILE_KEYS, "list": PROFILES},
             "monitors": [{"num": m["num"], "label": f"DISPLAY {m['num']}  {m['w']}x{m['h']}" + ("  PRIMARY" if m["primary"] else "")} for m in mons]}
 
 
@@ -3344,6 +3346,50 @@ def save_settings(data):
         if mon and CFG["fullscreen"]:
             api.place(mon)
     return {"ok": True, "changed": sorted(changed), "restart": bool(RESTART_KEYS & set(changed))}
+
+
+# --== PROFILES ==--
+
+PROFILE_KEYS = ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "breathe", "grid_drift", "haze", "roll_numbers"]
+PROFILES = [
+    ["MINIMAL", "READINGS EVERY 2 S // NO MOTION // NO ICONS", [2000, 0, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+    ["LOW", "READINGS EVERY 1 S // 10 FPS // DRIVE LIGHTS AND FAN ONLY", [1000, 10, 500, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+    ["LIGHT", "READINGS EVERY 750 MS // 15 FPS // SMOKE, SPARKS, PACKETS, GAUGES", [750, 15, 250, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]],
+    ["BALANCED", "READINGS EVERY 500 MS // 25 FPS // ALL MOTION BUT ROLLING NUMBERS", [500, 25, 125, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0]],
+    ["HIGH", "READINGS EVERY 500 MS // 30 FPS // ALL MOTION", [500, 30, 100, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
+    ["MAXIMUM", "READINGS EVERY 250 MS // 60 FPS // ALL MOTION", [250, 60, 50, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
+]
+
+
+# -= Profile values as numbers, from a config =-
+def profile_values(cfg):
+    return [int(cfg[k]) for k in PROFILE_KEYS]
+
+
+# -= Index of the preset the config matches, or -1 for a custom mix =-
+def profile_index(cfg):
+    now = profile_values(cfg)
+    return next((i for i, p in enumerate(PROFILES) if p[2] == now), -1)
+
+
+# -= Tell the page its settings changed, with a line to show =-
+def notify_page(title, sub=""):
+    STATE["note"] = {"rev": STATE.get("note", {}).get("rev", 0) + 1, "title": title, "sub": sub}
+
+
+# -= Step to the next profile; a custom mix is kept as the last stop of the ring =-
+def cycle_profile(step=1):
+    at = profile_index(CFG)
+    if at < 0:
+        save_key("profile_custom", profile_values(CFG))
+    ring = [p[2] for p in PROFILES] + ([CFG["profile_custom"]] if len(CFG.get("profile_custom") or []) == len(PROFILE_KEYS) else [])
+    at = (at if at >= 0 else len(ring) - 1) + step
+    vals = ring[at % len(ring)]
+    save_settings(dict(zip(PROFILE_KEYS, vals)))
+    name = PROFILES[at % len(ring)][0] if at % len(ring) < len(PROFILES) else "CUSTOM"
+    log(f"PROFILE {name}")
+    notify_page(f"PROFILE: {name}", f"{at % len(ring) + 1} OF {len(ring)}")
+    return name
 
 
 # -= Start a fresh copy, which closes this one =-
@@ -3522,6 +3568,8 @@ def add_app(snap):
     watch = STATE.get("version")
     if watch:
         snap["app"] = watch.view
+    if STATE.get("note"):
+        snap["note"] = STATE["note"]
 
 
 # --== HTTP SERVER ==--
@@ -3681,7 +3729,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -3693,6 +3741,8 @@ class Handler(SimpleHTTPRequestHandler):
                 data = json.loads(self.rfile.read(length) or b"{}")
                 if self.path.startswith("/api/log"):
                     result = ui_log(data)
+                elif self.path.startswith("/api/profile"):
+                    result = {"ok": True, "profile": cycle_profile(-1 if data.get("back") else 1)}
                 elif self.path.startswith("/api/restart"):
                     restart_app()
                     result = {"ok": True}
@@ -4025,40 +4075,52 @@ def parse_combo(combo):
     return keys
 
 
-# -= Global hotkey that cycles monitors =-
-def hotkey_loop(api, win, combo):
-    if not IS_WIN or not combo:
+# -= Global hotkeys: one cycles monitors, one cycles profiles =-
+def hotkey_loop(api, win, move, profile):
+    if not IS_WIN:
         return
-    keys = parse_combo(combo)
-    if not keys:
-        log(f"HOTKEY {combo} NOT UNDERSTOOD")
-        return
+
+    def moved():
+        where = api.next_monitor()
+        log(f"HOTKEY MOVED TO {where}")
+        if where:
+            win.evaluate_js(f"toast({json.dumps(where)}, {json.dumps(move.upper() + ' AGAIN FOR THE NEXT ONE')})")
+
+    binds = []
+    for combo, action in ((move, moved), (profile, cycle_profile)):
+        keys = parse_combo(combo) if combo else []
+        if keys:
+            binds.append([keys, action, False])
+            log(f"HOTKEY {combo.upper()} WATCHING")
+        elif combo:
+            log(f"HOTKEY {combo} NOT UNDERSTOOD")
     state = ctypes.windll.user32.GetAsyncKeyState
-    held = False
-    log(f"HOTKEY {combo.upper()} WATCHING")
-    while True:
-        down = all(state(k) & 0x8000 for k in keys)
-        if down and not held:
-            try:
-                where = api.next_monitor()
-                log(f"HOTKEY MOVED TO {where}")
-                if where:
-                    win.evaluate_js(f"toast({json.dumps(where)}, {json.dumps(combo.upper() + ' AGAIN FOR THE NEXT ONE')})")
-            except Exception as err:
-                log(f"HOTKEY ERROR: {err}")
-        held = down
+    while binds:
+        for bind in binds:
+            down = all(state(k) & 0x8000 for k in bind[0])
+            if down and not bind[2]:
+                try:
+                    bind[1]()
+                except Exception as err:
+                    log(f"HOTKEY ERROR: {err}")
+            bind[2] = down
         time.sleep(0.04)
+
+
+# -= Save one key to config =-
+def save_key(key, value):
+    try:
+        data = json.loads(CONFIG_PATH.read_text(encoding="utf-8")) if CONFIG_PATH.exists() else {}
+        data[key] = value
+        CFG[key] = value
+        CONFIG_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except (OSError, ValueError) as err:
+        log(f"COULD NOT SAVE {key.upper()}: {err}")
 
 
 # -= Save monitor number to config =-
 def save_monitor(number):
-    try:
-        data = json.loads(CONFIG_PATH.read_text(encoding="utf-8")) if CONFIG_PATH.exists() else {}
-        data["monitor"] = number
-        CFG["monitor"] = number
-        CONFIG_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    except (OSError, ValueError) as err:
-        log(f"COULD NOT SAVE MONITOR: {err}")
+    save_key("monitor", number)
 
 
 # -= Open borderless window on chosen monitor =-
@@ -4093,7 +4155,7 @@ def open_window(cfg, url):
     WINDOW_API["win"] = win
 
     def on_shown():
-        threading.Thread(target=hotkey_loop, args=(api, win, cfg.get("hotkey")), daemon=True).start()
+        threading.Thread(target=hotkey_loop, args=(api, win, cfg.get("hotkey"), cfg.get("profile_hotkey")), daemon=True).start()
         if IS_WIN and cfg.get("tray", True):
             threading.Thread(target=tray_loop, args=(api,), daemon=True).start()
         if mon and cfg["fullscreen"]:

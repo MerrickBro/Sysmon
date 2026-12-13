@@ -345,6 +345,36 @@ assert snap["app"] is watch.view
 assert monitor.DEFAULT_CONFIG["update_check"] is True and "update_check" in monitor.EDITABLE
 print("VERSION WATCH OK", monitor.APP_VERSION)
 
+# --== PROFILES ==--
+
+import tempfile
+keep_cfg, keep_path = dict(monitor.CFG), monitor.CONFIG_PATH
+with tempfile.TemporaryDirectory() as tmp:
+    monitor.CONFIG_PATH = Path(tmp) / "config.json"
+    monitor.CFG.update(json.loads(json.dumps(monitor.DEFAULT_CONFIG)))
+    monitor.STATE.pop("note", None)
+    assert all(len(p[2]) == len(monitor.PROFILE_KEYS) for p in monitor.PROFILES) and len(monitor.PROFILES) == 6
+    assert monitor.PROFILES[monitor.profile_index(monitor.DEFAULT_CONFIG)][0] == "BALANCED"
+    assert [monitor.cycle_profile() for _ in range(4)] == ["HIGH", "MAXIMUM", "MINIMAL", "LOW"]
+    assert monitor.CFG["refresh_ms"] == 1000 and monitor.CFG["smoke"] is False and monitor.CFG["icons"] is True
+    assert json.loads(monitor.CONFIG_PATH.read_text())["anim_fps"] == 10 and monitor.STATE["note"]["rev"] == 4
+    assert monitor.cycle_profile(-1) == "MINIMAL"
+    monitor.CFG["anim_fps"] = 45
+    assert monitor.profile_index(monitor.CFG) == -1 and monitor.cycle_profile() == "MINIMAL"
+    assert monitor.CFG["profile_custom"][1] == 45 and json.loads(monitor.CONFIG_PATH.read_text())["profile_custom"][1] == 45
+    assert monitor.cycle_profile(-1) == "CUSTOM" and monitor.CFG["anim_fps"] == 45 and monitor.STATE["note"]["sub"] == "7 OF 7"
+    assert monitor.cycle_profile() == "MINIMAL" and monitor.cycle_profile(-1) == "CUSTOM" and monitor.cycle_profile(-1) == "MAXIMUM"
+    snap = {}
+    monitor.add_app(snap)
+    assert snap["note"]["title"] == "PROFILE: MAXIMUM"
+    view = monitor.settings_view()
+    assert view["profiles"]["keys"] == monitor.PROFILE_KEYS and view["config"]["profile_hotkey"] == "ctrl+alt+p"
+monitor.CONFIG_PATH = keep_path
+monitor.CFG.clear()
+monitor.CFG.update(keep_cfg)
+monitor.STATE.pop("note", None)
+print("PROFILES OK")
+
 # --== LIVE SOCKET ==--
 
 import socket

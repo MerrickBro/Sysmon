@@ -2,14 +2,12 @@
 
 let settingsData = null;
 let settingsTab = 0;
-const PROFILE_KEYS = ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "breathe", "grid_drift", "haze", "roll_numbers"];
-const PROFILES = [
-  ["MINIMAL", "READINGS EVERY 2 S // NO MOTION // NO ICONS", [2000, 0, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
-  ["LOW", "READINGS EVERY 1 S // 10 FPS // DRIVE LIGHTS AND FAN ONLY", [1000, 10, 500, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
-  ["LIGHT", "READINGS EVERY 750 MS // 15 FPS // SMOKE, SPARKS, PACKETS, GAUGES", [750, 15, 250, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]],
-  ["BALANCED", "READINGS EVERY 500 MS // 25 FPS // ALL MOTION BUT ROLLING NUMBERS", [500, 25, 125, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0]],
-  ["HIGH", "READINGS EVERY 500 MS // 30 FPS // ALL MOTION", [500, 30, 100, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
-  ["MAXIMUM", "READINGS EVERY 250 MS // 60 FPS // ALL MOTION", [250, 60, 50, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
+let PROFILE_KEYS = [], PROFILES = [];
+const SLIDERS = [
+  ["refresh_ms", "SCAN SPEED", 250, 5000, 250, true, (v) => `${v} MS`],
+  ["anim_fps", "GRAPH FPS", 0, 60, 5, false, (v) => (v ? `${v} FPS` : "OFF")],
+  ["fps_ms", "FPS COUNTER SPEED", 50, 2000, 25, true, (v) => `${v} MS`],
+  ["visuals", "VISUALS", 0, 12, 1, false, (v, mixed) => `${v} OF 12${mixed ? " // MIXED" : ""}`],
 ];
 let customValues = null;
 const SETTINGS = [
@@ -20,6 +18,7 @@ const SETTINGS = [
     ["on_top", "ALWAYS ON TOP", "bool"],
     ["tray", "TRAY ICON ONLY", "bool"],
     ["hotkey", "MOVE HOTKEY", "text"],
+    ["profile_hotkey", "PROFILE HOTKEY", "text"],
     ["update_check", "CHECK GITHUB FOR NEW VERSIONS", "bool"],
     ["auto_update", "AUTO UPDATE (SYSMON.EXE ONLY)", "bool"],
   ]],
@@ -138,8 +137,31 @@ function fillProfile(vals) {
   markProfile();
 }
 
+// -= Move the sliders to what the form holds =-
+function syncSliders() {
+  const now = formProfile();
+  for (const [key, , lo, hi, , flip, fmt] of SLIDERS) {
+    const el = document.querySelector(`#s-body [data-slide="${key}"]`);
+    if (!el) continue;
+    const switches = now.slice(3), on = switches.filter(Boolean).length;
+    const v = key === "visuals" ? on : now[PROFILE_KEYS.indexOf(key)];
+    el.value = flip ? lo + hi - v : v;
+    el.style.setProperty("--fill", `${((el.value - lo) / (hi - lo)) * 100}%`);
+    setText(el.nextElementSibling, fmt(v, key === "visuals" && switches.slice(0, on).some((x) => !x)));
+  }
+}
+
+// -= A slider moved: write its value into the real settings =-
+function onSlide(el) {
+  const [key, , lo, hi, , flip] = SLIDERS.find((r) => r[0] === el.dataset.slide);
+  const v = flip ? lo + hi - Number(el.value) : Number(el.value);
+  if (key !== "visuals") return fillProfile(formProfile().map((old, i) => (PROFILE_KEYS[i] === key ? v : old)));
+  fillProfile(formProfile().map((old, i) => (i < 3 ? old : i - 3 < v)));
+}
+
 // -= Light the matching row; remember custom values so CUSTOM can bring them back =-
 function markProfile() {
+  syncSliders();
   const at = profileIndex();
   if (at < 0) customValues = formProfile();
   document.querySelectorAll("#s-body .s-prof").forEach((el) => el.classList.toggle("on", +el.dataset.profile === at));
@@ -151,7 +173,8 @@ function markProfile() {
 function profileHtml() {
   const row = (i, n, name, text) => `<button class="s-prof" data-profile="${i}"><span class="n">${n}</span><span class="t">${name}</span><span class="d">${text}</span></button>`;
   return `<div class="s-profs">${PROFILES.map(([name, text], i) => row(i, i + 1, name, text)).join("")}${row(-1, "*", "CUSTOM", "YOUR OWN MIX FROM THE SPEED, MOTION AND PROGRAMS TABS")}</div>
-    <p class="s-note dim">A PROFILE SETS READING SPEED, ANIMATION FPS, FPS COUNTER SPEED, PROGRAM ICONS AND THE MOTION SWITCHES. PICK ONE, THEN SAVE. CHANGE ANY OF THOSE SETTINGS YOURSELF AND IT BECOMES CUSTOM.</p>`;
+    <div class="s-rows s-slides">${SLIDERS.map(([key, name, lo, hi, step]) => `<label class="s-row"><span class="s-k">${name}</span><input type="range" data-slide="${key}" min="${lo}" max="${hi}" step="${step}"><span class="s-val"></span></label>`).join("")}</div>
+    <p class="s-note dim">A PROFILE SETS READING SPEED, ANIMATION FPS, FPS COUNTER SPEED, PROGRAM ICONS AND THE MOTION SWITCHES. PICK ONE OR DRAG A SLIDER, THEN SAVE. RIGHT IS ALWAYS FASTER AND BUSIER. ${String(settingsData.config.profile_hotkey || "").toUpperCase() || "THE PROFILE HOTKEY"} STEPS THROUGH THE PROFILES FROM ANYWHERE.</p>`;
 }
 
 
@@ -176,6 +199,8 @@ function control([key, , kind, lo, hi, step], cfgNow) {
 // -= Build the screen from current config =-
 function renderSettings() {
   const c = settingsData.config, restart = new Set(settingsData.restart);
+  PROFILE_KEYS = settingsData.profiles.keys;
+  PROFILES = settingsData.profiles.list;
   const tabs = SETTINGS.map(([title, rows], i) => `<button class="s-tab" data-tab="${i}"><span>${title}</span><span class="dim">${rows.length}</span></button>`).join("");
   const groups = SETTINGS.map(([title, rows], i) => `<section class="s-group" data-group="${i}"><h3>&gt; ${title}</h3>${i ? "" : profileHtml()}<div class="s-rows">${rows.map((r) =>
     `<label class="s-row"><span class="s-k">${r[1]}${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`).join("")}</div></section>`).join("");
@@ -234,11 +259,7 @@ async function saveSettings(restart) {
     const head = { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" };
     const r = await (await fetch("/api/settings", { method: "POST", headers: head, body: JSON.stringify(collectSettings()) })).json();
     if (!r.ok) return setText($("#s-status"), `ERROR: ${r.error || "NOT SAVED"}`);
-    const c = await (await fetch("/api/config")).json();
-    cfg = { ...cfg, ...c };
-    applyCfg();
-    HISTORY = Math.round(120000 / cfg.refresh_ms);
-    LONG = Math.round(600000 / cfg.refresh_ms);
+    await reloadCfg();
     if (restart || r.restart) {
       if (!restart) {
         setText($("#s-status"), "SAVED // SOME CHANGES NEED A RESTART");
@@ -295,7 +316,7 @@ function onSettingsClick(e) {
 // --== START ==--
 
 $("#settings").addEventListener("click", onSettingsClick);
-$("#settings").addEventListener("input", markProfile);
+$("#settings").addEventListener("input", (e) => (e.target.dataset.slide ? onSlide(e.target) : markProfile()));
 document.addEventListener("keydown", (e) => {
   if (!settingsOpen() || /INPUT|SELECT/.test(e.target.tagName)) return;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
