@@ -983,6 +983,7 @@ const SETUP = {
   "server off": ["[ ! LHM WEB SERVER IS OFF ]", "IN LIBREHARDWAREMONITOR: OPTIONS > REMOTE WEB SERVER > RUN"],
   admin: ["[ ! NOT ADMIN ]", "WITHOUT ADMIN RIGHTS THERE IS NO FPS, NO PER-PROGRAM NETWORK AND NO TEMPERATURES."],
   error: ["[ ! LHM DID NOT START ]", "SEE SYSMON.LOG"],
+  "gave up": ["[ ! LHM KEEPS STOPPING ]", "SEE SYSMON.LOG"],
 };
 let askShown = false;
 function gotSetup(setup, linked) {
