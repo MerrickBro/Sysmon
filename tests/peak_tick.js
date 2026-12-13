@@ -2,7 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const src = fs.readFileSync(path.join(__dirname, "..", "ui", "app.js"), "utf8");
+const src = fs.readFileSync(path.join(__dirname, "..", "ui", "app.js"), "utf8").replace(/\r\n/g, "\n");
 const body = src.match(/function peakTick\([\s\S]*?\n}\n/)[0];
 const TICKS = Number(src.match(/const TICKS = (\d+);/)[1]);
 const peakTick = (list, refresh) => new Function("cfg", "TICKS", `${body}; return peakTick;`)({ refresh_ms: refresh }, TICKS)(list);
