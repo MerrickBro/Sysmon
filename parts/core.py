@@ -98,6 +98,8 @@ DEFAULT_CONFIG = {
     "port": 8790,
     "refresh_ms": 500,
     "theme": "blue",
+    "theme_main": "#b0e0ff",
+    "theme_accent": "#b0ffe0",
     "fill_window": True,
     "anim_fps": 25,
     "fps_ms": 125,

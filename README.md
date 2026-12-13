@@ -68,7 +68,9 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 
 ## --== Panels ==--
 
-- Color themes: Settings > Display > COLOR THEME picks BLUE (the default), AMBER, GREEN or WHITE. Saving switches the whole screen, graphs and pop-outs included, without a restart.
+- Color themes: Settings > Display > COLOR THEME picks BLUE (the default), AMBER, GREEN, WHITE, RED, PURPLE, PINK, CYAN or CUSTOM. The screen changes as you pick, and CANCEL puts it back. Saving keeps it, graphs and pop-outs included, without a restart.
+- Custom theme: pick a MAIN COLOR and an ACCENT COLOR under the theme row and Sysmon builds the rest of the palette (panels, frames, dim text, glow) from them. Very dark picks are lifted so text stays readable, and warning colors move away from your main color so they still stand out.
+- Scroll bars: thin square bars in the theme color, matching the Discord terminal theme; they brighten when you hover the list.
 - Fill the window: the panels stretch to fit wide and tall screens (up to 32:9 wide or 4:3 tall) instead of leaving black bars. Settings > Display > FILL THE WHOLE WINDOW turns it off for the fixed 16:9 layout.
 - Peak marks: the CPU and GPU dials keep one amber tick lit at the highest load of the last minute, so a short spike stays visible after it passes. Settings > Motion > PEAK MARK ON CPU / GPU DIALS turns it off.
 - Click the FPS panel for a graph per app drawing frames (top 5, with average and 1% low), plus the followed one. Per-app FPS is kept in history, so every range works.

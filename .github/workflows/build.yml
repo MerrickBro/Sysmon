@@ -57,6 +57,8 @@ jobs:
         run: node tests/stage_size.js
       - name: Peak tick test
         run: node tests/peak_tick.js
+      - name: Custom theme test
+        run: node tests/custom_theme.js
 
       - name: Stamp version
         shell: pwsh
