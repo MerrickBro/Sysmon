@@ -59,6 +59,8 @@ jobs:
         run: node tests/peak_tick.js
       - name: Custom theme test
         run: node tests/custom_theme.js
+      - name: Motion test
+        run: node tests/motion.js
 
       - name: Stamp version
         shell: pwsh

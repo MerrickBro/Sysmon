@@ -274,7 +274,7 @@ function openDetail(kind, arg = null) {
   procsOrder = [];
   procFind = "";
   if (typeof uiLog === "function") uiLog("event", `OPEN ${kind}${arg ? ` ${arg}` : ""} range ${detailRange}`);
-  $("#detail").classList.add("open");
+  unshut($("#detail"));
   const box = $("#d-grid");
   dropCanvases(box);
   box.innerHTML = "";
@@ -290,13 +290,14 @@ function cycleRange(to) {
   detailRange = to || keys[(keys.indexOf(detailRange) + 1) % keys.length];
   uiLog("event", `RANGE ${detailRange}`);
   histAt = 0;
+  drawInAt = performance.now();
   renderDetail();
 }
 
 // -= Close detail =-
 function closeDetail() {
   detailKind = null;
-  $("#detail").classList.remove("open");
+  shut($("#detail"));
   sizeEpoch++;
   if (lastStats) drawGraphs(lastStats.fps?.hz);
 }
@@ -492,6 +493,7 @@ async function renderDetail() {
   renderDetailProcs(spec.procs);
   if (box.children.length !== spec.cards.length) {
     dropCanvases(box);
+    drawInAt = performance.now();
     box.innerHTML = spec.cards.map((c) => `<div class="d-card${c.wide ? " wide" : ""}${c.span === 2 ? " span2" : ""}${c.wrap ? " wrap" : ""}"><div class="d-top"><span class="k"></span><span class="d-mm"></span><span class="d-now"></span></div><div class="bar d-meter"><i></i></div><div class="graph-wrap"><canvas></canvas></div><div class="d-legend"></div></div>`).join("");
   }
   spec.cards.forEach((card, i) => {
@@ -523,8 +525,18 @@ async function renderDetail() {
   }
 }
 
+// -= How far the graphs have drawn in since the cards were built, 0 to 1 =-
+const DRAW_IN_MS = 700;
+let drawInAt = 0;
+function drawInAmount(ms) {
+  if (cfg.draw_in === false || !cfg.anim_fps) return 1;
+  const t = Math.max(0, ms) / DRAW_IN_MS;
+  return t >= 1 ? 1 : 1 - (1 - t) ** 3;
+}
+
 // -= Draw every card canvas, called each frame =-
 function drawDetailCards() {
+  const reveal = drawInAmount(performance.now() - drawInAt);
   const spec = detailSpec, box = $("#d-grid");
   if (!spec || spec.log || !detailKind || box.children.length !== spec.cards.length) return;
   spec.cards.forEach((card, i) => {
@@ -546,9 +558,12 @@ function drawDetailCards() {
     }
     const shifted = data.map((v) => (v == null ? null : v - base));
     const fmt = (v) => card.fmt(v + base);
+    const x = cv.width * reveal;
+    if (reveal < 1) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, x, cv.height); ctx.clip(); }
     series(ctx, cv.width, cv.height, shifted, top, color(card.c), tint("--glow-rgb", 0.06), span, live ? 1 : 2);
+    if (reveal < 1) { ctx.restore(); scanHead(ctx, x, cv.height, color(card.c)); }
     axis(ctx, cv.width, cv.height, top, fmt, base > 0);
-    peakLabel(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), span, 20);
+    if (reveal >= 1) peakLabel(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), span, 20);
   });
 }
 
@@ -698,6 +713,17 @@ async function onDetailProcClick(e) {
     toast(`COULD NOT KILL ${prog(name)}`, "NO LINK");
   }
   renderDetail();
+}
+
+// -= Bright line at the front of a graph that is drawing in =-
+function scanHead(ctx, x, h, c) {
+  ctx.save();
+  ctx.strokeStyle = c;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = c;
+  ctx.shadowBlur = 14;
+  ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  ctx.restore();
 }
 
 // -= Scale labels at top, middle and bottom =-

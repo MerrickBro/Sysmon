@@ -119,19 +119,46 @@ function peakTick(list) {
   return top > 0 ? Math.max(0, Math.min(TICKS - 1, Math.round((top / 100) * TICKS) - 1)) : -1;
 }
 
+// -= Startup sweep: up to full, a short hold, then down to the reading, by ms since it began =-
+const SWEEP_UP = 550, SWEEP_HOLD = 120, SWEEP_DOWN = 650;
+function sweepValue(e, target) {
+  if (e <= 0) return 0;
+  if (e < SWEEP_UP) return 100 * (1 - (1 - e / SWEEP_UP) ** 3);
+  if (e < SWEEP_UP + SWEEP_HOLD) return 100;
+  const t = Math.min(1, (e - SWEEP_UP - SWEEP_HOLD) / SWEEP_DOWN), k = t * t * (3 - 2 * t);
+  return 100 + ((target || 0) - 100) * k;
+}
+const SWEEP_MS = SWEEP_UP + SWEEP_HOLD + SWEEP_DOWN;
+
+// -= Start the sweep on the CPU and GPU dials after a delay =-
+function sweepGauges(delay = 0) {
+  if (cfg.dial_sweep === false || !cfg.anim_fps) return;
+  for (const panel of [$("#cpu"), $("#gpu")]) {
+    if (!panel) continue;
+    panel._sweepAt = performance.now() + delay;
+    if (panel._gTarget == null) panel._gTarget = 0;
+    if (panel._gCur == null) panel._gCur = 0;
+    gauges.add(panel);
+  }
+}
+
 // -= Ease every gauge toward its reading =-
 const gauges = new Set();
 function animGauges() {
   for (const panel of gauges) {
     const diff = panel._gTarget - panel._gCur;
-    if (cfg.spring_gauges) {
+    if (panel._sweepAt) {
+      const e = performance.now() - panel._sweepAt;
+      panel._gCur = sweepValue(e, panel._gTarget);
+      if (e >= SWEEP_MS) { panel._sweepAt = 0; panel._gVel = 0; panel._gCur = panel._gTarget; }
+    } else if (cfg.spring_gauges) {
       panel._gVel = ((panel._gVel || 0) + diff * 0.14) * 0.74;
       panel._gCur = Math.abs(diff) < 0.2 && Math.abs(panel._gVel) < 0.2 ? panel._gTarget : Math.max(0, Math.min(100, panel._gCur + panel._gVel));
     } else {
       panel._gCur = Math.abs(diff) < 0.3 ? panel._gTarget : panel._gCur + diff * 0.2;
     }
     const lit = Math.round((panel._gCur / 100) * TICKS);
-    const pk = cfg.peak_ticks === false ? -1 : peakTick(hist[panel.id]);
+    const pk = cfg.peak_ticks === false || panel._sweepAt ? -1 : peakTick(hist[panel.id]);
     if (lit !== panel._gLit || pk !== panel._gPk) {
       const lines = panel.querySelectorAll(".gauge line");
       const on = color("--text"), tip = color("--ok"), off = color("--track"), mark = color("--warn");
@@ -1064,6 +1091,7 @@ function onSetupClick() {
 // -= Apply settings that are not read on every frame =-
 function applyCfg() {
   document.body.classList.toggle("no-kinds", cfg.kind_symbols === false);
+  document.body.classList.toggle("no-pop", cfg.pop_open === false || !cfg.anim_fps);
   setTheme(new URLSearchParams(location.search).get("theme") || cfg.theme, cfg.theme_main, cfg.theme_accent);
   if (cfg.fill_window !== applyCfg.fill) { applyCfg.fill = cfg.fill_window; fit(); }
   if (cfg.detail_range && cfg.detail_range !== applyCfg.range) detailRange = applyCfg.range = cfg.detail_range;
@@ -1112,7 +1140,14 @@ function setTheme(name, main, accent) {
   const theme = THEMES.includes(name) ? name : "blue";
   const key = theme === "custom" ? `custom ${main} ${accent}` : theme;
   if (themeKey === key) return;
+  const fade = themeKey !== null && themeKey.split(" ")[0] !== theme && cfg.theme_fade !== false && cfg.anim_fps && typeof document.startViewTransition === "function";
   themeKey = key;
+  if (fade) return void document.startViewTransition(() => paintTheme(theme, main, accent));
+  paintTheme(theme, main, accent);
+}
+
+// -= Write a palette onto the page =-
+function paintTheme(theme, main, accent) {
   const root = document.documentElement;
   for (const v of themeVars) root.style.removeProperty(v);
   themeVars = [];
@@ -1167,6 +1202,47 @@ async function boot() {
   }
   await new Promise((r) => setTimeout(r, 400));
   $("#boot").classList.add("done");
+  powerOn();
+}
+
+// -= Panels flicker on one after another, then the dials sweep =-
+const POWER_STEP = 70, POWER_WAIT = 250;
+function powerOn() {
+  const panels = [...document.querySelectorAll("#screen .panel")];
+  if (cfg.power_on !== false && cfg.anim_fps) {
+    panels.forEach((p, i) => {
+      p.style.setProperty("--pd", `${POWER_WAIT + i * POWER_STEP}ms`);
+      p.classList.add("power-on");
+      setTimeout(() => p.classList.remove("power-on"), POWER_WAIT + i * POWER_STEP + 700);
+    });
+  }
+  const at = cfg.power_on !== false && cfg.anim_fps ? POWER_WAIT + Math.max(0, panels.indexOf($("#cpu"))) * POWER_STEP + 200 : 0;
+  sweepGauges(at);
+}
+
+// -= Flash a header label so a key press shows where it went =-
+function pressFlash(el) {
+  if (!el || cfg.key_flash === false || !cfg.anim_fps) return;
+  el.classList.remove("pressed");
+  void el.offsetWidth;
+  el.classList.add("pressed");
+}
+
+// -= Close an overlay, folding it to a line when pop-outs animate =-
+function shut(el) {
+  if (!el.classList.contains("open")) return;
+  el.classList.remove("open");
+  clearTimeout(el._shutT);
+  if (document.body.classList.contains("no-pop")) return;
+  el.classList.add("closing");
+  el._shutT = setTimeout(() => el.classList.remove("closing"), 220);
+}
+
+// -= Open an overlay, cancelling a close still on screen =-
+function unshut(el) {
+  clearTimeout(el._shutT);
+  el.classList.remove("closing");
+  el.classList.add("open");
 }
 
 
@@ -1212,6 +1288,8 @@ async function onKey(e) {
     if (e.key === "Enter" && e.target.tagName === "INPUT") saveSettings(false);
     return;
   }
+  const label = { s: "#set-btn", a: "#alert-btn", p: "#parsec-btn", v: "#ver" }[e.key.toLowerCase()];
+  if (label) pressFlash($(label));
   if (e.key === "s" || e.key === "S") return openSettings();
   if ((e.key === "r" || e.key === "R") && typeof detailOpen === "function" && detailOpen()) return cycleRange();
   if (e.key === "a" || e.key === "A") return openDetail("alerts");
@@ -1242,6 +1320,7 @@ for (const el of document.querySelectorAll(".picon")) {
   el.addEventListener("error", () => el.classList.remove("on"));
 }
 $(".p-fps").addEventListener("click", onFpsPick);
+for (const id of ["#set-btn", "#alert-btn", "#parsec-btn", "#ver"]) $(id).addEventListener("click", (e) => pressFlash(e.currentTarget));
 $("#update").addEventListener("click", onUpdateClick);
 $("#setup").addEventListener("click", onSetupClick);
 $("#ask-yes").addEventListener("click", () => onAsk(true));
