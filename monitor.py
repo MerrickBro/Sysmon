@@ -4036,7 +4036,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -4054,6 +4054,8 @@ class Handler(SimpleHTTPRequestHandler):
                         result = {"ok": True}
                     else:
                         result = STATE["lhm"].install_pawnio() if STATE.get("lhm") else {"ok": False, "error": "DEMO MODE"}
+                elif self.path.startswith("/api/uninstall"):
+                    result = start_uninstall()
                 elif self.path.startswith("/api/elevate"):
                     log("ADMIN RIGHTS ASKED FOR FROM THE SCREEN")
                     result = {"ok": bool(IS_WIN and not is_admin() and elevate())}
@@ -4792,6 +4794,19 @@ class Uninstaller:
         if self.frozen:
             self.sweep_files()
         return True
+
+
+# -= Open the uninstaller as its own program, so its questions outlive this window =-
+def start_uninstall(popen=subprocess.Popen, win=IS_WIN):
+    if not win:
+        return {"ok": False, "error": "WINDOWS ONLY"}
+    exe, argv = launch_line(argv=[])
+    log("UNINSTALL ASKED FOR FROM THE SCREEN")
+    try:
+        popen([exe] + argv + ["--uninstall"], cwd=str(APP_DIR), creationflags=0x00000008 | 0x00000200, close_fds=True, env=fresh_env() if FROZEN else None)
+    except OSError as err:
+        return {"ok": False, "error": str(err).upper()[:100]}
+    return {"ok": True}
 
 
 # --== MAIN ==--

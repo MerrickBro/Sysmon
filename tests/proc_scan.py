@@ -372,6 +372,10 @@ ran = []
 un.quiet = lambda args, secs=30: ran.append(args) or False
 un.unhook()
 assert ran[0][:4] == ["schtasks", "/Delete", "/TN", "MerrickBro Monitor"] and ran[1] == ["logman", "stop", "SysmonNet", "-ets"], ran
+calls = []
+assert monitor.start_uninstall(lambda args, **kw: calls.append(args), win=True) == {"ok": True}
+assert calls[0][-1] == "--uninstall" and "--no-admin" not in calls[0], calls
+assert monitor.start_uninstall(win=False)["ok"] is False
 print("VERSION WATCH OK", monitor.APP_VERSION)
 
 # --== SHARED DATA FOLDER ==--
