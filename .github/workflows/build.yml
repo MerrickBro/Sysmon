@@ -122,7 +122,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force pkg/Sysmon/tools | Out-Null
-          Copy-Item dist/Sysmon.exe, config.example.json, README.md, start.bat, autostart.bat, shortcut.bat, move.bat pkg/Sysmon/
+          Copy-Item dist/Sysmon.exe, config.example.json, README.md, start.bat, autostart.bat, shortcut.bat, move.bat, Uninstall.bat pkg/Sysmon/
           Copy-Item -Recurse assets pkg/Sysmon/assets
           Compress-Archive -Path pkg/Sysmon -DestinationPath Sysmon-windows.zip
 

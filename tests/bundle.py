@@ -94,4 +94,43 @@ assert (snap.get("fps") or {}).get("status") not in (None, "missing", "admin"), 
 assert "LibreHardwareMonitor.exe" not in left and "PresentMon.exe" not in left, "helpers outlived Sysmon"
 assert restarted, "the exe did not come back after a restart from settings"
 assert "Sysmon.exe" not in left, "Sysmon outlived its quit"
+
+
+# -= True when Windows lists PawnIO as installed =-
+def pawnio():
+    import winreg
+    for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO", 0, winreg.KEY_READ | view) as key:
+                for name in ("UninstallString", "QuietUninstallString"):
+                    try:
+                        print("PAWNIO", name, winreg.QueryValueEx(key, name)[0])
+                    except OSError:
+                        pass
+            return True
+        except OSError:
+            pass
+    return False
+
+
+assert "Uninstall.bat" in names, "Uninstall.bat missing from the zip"
+had = pawnio()
+(app / "my-notes.txt").write_text("not ours")
+subprocess.run(["schtasks", "/Create", "/TN", "MerrickBro Monitor", "/TR", str(app / "start.bat"), "/SC", "ONLOGON", "/RL", "HIGHEST", "/F"], capture_output=True)
+try:
+    done = subprocess.run([str(app / "Sysmon.exe"), "--uninstall", "--yes", "--purge", "--pawnio"], cwd=str(work), env=env, timeout=200)
+except subprocess.TimeoutExpired:
+    print((app / "sysmon.log").read_text(encoding="utf-8", errors="replace")[-3000:])
+    raise
+end = time.time() + 90
+while time.time() < end and (app / "Sysmon.exe").exists():
+    time.sleep(2)
+time.sleep(3)
+rest = sorted(str(p.relative_to(app)) for p in app.rglob("*")) if app.exists() else []
+task = subprocess.run(["schtasks", "/Query", "/TN", "MerrickBro Monitor"], capture_output=True).returncode
+print("UNINSTALL EXIT", done.returncode, "// LEFT IN FOLDER", rest, "// DATA", (work / "data").exists(), "// PAWNIO", had, "->", pawnio(), "// TASK QUERY", task)
+assert rest == ["my-notes.txt"], f"the uninstaller left or took the wrong files: {rest}"
+assert not (work / "data").exists(), "settings were not deleted"
+assert task != 0, "the logon task is still there"
+assert not pawnio(), "PawnIO is still installed"
 print("FRESH UNZIP OK")

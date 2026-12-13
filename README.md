@@ -38,6 +38,8 @@ Nothing else to install. No Python, and LibreHardwareMonitor and PresentMon come
 
 Every update to `main` publishes a new release automatically. Versions read `vFEATURE.FIX` after the first number: a new feature raises the middle number (`v2.1.0`), a fix raises the last (`v2.1.1`). The middle number lives in the `VERSION` file; the build counts the fixes since it last changed.
 
+**Uninstall.** Run `Uninstall.bat` (or `Sysmon.exe --uninstall`). It asks first, then closes Sysmon and removes its logon task, desktop shortcut and program files. Two more questions, both defaulting to No: delete your settings and history, and remove the PawnIO driver (other hardware tools use it too). Files of your own in the folder are left alone. `--uninstall --yes [--purge] [--pawnio]` runs it without questions.
+
 The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 
 ## --== Run from source ==--
