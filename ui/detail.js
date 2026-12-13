@@ -207,11 +207,11 @@ function diskHealth(h) {
   };
 }
 
-// -= Used space card, zoomed so small changes show =-
+// -= Used space card =-
 function diskSpace(s, arg) {
   const d = (s.disks || []).find((x) => x.mount.slice(0, 2) === arg);
   return {
-    k: "USED SPACE", wrap: true, key: `disk.${arg}.used`, zoom: GB, fmt: (v) => gb(v), c: "--warn",
+    k: "USED SPACE", wrap: true, key: `disk.${arg}.used`, zoom: GB, full: d?.total, fmt: (v) => gb(v), c: "--warn",
     now: d ? `${fix(d.pct)}%  ${bytes(d.used)} / ${bytes(d.total)}` : "-",
     mm: d ? `FREE ${bytes(d.total - d.used)} // CHANGE ${delta(long[`disk.${arg}.used`])}` : "",
     meter: d?.pct,
@@ -247,12 +247,12 @@ function ramSpec(s) {
       info: (s.procs?.growers || []).slice(0, 4).map((g) => [title(g.name), `+${bytes(g.grew)} // ${bytes(g.per_h)}/H`, g.grew >= 512 * MB ? "hot" : "warn"]) },
     cards: [
       { k: "LOAD", key: "ram.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
-      { k: "IN USE", key: "ram.used", zoom: GB, fmt: (v) => gb(v), c: "--ok",
+      { k: "IN USE", key: "ram.used", zoom: GB, full: total, fmt: (v) => gb(v), c: "--ok",
         mm: `FREE ${gb(r.free)}` },
-      { k: "PAGE FILE", key: "ram.swap", zoom: GB / 4, fmt: (v) => gb(v), c: "--up",
+      { k: "PAGE FILE", key: "ram.swap", zoom: GB / 4, full: r.swap_total, fmt: (v) => gb(v), c: "--up",
         now: r.swap_total ? `${fix(r.swap_used / GB, 1)}/${gb(r.swap_total)}` : "-",
         meter: r.swap_total ? (r.swap_used / r.swap_total) * 100 : null },
-      { k: "COMMIT", key: "ram.commit", zoom: GB, fmt: (v) => gb(v), c: r.commit_pct >= (cfg.alerts?.commit || 90) ? "--hot" : "--warn",
+      { k: "COMMIT", key: "ram.commit", zoom: GB, full: r.commit_total, fmt: (v) => gb(v), c: r.commit_pct >= (cfg.alerts?.commit || 90) ? "--hot" : "--warn",
         now: r.commit_total ? `${gb(r.commit_total - r.commit_used)} LEFT` : "-",
         meter: r.commit_total ? r.commit_pct : null },
       { k: `MEMORY MAP // ${r.procs || "-"} PROCS`, map: { list: all, used: r.used, total, cpu: Object.fromEntries((s.cpu?.users || []).map((u) => [u.name, u.pct])), still: s.procs?.suspended || [] }, wide: true },
@@ -476,7 +476,8 @@ function drawDetailCards() {
     if (!card.key || hi == null) return;
     const live = detailRange === "10m" || detailRange === "1m";
     let base = 0, top = card.max || Math.max(1, hi * 1.15);
-    if (card.zoom) {
+    if (card.full && cfg.graph_scale !== "zoom") top = Math.max(card.full, hi);
+    else if (card.zoom) {
       const pad = Math.max((hi - lo) * 0.25, card.zoom / 2);
       base = Math.max(0, lo - pad);
       top = hi + pad - base;

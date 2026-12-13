@@ -112,6 +112,7 @@ Settings live in `config.json`. Copy `config.example.json` to `config.json` and 
 | `group_helpers` | Count helper processes under the app that launched them, as Task Manager does (default on). Off lists every exe under its own name. |
 | `split_services`, `service_min_mb` | Split Host Process into its Windows services; a service gets its own row once it uses `service_min_mb` (default on, 8). Off shows one protected Host Process row. |
 | `hover_card`, `hover_ms` | The details card when hovering a program, and how long to hover before it opens (default on, 250). |
+| `graph_scale` | How the "X of Y" popout graphs are drawn (RAM IN USE, PAGE FILE, COMMIT, drive USED SPACE). `full` (default) runs from 0 to the real maximum, so the height of the line matches the X/Y number. `zoom` shows a narrow window around the recent values so small changes stand out. |
 | `detail_range` | Graph range a popout starts on: `1m`, `10m`, `30m`, `1h`, `6h`, `12h`, `24h` or `7d` (default `1m`). |
 | `fps_source`, `fps_switch_s` | What the FPS counter follows on AUTO. `games` picks focused game, then any game, then the focused app, then OBS, and switches once a better pick has held for `fps_switch_s` seconds (default 2). `focus` follows the last focused window that is presenting frames and keeps it while focus sits on something that presents none. |
 | `parsec_s` | Seconds between Parsec friend checks (default 30, minimum 10). |
