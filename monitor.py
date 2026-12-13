@@ -4667,9 +4667,10 @@ class Uninstaller:
 
     # -= Run a command quietly; True when it ended with code 0 =-
     @staticmethod
-    def quiet(args, secs=120):
+    def quiet(args, secs=30):
         try:
-            return subprocess.run(args, capture_output=True, timeout=secs, creationflags=0x08000000 if IS_WIN else 0).returncode == 0
+            off = subprocess.DEVNULL
+            return subprocess.run(args, stdin=off, stdout=off, stderr=off, timeout=secs, creationflags=0x08000000 if IS_WIN else 0).returncode == 0
         except (OSError, subprocess.SubprocessError):
             return False
 
@@ -4737,7 +4738,7 @@ class Uninstaller:
         cmd = self.pawnio_command()
         log(f"UNINSTALL: PawnIO command {cmd}")
         if cmd:
-            self.quiet(cmd, 180)
+            self.quiet(cmd, 120)
             for _ in range(20):
                 if not pawnio_installed():
                     break
@@ -4771,8 +4772,11 @@ class Uninstaller:
             pawnio = pawnio_installed() and self.ask("Also remove the PawnIO sensor driver?\n\nOther hardware tools (LibreHardwareMonitor, FanControl and others) use it too. If unsure, answer No.", True)
         log(f"UNINSTALL: started (settings {'deleted' if purge else 'kept'}, PawnIO {'removed' if pawnio else 'kept'})")
         replace_running()
+        log("UNINSTALL: old copy closed")
         self.stop_tools()
+        log("UNINSTALL: tools stopped")
         self.unhook()
+        log("UNINSTALL: hooks removed")
         if pawnio and pawnio_installed():
             self.remove_pawnio()
         if purge:
@@ -4839,8 +4843,8 @@ def main():
     if args.uninstall:
         if IS_WIN:
             Uninstaller().run(args.yes, args.purge, args.pawnio)
-        else:
-            print("> UNINSTALL IS FOR WINDOWS")
+            os._exit(0)
+        print("> UNINSTALL IS FOR WINDOWS")
         return
     replace_running()
     if not args.demo:

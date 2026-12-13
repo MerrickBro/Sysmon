@@ -117,7 +117,11 @@ assert "Uninstall.bat" in names, "Uninstall.bat missing from the zip"
 had = pawnio()
 (app / "my-notes.txt").write_text("not ours")
 subprocess.run(["schtasks", "/Create", "/TN", "MerrickBro Monitor", "/TR", str(app / "start.bat"), "/SC", "ONLOGON", "/RL", "HIGHEST", "/F"], capture_output=True)
-done = subprocess.run([str(app / "Sysmon.exe"), "--uninstall", "--yes", "--purge", "--pawnio"], cwd=str(work), env=env, timeout=300)
+try:
+    done = subprocess.run([str(app / "Sysmon.exe"), "--uninstall", "--yes", "--purge", "--pawnio"], cwd=str(work), env=env, timeout=200)
+except subprocess.TimeoutExpired:
+    print((app / "sysmon.log").read_text(encoding="utf-8", errors="replace")[-3000:])
+    raise
 end = time.time() + 90
 while time.time() < end and (app / "Sysmon.exe").exists():
     time.sleep(2)
