@@ -149,8 +149,8 @@ function drawSmoke(t) {
     if (p.flash) {
       const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size);
       g.addColorStop(0, "rgba(255, 255, 255, 1)");
-      g.addColorStop(0.25, "rgba(224, 255, 244, 0.7)");
-      g.addColorStop(1, "rgba(176, 255, 224, 0)");
+      g.addColorStop(0.25, tint("--accent-rgb", 0.7));
+      g.addColorStop(1, tint("--accent-rgb", 0));
       ctx.globalAlpha = 1 - p.life / p.max;
       ctx.globalCompositeOperation = "lighter";
       ctx.shadowBlur = 0;

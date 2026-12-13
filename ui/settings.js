@@ -18,6 +18,7 @@ const SETTINGS = [
   ]],
   ["DISPLAY", [
     ["monitor", "MONITOR", "monitor"],
+    ["theme", "COLOR THEME", "choice", [["blue", "BLUE"], ["amber", "AMBER"], ["green", "GREEN"], ["white", "WHITE"]]],
     ["fullscreen", "FULLSCREEN", "bool"],
     ["on_top", "ALWAYS ON TOP", "bool"],
     ["tray", "TRAY ICON ONLY", "bool"],

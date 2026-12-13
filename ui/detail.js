@@ -519,7 +519,7 @@ function drawDetailCards() {
     }
     const shifted = data.map((v) => (v == null ? null : v - base));
     const fmt = (v) => card.fmt(v + base);
-    series(ctx, cv.width, cv.height, shifted, top, color(card.c), "rgba(176, 224, 255, 0.06)", span, live ? 1 : 2);
+    series(ctx, cv.width, cv.height, shifted, top, color(card.c), tint("--glow-rgb", 0.06), span, live ? 1 : 2);
     axis(ctx, cv.width, cv.height, top, fmt, base > 0);
     peakLabel(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), span, 20);
   });
@@ -630,7 +630,7 @@ function paintMap(ctx, cv) {
   const t = performance.now() / 1000, dt = Math.min(0.25, t - (st.last || t)), fade = Math.exp(-dt / 0.22);
   st.last = t;
   ctx.lineWidth = 1;
-  ctx.strokeStyle = "rgba(176, 224, 255, 0.12)";
+  ctx.strokeStyle = tint("--glow-rgb", 0.12);
   for (let i = 0; i < n; i++) {
     const x = ox + (i % cols) * step, y = Math.floor(i / cols) * step;
     const b = blocks[i];
@@ -678,7 +678,7 @@ function axis(ctx, w, h, top, fmt, floor = false) {
   ctx.font = canvasFont(18);
   ctx.textAlign = "left";
   ctx.fillStyle = color("--dim");
-  ctx.strokeStyle = "rgba(176, 224, 255, 0.18)";
+  ctx.strokeStyle = tint("--glow-rgb", 0.18);
   ctx.setLineDash([4, 6]);
   for (const f of [1, 0.5]) {
     const y = h - 3 - f * (h - 8);

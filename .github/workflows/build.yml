@@ -49,6 +49,8 @@ jobs:
         run: python tests/versions.py
       - name: Drive fill test
         run: python tests/drive_fill.py
+      - name: Themes test
+        run: python tests/themes.py
       - name: WebView2 memory report
         continue-on-error: true
         timeout-minutes: 10
