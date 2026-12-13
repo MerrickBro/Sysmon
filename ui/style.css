@@ -550,7 +550,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-grid .p-sub { color: var(--dim); font-size: 18px; margin: 22px 0 8px; }
 #d-grid .p-foot { margin-top: auto; padding-top: 14px; display: flex; gap: 24px; align-items: center; color: var(--dim); font-size: 18px; }
 #d-grid .p-foot .spacer { flex: 1; }
-#d-grid .v-list { overflow-y: auto; flex: 1; }
+#d-grid .t-head { flex: none; padding-right: 10px; }
+#d-grid .v-list { overflow-y: auto; flex: 1; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: 10px; }
 #d-grid .vr { display: grid; grid-template-columns: 180px 170px 1fr 260px; gap: 18px; padding: 9px 0; border-bottom: 1px dashed var(--frame); color: var(--muted); align-items: start; }
 #d-grid .vr.lh { color: var(--dim); font-size: 18px; border-bottom: 2px solid var(--frame); }
 #d-grid .vr span:first-child { color: var(--bright); }

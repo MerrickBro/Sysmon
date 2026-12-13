@@ -270,11 +270,15 @@ const detailOpen = () => !!detailKind;
 // -= Open detail for a panel =-
 function openDetail(kind, arg = null) {
   detailKind = [kind, arg];
+  verAsk = null;
   procsOrder = [];
   procFind = "";
   if (typeof uiLog === "function") uiLog("event", `OPEN ${kind}${arg ? ` ${arg}` : ""} range ${detailRange}`);
   $("#detail").classList.add("open");
-  $("#d-grid").innerHTML = "";
+  const box = $("#d-grid");
+  dropCanvases(box);
+  box.innerHTML = "";
+  box._html = "";
   sensorTime = 0;
   sizeEpoch++;
   renderDetail();
@@ -350,19 +354,34 @@ function renderRangeBar(log) {
   if (el._html !== html) { el.innerHTML = html; el._html = html; }
 }
 
-// -= Alert log table =-
+// -= Scrolling table for the log views: the list keeps its place while rows update =-
+function renderTable(kind, head, rows, empty, foot) {
+  const box = $("#d-grid");
+  box.dataset.layout = "log";
+  if (box._html !== kind) {
+    box.innerHTML = `<div class="t-head"></div><div class="v-list"></div><div class="p-foot"><span></span></div>`;
+    box._html = kind;
+  }
+  const [headEl, listEl, footEl] = box.children;
+  if (headEl._html !== head) { headEl.innerHTML = head; headEl._html = head; }
+  patchRows(listEl, rows.length ? rows : [`<div class="dim">${empty}</div>`]);
+  setText(footEl.firstElementChild, foot);
+}
+
+// -= Alert log table, every alert the backend keeps =-
 async function renderLog() {
+  const want = detailKind;
   if (Date.now() - alertAt > 2000) {
     alertAt = Date.now();
     try { alertCache = await (await fetch("/api/alerts", { cache: "no-store" })).json(); } catch {}
+    if (detailKind !== want) return;
   }
   const when = (t) => new Date(t * 1000).toLocaleString([], { weekday: "short", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).toUpperCase();
   const dur = (a, b) => { const m = Math.round((b - a) / 60); return m < 1 ? `${Math.max(1, Math.round(b - a))} S` : m < 60 ? `${m} MIN` : `${fix(m / 60, 1)} H`; };
-  const rows = alertCache.slice(0, 60).map((e) => `<div class="lr${e.end ? "" : " live"}"><span>${when(e.start)}</span><span>${e.name}</span><span>${fix(e.peak)}${e.unit}</span><span>${e.end ? dur(e.start, e.end) : "NOW"}</span><span>${e.app ? prog(e.app) : "-"}</span></div>`).join("");
-  const html = `<div class="lr lh"><span>WHEN</span><span>WHAT</span><span>PEAK</span><span>LASTED</span><span>RUNNING</span></div>` + (rows || '<div class="dim">NO ALERTS YET</div>');
-  const box = $("#d-grid");
-  box.dataset.layout = "log";
-  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+  const rows = alertCache.map((e) => `<div class="lr${e.end ? "" : " live"}"><span>${when(e.start)}</span><span>${esc(e.name)}</span><span>${fix(e.peak)}${esc(e.unit)}</span><span>${e.end ? dur(e.start, e.end) : "NOW"}</span><span>${e.app ? prog(e.app) : "-"}</span></div>`);
+  const live = alertCache.filter((e) => !e.end).length;
+  const foot = alertCache.length ? `${alertCache.length} ALERT${alertCache.length === 1 ? "" : "S"} // NEWEST FIRST${live ? ` // ${live} STILL ON` : ""} // SCROLL FOR OLDER` : "ALERTS STAY HERE AFTER THEY END";
+  renderTable("alerts", `<div class="lr lh"><span>WHEN</span><span>WHAT</span><span>PEAK</span><span>LASTED</span><span>RUNNING</span></div>`, rows, "NO ALERTS YET", foot);
 }
 
 // -= Parsec login form or host list =-
@@ -391,24 +410,29 @@ function renderParsec(p) {
 }
 
 // -= Releases with their changes; switch only where the build supports it =-
-let verCache = null, verAt = 0, verAsk = null;
+let verCache = null, verAt = 0, verAsk = null, verLoad = null;
 async function renderVersions() {
-  const box = $("#d-grid");
-  box.dataset.layout = "log";
+  const want = detailKind;
   if (!verCache || Date.now() - verAt > 60000) {
-    verAt = Date.now();
-    try { verCache = await (await fetch("/api/versions", { cache: "no-store" })).json(); } catch { verCache = { ok: false, error: "NO LINK", list: [] }; }
+    verLoad = verLoad || (async () => {
+      try { verCache = await (await fetch("/api/versions", { cache: "no-store" })).json(); } catch { verCache = { ok: false, error: "NO LINK", list: verCache?.list || [] }; }
+      verAt = Date.now();
+      verLoad = null;
+    })();
+    if (!verCache) renderTable("versions", VER_HEAD, [], "LOADING RELEASES...", "");
+    await verLoad;
+    if (detailKind !== want) return;
   }
   const v = verCache;
   const rows = (v.list || []).slice(0, 40).map((r) => {
     const act = r.running ? '<span class="ok">RUNNING</span>' : r.switch ? `<button data-switch="${esc(r.tag)}">${verAsk === r.tag ? "[ SURE? RESTARTS ]" : "[ SWITCH ]"}</button>` : "<span></span>";
-    const notes = r.notes.length ? r.notes.map((n) => `<div>${esc(n.toUpperCase())}</div>`).join("") : '<div class="dim">NO NOTES</div>';
+    const notes = (r.notes || []).length ? r.notes.map((n) => `<div>${esc(n.toUpperCase())}</div>`).join("") : '<div class="dim">NO NOTES</div>';
     return `<div class="vr${r.running ? " here" : ""}"><span>${esc(r.tag.toUpperCase())}</span><span>${esc(r.date)}</span><span class="vn">${notes}</span>${act}</div>`;
-  }).join("");
+  });
   const foot = v.hold ? `HELD AT ${esc(v.hold.toUpperCase())} // AUTO UPDATE PAUSED UNTIL YOU SWITCH TO THE NEWEST OR UPDATE` : v.exe ? "SWITCH WORKS FOR V2.11.0 AND NEWER, WHICH CAN ALL SWITCH BACK" : "SWITCHING NEEDS THE SYSMON.EXE BUILD";
-  const html = `<div class="vr lh"><span>VERSION</span><span>DATE</span><span>CHANGES</span><span></span></div><div class="v-list">${rows || `<div class="dim">${v.error ? `CAN'T REACH GITHUB // ${esc(v.error)}` : "NO RELEASES"}</div>`}</div><div class="p-foot"><span>${foot}</span></div>`;
-  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+  renderTable("versions", VER_HEAD, rows, v.error ? `CAN'T REACH GITHUB // ${esc(v.error)}` : "NO RELEASES", foot);
 }
+const VER_HEAD = `<div class="vr lh"><span>VERSION</span><span>DATE</span><span>CHANGES</span><span></span></div>`;
 
 // -= First click asks, second switches =-
 async function versionAct(tag) {
@@ -458,12 +482,16 @@ async function renderDetail() {
     $("#d-sens").innerHTML = ""; $("#d-sens")._html = "";
     return spec.custom ? spec.custom() : renderLog();
   }
+  const want = detailKind;
   await loadHistory();
+  if (detailKind !== want) return;
 
   const box = $("#d-grid");
   box.dataset.layout = spec.layout || "";
   if (box._html) { box.innerHTML = ""; box._html = ""; }
+  renderDetailProcs(spec.procs);
   if (box.children.length !== spec.cards.length) {
+    dropCanvases(box);
     box.innerHTML = spec.cards.map((c) => `<div class="d-card${c.wide ? " wide" : ""}${c.span === 2 ? " span2" : ""}${c.wrap ? " wrap" : ""}"><div class="d-top"><span class="k"></span><span class="d-mm"></span><span class="d-now"></span></div><div class="bar d-meter"><i></i></div><div class="graph-wrap"><canvas></canvas></div><div class="d-legend"></div></div>`).join("");
   }
   spec.cards.forEach((card, i) => {
@@ -482,11 +510,10 @@ async function renderDetail() {
   detailSpec = spec;
   drawDetailCards();
 
-  renderDetailProcs(spec.procs);
-
   const sens = $("#d-sens");
   if (spec.sensors) {
     await loadSensors();
+    if (detailKind !== want) return;
     const rows = sensorCache[spec.sensors] || [];
     const unit = (v) => (v == null ? "-" : String(v).replace(/\s+(%|°C)/, "$1"));
     const html = rows.map(([g, n, v]) => `<div><span>${g.toUpperCase()}</span><span>${n.toUpperCase()}</span><span>${unit(v)}</span></div>`).join("");
