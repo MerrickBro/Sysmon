@@ -392,6 +392,7 @@ class LhmHost:
 def elevate():
     try:
         args = subprocess.list2cmdline(sys.argv[1:])
+        os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
         return ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, args, str(APP_DIR), 1) > 32
     except (AttributeError, OSError):
         return False
@@ -3649,6 +3650,13 @@ AUTO = AutoProfile()
 
 
 # -= Start a fresh copy, which closes this one =-
+# -= Environment for a new copy of the exe, so it unpacks its own files instead of sharing ours =-
+def fresh_env(env=None):
+    env = {k: v for k, v in (os.environ if env is None else env).items() if not k.startswith(("_PYI_", "_MEIPASS"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
 def restart_app(why="RESTART REQUESTED FROM SETTINGS"):
     if FROZEN:
         args = [sys.executable]
@@ -3659,7 +3667,7 @@ def restart_app(why="RESTART REQUESTED FROM SETTINGS"):
     args += [a for a in sys.argv[1:]]
     log(why)
     flags = 0x00000008 | 0x00000200 if IS_WIN else 0
-    subprocess.Popen(args, cwd=str(APP_DIR), creationflags=flags, close_fds=True)
+    subprocess.Popen(args, cwd=str(APP_DIR), creationflags=flags, close_fds=True, env=fresh_env() if FROZEN else None)
 
 
 # --== AUTO UPDATE ==--

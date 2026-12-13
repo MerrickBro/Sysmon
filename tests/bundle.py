@@ -44,14 +44,46 @@ print(log[-6000:])
 print("OK", snap.get("ok"), "LHM", snap.get("lhm"), "FPS", (snap.get("fps") or {}).get("status"), "CPU", (snap.get("cpu") or {}).get("name"))
 cfg = app / "tools" / "LibreHardwareMonitor" / "LibreHardwareMonitor.config"
 print("LHM CONFIG", cfg.read_text(encoding="utf-8", errors="replace")[:1500] if cfg.exists() else "MISSING")
+
+
+# -= The page itself, which the exe serves from its unpacked files =-
+def page():
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:8790/", timeout=3) as res:
+            return res.status == 200 and b"SYSMON" in res.read()
+    except Exception:
+        return False
+
+
+restarted = False
+if snap.get("ok"):
+    with urllib.request.urlopen("http://127.0.0.1:8790/api/config", timeout=5) as res:
+        token = json.loads(res.read())["token"]
+    req = urllib.request.Request("http://127.0.0.1:8790/api/restart", data=b"{}", method="POST", headers={"Content-Type": "application/json", "X-Sysmon-Token": token})
+    urllib.request.urlopen(req, timeout=10).close()
+    try:
+        proc.wait(60)
+    except subprocess.TimeoutExpired:
+        print("RESTART: the first copy never left")
+    time.sleep(10)
+    end = time.time() + 90
+    while time.time() < end and not restarted:
+        restarted = bool(stats().get("ok")) and page()
+        time.sleep(3)
+    log = (app / "sysmon.log").read_text(encoding="utf-8", errors="replace")
+    print("RESTARTED", restarted, "// FIRST COPY EXIT", proc.poll())
+    print(log[-2500:])
 try:
     req = urllib.request.Request("http://127.0.0.1:8790/api/quit", data=b"", method="POST", headers={"X-Sysmon-Quit": "1"})
     urllib.request.urlopen(req, timeout=3).close()
-    proc.wait(15)
+    end = time.time() + 20
+    while time.time() < end and stats():
+        time.sleep(1)
 except Exception as err:
     print("QUIT", err)
+if proc.poll() is None:
     proc.kill()
-time.sleep(2)
+time.sleep(3)
 left = subprocess.run(["tasklist"], capture_output=True, text=True).stdout
 print("LHM STILL RUNNING", "LibreHardwareMonitor.exe" in left, "// PRESENTMON STILL RUNNING", "PresentMon.exe" in left)
 print("VERSION", (snap.get("app") or {}).get("version"), "SETUP", snap.get("setup"))
@@ -60,4 +92,6 @@ assert str((snap.get("app") or {}).get("version")).startswith("v"), f"the exe do
 assert snap.get("lhm"), "the bundled LibreHardwareMonitor never answered"
 assert (snap.get("fps") or {}).get("status") not in (None, "missing", "admin"), snap.get("fps")
 assert "LibreHardwareMonitor.exe" not in left and "PresentMon.exe" not in left, "helpers outlived Sysmon"
+assert restarted, "the exe did not come back after a restart from settings"
+assert "Sysmon.exe" not in left, "Sysmon outlived its quit"
 print("FRESH UNZIP OK")

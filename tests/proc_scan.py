@@ -360,6 +360,7 @@ def broken():
     raise OSError("offline")
 got = watch.now(True, fetch=broken, exe=True)
 assert got == {"ok": False, "error": "OSError offline"}, got
+assert monitor.fresh_env({"_PYI_APPLICATION_HOME_DIR": "x", "_MEIPASS2": "y", "PATH": "p"}) == {"PATH": "p", "PYINSTALLER_RESET_ENVIRONMENT": "1"}
 print("VERSION WATCH OK", monitor.APP_VERSION)
 
 # --== SHARED DATA FOLDER ==--
