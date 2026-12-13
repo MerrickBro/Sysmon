@@ -79,7 +79,7 @@ jobs:
           Write-Host "LHM $($lhm.tag_name)"
           Write-Host $lhm.body
           $lhm.assets | ForEach-Object { Write-Host "LHM ASSET $($_.name)" }
-          $zip = $lhm.assets | Where-Object { $_.name -match '\.zip$' } | Sort-Object { $_.name -notmatch 'net472' } | Select-Object -First 1
+          $zip = $lhm.assets | Where-Object { $_.name -eq 'LibreHardwareMonitor.zip' } | Select-Object -First 1
           if (-not $zip) { throw "no LibreHardwareMonitor zip in $($lhm.tag_name)" }
           Invoke-WebRequest $zip.browser_download_url -OutFile lhm.zip
           Expand-Archive lhm.zip -DestinationPath pkg/Sysmon/tools/LibreHardwareMonitor
@@ -96,8 +96,15 @@ jobs:
           ) | Set-Content pkg/Sysmon/tools/THIRD-PARTY.txt
           Invoke-WebRequest "https://raw.githubusercontent.com/GameTechDev/PresentMon/$($pm.tag_name)/LICENSE.txt" -OutFile pkg/Sysmon/tools/PresentMon-LICENSE.txt
           Invoke-WebRequest "https://raw.githubusercontent.com/LibreHardwareMonitor/LibreHardwareMonitor/master/LICENSE" -OutFile pkg/Sysmon/tools/LibreHardwareMonitor-LICENSE.txt
-          Write-Host "--- LHM settings keys ---"
-          (Invoke-WebRequest "https://raw.githubusercontent.com/LibreHardwareMonitor/LibreHardwareMonitor/master/LibreHardwareMonitor/UI/MainForm.cs").Content -split "`n" | Select-String -Pattern 'new UserOption\(|listenerPort|listenerIp|\.config|PawnIO' | ForEach-Object { Write-Host $_.Line.Trim() }
+          Write-Host "--- LHM source lines ---"
+          $tree = gh api "repos/LibreHardwareMonitor/LibreHardwareMonitor/git/trees/$($lhm.tag_name)?recursive=1" | ConvertFrom-Json
+          $files = $tree.tree | Where-Object { $_.path -match '(MainForm|Program|PersistentSettings|HttpServer|PawnIo|Startup)[^/]*\.cs$' }
+          foreach ($f in $files) {
+            Write-Host "FILE $($f.path)"
+            try {
+              (Invoke-WebRequest "https://raw.githubusercontent.com/LibreHardwareMonitor/LibreHardwareMonitor/$($lhm.tag_name)/$($f.path)").Content -split "`n" | Select-String -Pattern 'new UserOption\(|listenerPort|listenerIp|\.config"|PawnI[oO]|MessageBox|authenticat|Prefixes' | ForEach-Object { Write-Host "  $($_.LineNumber): $($_.Line.Trim())" }
+            } catch { Write-Host "  could not read" }
+          }
 
       - name: Package
         shell: pwsh
