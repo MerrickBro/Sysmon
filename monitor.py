@@ -338,8 +338,8 @@ class LhmHost:
             req = urllib.request.Request(self.PAWNIO, headers={"User-Agent": "Sysmon"})
             with urllib.request.urlopen(req, timeout=30) as res, open(path, "wb") as out:
                 shutil.copyfileobj(res, out)
-            sig = subprocess.run(["powershell", "-NoProfile", "-Command", "$s = Get-AuthenticodeSignature -LiteralPath $args[0]; \"$($s.Status)|$($s.SignerCertificate.Subject)\"", str(path)],
-                                 capture_output=True, text=True, timeout=60, creationflags=0x08000000).stdout.strip()
+            sig = subprocess.run(["powershell", "-NoProfile", "-Command", "$s = Get-AuthenticodeSignature -LiteralPath $env:SYSMON_CHECK; \"$($s.Status)|$($s.SignerCertificate.Subject)\""],
+                                 capture_output=True, text=True, timeout=60, creationflags=0x08000000, env={**os.environ, "SYSMON_CHECK": str(path)}).stdout.strip()
             log(f"PAWNIO: downloaded {path.stat().st_size} bytes, signature {sig}")
             if not sig.startswith("Valid|"):
                 return {"ok": False, "error": "THE INSTALLER'S SIGNATURE IS NOT VALID"}
