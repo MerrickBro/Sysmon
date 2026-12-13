@@ -1047,7 +1047,7 @@ function onSetupClick() {
 // -= Apply settings that are not read on every frame =-
 function applyCfg() {
   document.body.classList.toggle("no-kinds", cfg.kind_symbols === false);
-  setTheme(cfg.theme);
+  setTheme(new URLSearchParams(location.search).get("theme") || cfg.theme);
   if (cfg.detail_range && cfg.detail_range !== applyCfg.range) detailRange = applyCfg.range = cfg.detail_range;
 }
 

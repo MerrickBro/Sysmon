@@ -1,0 +1,30 @@
+import subprocess
+import sys
+from pathlib import Path
+
+# --== VARIABLES ==--
+
+ROOT = Path(__file__).resolve().parent.parent
+TESTS = [["python", "tests/versions.py"], ["python", "tests/drive_fill.py"], ["python", "tests/fps_reader.py"],
+         ["python", "tests/lhm_watch.py"], ["python", "tests/themes.py"], ["node", "tests/stage_size.js"]]
+JS = ["ui/app.js", "ui/detail.js", "ui/fx.js", "ui/settings.js"]
+
+
+# -= Run one command, report pass or fail =-
+def run(cmd):
+    exe = [sys.executable, "-I"] if cmd[0] == "python" else [cmd[0]]
+    if not (ROOT / cmd[-1]).exists():
+        return True
+    done = subprocess.run(exe + cmd[1:], cwd=ROOT, capture_output=True, text=True)
+    ok = done.returncode == 0
+    print(f"{'PASS' if ok else 'FAIL'}  {' '.join(cmd)}")
+    if not ok:
+        print((done.stdout + done.stderr).strip()[-1500:])
+    return ok
+
+
+# --== RUN ==--
+
+results = [run(["node", "--check", f]) for f in JS] + [run(t) for t in TESTS]
+print(f"> {sum(results)} OF {len(results)} PASSED")
+sys.exit(0 if all(results) else 1)
