@@ -438,7 +438,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .s-prof.on .t::before { content: "> "; }
 .s-note { font-size: 18px; line-height: 1.5; margin: 14px 0 0; }
 .s-slides { margin-top: 14px; }
-.s-slides + .s-note + .s-rows { margin-top: 8px; }
+.s-slides + .s-note + .s-rows { margin-top: 8px; grid-template-columns: 0.8fr 1fr 1.35fr; column-gap: 50px; }
+#settings .s-slides + .s-note + .s-rows select { width: auto; }
 .s-slides .s-k { width: 250px; flex: none; }
 .s-slides .s-row, .s-slides + .s-note + .s-rows .s-row { min-height: 52px; }
 .s-val { width: 130px; flex: none; text-align: right; color: var(--text); }

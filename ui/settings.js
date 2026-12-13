@@ -13,8 +13,8 @@ let customValues = null;
 const SETTINGS = [
   ["PROFILE", [
     ["auto_profile", "AUTO PROFILE", "bool"],
-    ["auto_profile_to", "AUTO: DROP TO", "choice", [["minimal", "MINIMAL"], ["low", "LOW"], ["light", "LIGHT"]]],
-    ["auto_profile_on", "AUTO: WHEN", "choice", [["both", "GAME OR CPU THROTTLE"], ["game", "GAME RUNNING"], ["throttle", "CPU THROTTLING"]]],
+    ["auto_profile_to", "DROPS TO", "choice", [["minimal", "MINIMAL"], ["low", "LOW"], ["light", "LIGHT"]]],
+    ["auto_profile_on", "WHEN", "choice", [["both", "GAME OR CPU THROTTLE"], ["game", "GAME RUNNING"], ["throttle", "CPU THROTTLING"]]],
   ]],
   ["DISPLAY", [
     ["monitor", "MONITOR", "monitor"],
