@@ -24,6 +24,8 @@ const peak = { cpuClock: 5000, gpuClock: 2600, cpuFan: 2000, gpuFan: 2400 };
 const css = getComputedStyle(document.documentElement);
 const colorCache = {};
 const color = (name) => colorCache[name] || (colorCache[name] = css.getPropertyValue(name).trim());
+const tint = (name, a) => `rgba(${color(name)}, ${a})`;
+const THEMES = ["blue", "amber", "green", "white"];
 
 
 // --== HELPERS ==--
@@ -232,11 +234,11 @@ function driftGrid() {
 function sweep(ctx, w, h, t, period = 4000) {
   const x = Math.round(((t % period) / period) * w) + 0.5;
   const g = ctx.createLinearGradient(x - 40, 0, x, 0);
-  g.addColorStop(0, "rgba(176, 224, 255, 0)");
-  g.addColorStop(1, "rgba(176, 224, 255, 0.06)");
+  g.addColorStop(0, tint("--glow-rgb", 0));
+  g.addColorStop(1, tint("--glow-rgb", 0.06));
   ctx.fillStyle = g;
   ctx.fillRect(x - 40, 0, 40, h);
-  ctx.strokeStyle = "rgba(176, 224, 255, 0.25)";
+  ctx.strokeStyle = tint("--glow-rgb", 0.25);
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
 }
@@ -261,7 +263,7 @@ function fitCanvas(cv) {
 
 // -= Draw grid =-
 function grid(ctx, w, h, step) {
-  ctx.strokeStyle = "rgba(176, 224, 255, 0.07)";
+  ctx.strokeStyle = tint("--glow-rgb", 0.07);
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let x = w; x > 0; x -= step) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, h); }
@@ -366,7 +368,7 @@ function drawGraphs(hz) {
     fctx.beginPath(); fctx.moveTo(0, y); fctx.lineTo(fcv.width, y); fctx.stroke();
     fctx.setLineDash([]);
   }
-  series(fctx, fcv.width, fcv.height, hist.fps, fmax, color("--ok"), "rgba(176, 255, 224, 0.06)");
+  series(fctx, fcv.width, fcv.height, hist.fps, fmax, color("--ok"), tint("--accent-rgb", 0.06));
   peakLabel(fctx, fcv.width, fcv.height, hist.fps, fmax, (v) => `${fix(v)} FPS`, color("--ok"));
   sweep(fctx, fcv.width, fcv.height, performance.now(), 5000);
 
@@ -374,7 +376,7 @@ function drawGraphs(hz) {
     const cv = $(`#${id} .spark canvas`), ctx = fitCanvas(cv);
     ctx.clearRect(0, 0, cv.width, cv.height);
     grid(ctx, cv.width, cv.height, 16);
-    series(ctx, cv.width, cv.height, hist[id], 100, color("--text"), "rgba(176, 224, 255, 0.08)");
+    series(ctx, cv.width, cv.height, hist[id], 100, color("--text"), tint("--glow-rgb", 0.08));
     scaleText(ctx, "100% // 120S", 14, 2);
     sweep(ctx, cv.width, cv.height, performance.now() + (id === "gpu" ? 1500 : 0), 5000);
     const pk = Math.max(0, ...hist[id].filter((v) => v != null));
@@ -386,7 +388,7 @@ function drawGraphs(hz) {
   const nmax = Math.max(131072, ...hist.down, ...hist.up) * 1.1;
   nctx.clearRect(0, 0, ncv.width, ncv.height);
   grid(nctx, ncv.width, ncv.height, 16);
-  series(nctx, ncv.width, ncv.height, hist.down, nmax, color("--ok"), "rgba(176, 255, 224, 0.06)");
+  series(nctx, ncv.width, ncv.height, hist.down, nmax, color("--ok"), tint("--accent-rgb", 0.06));
   series(nctx, ncv.width, ncv.height, hist.up, nmax, color("--up"), null);
   nctx.setLineDash([6, 4]);
   series(nctx, ncv.width, ncv.height, hist.ping, pmax, "rgba(255, 224, 176, 0.7)", null);
@@ -1045,7 +1047,19 @@ function onSetupClick() {
 // -= Apply settings that are not read on every frame =-
 function applyCfg() {
   document.body.classList.toggle("no-kinds", cfg.kind_symbols === false);
+  setTheme(new URLSearchParams(location.search).get("theme") || cfg.theme);
   if (cfg.detail_range && cfg.detail_range !== applyCfg.range) detailRange = applyCfg.range = cfg.detail_range;
+}
+
+// -= Switch palette and redraw anything that cached a color =-
+function setTheme(name) {
+  const theme = THEMES.includes(name) ? name : "blue";
+  const root = document.documentElement;
+  if (root.dataset.theme === theme) return;
+  root.dataset.theme = theme;
+  for (const k in colorCache) delete colorCache[k];
+  document.querySelectorAll(".gauge line").forEach((l) => l.setAttribute("stroke", color("--track")));
+  for (const panel of gauges) panel._gLit = -1;
 }
 
 // -= Scale 1920x1080 stage to window =-
@@ -1068,7 +1082,7 @@ function fit() {
 
 // -= Boot screen =-
 async function boot() {
-  const steps = ["MOUNT 3270 FONT", "APPLY PALETTE B0E0FF", "LINK SENSOR BUS", "PROBE CPU / GPU",
+  const steps = ["MOUNT 3270 FONT", "APPLY PALETTE", "LINK SENSOR BUS", "PROBE CPU / GPU",
     "MAP MEMORY", "SNIFF NETWORK", "SCAN DRIVES", "DRAW PANELS"];
   const lines = ["> BOOTING MERRICKBRO SYSMON", "",
     ...steps.map((t) => `> ${t} `.padEnd(42, ".") + " "), "", "> ALL SYSTEMS NOMINAL"];

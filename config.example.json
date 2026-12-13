@@ -1,5 +1,6 @@
 {
   "monitor": 2,
+  "theme": "blue",
   "fullscreen": true,
   "on_top": false,
   "tray": true,

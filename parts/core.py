@@ -97,6 +97,7 @@ CONFIG_PATH = DATA_DIR / "config.json"
 DEFAULT_CONFIG = {
     "port": 8790,
     "refresh_ms": 500,
+    "theme": "blue",
     "anim_fps": 25,
     "fps_ms": 125,
     "smoke": True,
