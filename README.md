@@ -70,6 +70,7 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 
 - Color themes: Settings > Display > COLOR THEME picks BLUE (the default), AMBER, GREEN or WHITE. Saving switches the whole screen, graphs and pop-outs included, without a restart.
 - Fill the window: the panels stretch to fit wide and tall screens (up to 32:9 wide or 4:3 tall) instead of leaving black bars. Settings > Display > FILL THE WHOLE WINDOW turns it off for the fixed 16:9 layout.
+- Peak marks: the CPU and GPU dials keep one amber tick lit at the highest load of the last minute, so a short spike stays visible after it passes. Settings > Motion > PEAK MARK ON CPU / GPU DIALS turns it off.
 - Click the FPS panel for a graph per app drawing frames (top 5, with average and 1% low), plus the followed one. Per-app FPS is kept in history, so every range works.
 - Auto FPS source: a game you have focused, then any game, then the focused app, then OBS. Spotify, Discord, browsers, launchers, OBS and similar apps only count as games if nothing else is drawing frames. It switches only after the better choice holds for 2 seconds, and a game keeps its place through up to 5 seconds of no frames, such as a loading screen. FPS is timed from when each frame was presented, not when PresentMon reports it, so it stays steady when reports come in bursts. Click the app name to pin one instead.
 - Click CPU, GPU, RAM, NET or a drive for a full-screen detail view with graphs (min / max, opening on the last minute) and every LHM sensor for that part. Click or `Esc` to go back.

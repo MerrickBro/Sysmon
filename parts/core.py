@@ -106,6 +106,7 @@ DEFAULT_CONFIG = {
     "roll_numbers": False,
     "breathe": True,
     "spring_gauges": True,
+    "peak_ticks": True,
     "typewriter": True,
     "haze": True,
     "packet_flow": True,

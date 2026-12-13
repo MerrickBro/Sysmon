@@ -44,6 +44,7 @@ const SETTINGS = [
     ["roll_numbers", "ROLLING NUMBERS (CPU COST)", "bool"],
     ["breathe", "BREATHING BORDERS", "bool"],
     ["spring_gauges", "SPRINGY GAUGES", "bool"],
+    ["peak_ticks", "PEAK MARK ON CPU / GPU DIALS", "bool"],
     ["typewriter", "TYPEWRITER NAMES", "bool"],
     ["haze", "HEAT HAZE", "bool"],
     ["packet_flow", "NET PACKET FLOW", "bool"],
