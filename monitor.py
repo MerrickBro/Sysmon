@@ -1724,10 +1724,15 @@ class FpsReader:
                "epicgameslauncher.exe", "battle.net.exe", "riotclientux.exe", "epicwebhelper.exe", "lghub.exe", "icue.exe"}
 
     WINDOW = 1000
+    LAG = 0.25
+    HOLD = 5.0
+    KEEP = 6.0
 
     def __init__(self, exe):
         self.exe = exe
         self.frames = {}
+        self.clock = 0.0
+        self.clock_wall = 0.0
         self.names = {}
         self.lock = threading.Lock()
         self.status = "off"
@@ -1794,32 +1799,61 @@ class FpsReader:
         self.status = "on"
         reader = csv.reader(proc.stdout)
         header = None
+        with self.lock:
+            self.frames.clear()
+            self.clock, self.clock_wall = 0.0, time.time()
         for row in reader:
             if not row:
                 continue
             if header is None or row[0].lower() == "application":
                 header = [h.strip().lower() for h in row]
                 continue
-            rec = dict(zip(header, row))
-            ms = num(rec.get("msbetweenpresents"))
-            app = rec.get("application", "?")
+            self.feed(dict(zip(header, row)))
+        self.status = "exited"
+        err = (proc.stderr.read() or "").strip().replace("\n", " | ")
+        log(f"PRESENTMON EXITED ({proc.wait()}): {err[:300]}")
+
+    # -= One PresentMon row, filed by when the frame was presented, not when the row arrived =-
+    def feed(self, rec, now=None):
+        now = time.time() if now is None else now
+        t, ms = num(rec.get("timeinseconds")), num(rec.get("msbetweenpresents"))
+        app = rec.get("application", "?")
+        with self.lock:
+            if t is None:
+                t = self.clock + max(0.0, now - self.clock_wall) if self.clock_wall else 0.0
+            if t > self.clock:
+                self.clock, self.clock_wall = t, now
             if not ms or ms <= 0 or app.lower() in ("dwm.exe", "explorer.exe"):
-                continue
+                return
             try:
                 pid = int(rec.get("processid") or 0)
             except ValueError:
                 pid = 0
-            now = time.time()
-            with self.lock:
-                self.names[pid] = app
-                key = (pid, rec.get("swapchainaddress", ""))
-                q = self.frames.setdefault(key, deque())
-                q.append((now, ms))
-                while len(q) > 2000 or (q and now - q[0][0] > 2.0):
-                    q.popleft()
-        self.status = "exited"
-        err = (proc.stderr.read() or "").strip().replace("\n", " | ")
-        log(f"PRESENTMON EXITED ({proc.wait()}): {err[:300]}")
+            self.names[pid] = app
+            q = self.frames.setdefault((pid, rec.get("swapchainaddress", "")), deque())
+            q.append((t, ms))
+            while len(q) > 4000 or (q and self.clock - q[0][0] > self.KEEP):
+                q.popleft()
+
+    # -= Present-time clock: rows come in batches, so time only moves on by itself after a second of silence =-
+    def now_pm(self, now):
+        return self.clock + max(0.0, now - self.clock_wall - 1.0)
+
+    # -= FPS over the last second of present time, partial frames counted in part =-
+    def rate(self, q, ref):
+        start, frames, busy, newest = ref - self.WINDOW / 1000, 0.0, 0.0, None
+        for t, ms in reversed(q):
+            if t > ref:
+                continue
+            if t <= start:
+                break
+            part = min(ms, (t - start) * 1000)
+            frames += part / ms
+            busy += part
+            newest = t if newest is None else newest
+        if newest is None:
+            return 0.0
+        return frames * 1000 / max(busy + (ref - newest) * 1000, self.WINDOW)
 
     # -= Sysmon and its webview processes =-
     def own_pids(self):
@@ -1892,23 +1926,18 @@ class FpsReader:
                 self.focus_name = self.name_of(fg)
         counts = {}
         with self.lock:
+            pm = self.now_pm(now)
+            ref = pm - self.LAG
             for key, q in list(self.frames.items()):
-                while q and now - q[0][0] > 2.0:
+                while q and pm - q[0][0] > self.KEEP:
                     q.popleft()
                 if not q:
                     del self.frames[key]
                     continue
                 pid = key[0]
-                if pid in own:
+                if pid in own or pm - q[-1][0] > self.HOLD:
                     continue
-                total, n = 0.0, 0
-                for _, ms in reversed(q):
-                    total += ms
-                    n += 1
-                    if total >= self.WINDOW:
-                        break
-                fps = n * 1000 / max(total, self.WINDOW)
-                counts[pid] = max(counts.get(pid, 0), fps)
+                counts[pid] = max(counts.get(pid, 0), self.rate(q, ref))
             for pid in counts:
                 self.seen[pid] = (self.names.get(pid, "?"), now)
             live = {k[0] for k in self.frames}
@@ -1939,7 +1968,7 @@ class FpsReader:
     # -= Rank a candidate: focused game, any game, focused app, OBS, anything else =-
     def rank(self, pid, counts):
         name = self.seen[pid][0].lower()
-        game = name not in self.UI_APPS and counts[pid] >= 5
+        game = name not in self.UI_APPS and (counts[pid] >= 5 or name in self.games)
         focused = pid == self.focus
         tier = 4 if game and focused else 3 if game else 2 if focused else 1 if name == "obs64.exe" else 0
         return tier, counts[pid]

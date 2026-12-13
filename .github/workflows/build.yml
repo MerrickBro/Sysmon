@@ -41,6 +41,8 @@ jobs:
           python -c "import monitor; h = monitor.HangWatch(); p = h.scan(); print('HUNG PIDS', p); assert isinstance(p, set)"
       - name: Process scan test
         run: python tests/proc_scan.py
+      - name: FPS reader test
+        run: python tests/fps_reader.py
       - name: WebView2 memory report
         continue-on-error: true
         timeout-minutes: 10
