@@ -20,6 +20,7 @@ const SETTINGS = [
     ["monitor", "MONITOR", "monitor"],
     ["theme", "COLOR THEME", "choice", [["blue", "BLUE"], ["amber", "AMBER"], ["green", "GREEN"], ["white", "WHITE"]]],
     ["fullscreen", "FULLSCREEN", "bool"],
+    ["fill_window", "FILL THE WHOLE WINDOW (OFF = 16:9 WITH BARS)", "bool"],
     ["on_top", "ALWAYS ON TOP", "bool"],
     ["tray", "TRAY ICON ONLY", "bool"],
     ["hotkey", "MOVE HOTKEY", "text"],

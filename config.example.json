@@ -2,6 +2,7 @@
   "monitor": 2,
   "theme": "blue",
   "fullscreen": true,
+  "fill_window": true,
   "on_top": false,
   "tray": true,
   "refresh_ms": 500,

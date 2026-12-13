@@ -53,6 +53,8 @@ jobs:
         run: python tests/drive_fill.py
       - name: Themes test
         run: python tests/themes.py
+      - name: Stage size test
+        run: node tests/stage_size.js
 
       - name: Stamp version
         shell: pwsh
