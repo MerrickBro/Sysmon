@@ -369,10 +369,44 @@ with tempfile.TemporaryDirectory() as tmp:
     assert snap["note"]["title"] == "PROFILE: MAXIMUM"
     view = monitor.settings_view()
     assert view["profiles"]["keys"] == monitor.PROFILE_KEYS and view["config"]["profile_hotkey"] == "ctrl+alt+p"
+    auto = monitor.AUTO
+    game = {"ok": True, "procs": {"kinds": {"game.exe": "game", "chrome.exe": "app"}}, "cpu": {"throttle": False}}
+    hot = {"ok": True, "procs": {"kinds": {"chrome.exe": "app"}}, "cpu": {"throttle": True}}
+    idle = {"ok": True, "procs": {"kinds": {"chrome.exe": "app"}}, "cpu": {"throttle": False}}
+    monitor.CFG.update(dict(zip(monitor.PROFILE_KEYS, monitor.PROFILES[5][2])), fps_ms=600)
+    mine = monitor.profile_values(monitor.CFG)
+    auto.tick(game, 100), auto.tick(game, 200)
+    assert auto.saved is None and monitor.DEFAULT_CONFIG["auto_profile"] is False
+    monitor.CFG["auto_profile"] = True
+    auto.tick(game, 300), auto.tick(game, 303)
+    assert auto.saved is None
+    auto.tick(game, 306)
+    assert auto.saved and monitor.CFG["refresh_ms"] == 1000 and monitor.CFG["anim_fps"] == 10 and monitor.CFG["fps_ms"] == 600 and monitor.CFG["smoke"] is False and monitor.CFG["icons"]
+    assert monitor.STATE["note"]["title"] == "AUTO PROFILE: LOW" and monitor.STATE["note"]["sub"] == "GAME RUNNING"
+    assert monitor.settings_view()["config"]["refresh_ms"] == 250 and not monitor.CONFIG_PATH.read_text().count('"refresh_ms": 1000')
+    auto.tick(idle, 310), auto.tick(hot, 330), auto.tick(idle, 335), auto.tick(idle, 360)
+    assert auto.saved
+    auto.tick(idle, 366)
+    assert auto.saved is None and monitor.profile_values(monitor.CFG) == mine and monitor.STATE["note"]["title"] == "AUTO PROFILE OFF"
+    monitor.CFG["auto_profile_on"] = "throttle"
+    auto.tick(game, 400), auto.tick(game, 410)
+    assert auto.saved is None
+    auto.tick(hot, 420), auto.tick(hot, 426)
+    assert auto.saved and monitor.STATE["note"]["sub"] == "CPU THROTTLING"
+    assert monitor.save_settings({"anim_fps": 40})["changed"] == ["anim_fps"] and auto.saved is None and monitor.CFG["refresh_ms"] == 250 and monitor.CFG["anim_fps"] == 40
+    auto.tick(hot, 430), auto.tick(hot, 436)
+    assert auto.saved
+    monitor.CFG["auto_profile"] = False
+    auto.tick(hot, 437)
+    assert auto.saved is None and monitor.CFG["anim_fps"] == 40
+    monitor.CFG.update(dict(zip(monitor.PROFILE_KEYS, monitor.PROFILES[0][2])), auto_profile=True)
+    auto.tick(hot, 500), auto.tick(hot, 506)
+    assert auto.saved is None
 monitor.CONFIG_PATH = keep_path
 monitor.CFG.clear()
 monitor.CFG.update(keep_cfg)
 monitor.STATE.pop("note", None)
+monitor.AUTO.saved = None
 print("PROFILES OK")
 
 # --== LIVE SOCKET ==--

@@ -18,6 +18,9 @@
   "presentmon": "PresentMon.exe",
   "hotkey": "ctrl+alt+m",
   "profile_hotkey": "ctrl+alt+p",
+  "auto_profile": false,
+  "auto_profile_to": "low",
+  "auto_profile_on": "both",
   "ping_hosts": [
     "gateway",
     "1.1.1.1"
