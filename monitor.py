@@ -244,6 +244,28 @@ def fetch_lhm(url):
         return None
 
 
+# -= 0 when Windows trusts the file's signature, else the WinVerifyTrust error code =-
+def signature_error(path):
+    class Guid(ctypes.Structure):
+        _fields_ = [("a", ctypes.c_ulong), ("b", ctypes.c_ushort), ("c", ctypes.c_ushort), ("d", ctypes.c_ubyte * 8)]
+
+    class FileInfo(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("path", ctypes.c_wchar_p), ("handle", ctypes.c_void_p), ("subject", ctypes.c_void_p)]
+
+    class TrustData(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("policy", ctypes.c_void_p), ("sip", ctypes.c_void_p), ("ui", ctypes.c_ulong), ("revocation", ctypes.c_ulong),
+                    ("choice", ctypes.c_ulong), ("file", ctypes.POINTER(FileInfo)), ("action", ctypes.c_ulong), ("state", ctypes.c_void_p),
+                    ("url", ctypes.c_wchar_p), ("flags", ctypes.c_ulong), ("context", ctypes.c_ulong), ("settings", ctypes.c_void_p)]
+
+    try:
+        info = FileInfo(ctypes.sizeof(FileInfo), str(path), None, None)
+        data = TrustData(size=ctypes.sizeof(TrustData), ui=2, choice=1, file=ctypes.pointer(info))
+        verify = Guid(0x00AAC56B, 0xCD44, 0x11D0, (ctypes.c_ubyte * 8)(0x8C, 0xC2, 0x00, 0xC0, 0x4F, 0xC2, 0x95, 0xEE))
+        return ctypes.windll.wintrust.WinVerifyTrust(None, ctypes.byref(verify), ctypes.byref(data)) & 0xFFFFFFFF
+    except (AttributeError, OSError):
+        return 0xFFFFFFFF
+
+
 # -= True when the PawnIO driver, which LibreHardwareMonitor reads sensors through, is installed =-
 def pawnio_installed():
     if not IS_WIN:
@@ -338,10 +360,9 @@ class LhmHost:
             req = urllib.request.Request(self.PAWNIO, headers={"User-Agent": "Sysmon"})
             with urllib.request.urlopen(req, timeout=30) as res, open(path, "wb") as out:
                 shutil.copyfileobj(res, out)
-            sig = subprocess.run(["powershell", "-NoProfile", "-Command", "$s = Get-AuthenticodeSignature -LiteralPath $env:SYSMON_CHECK; \"$($s.Status)|$($s.SignerCertificate.Subject)\""],
-                                 capture_output=True, text=True, timeout=60, creationflags=0x08000000, env={**os.environ, "SYSMON_CHECK": str(path)}).stdout.strip()
-            log(f"PAWNIO: downloaded {path.stat().st_size} bytes, signature {sig}")
-            if not sig.startswith("Valid|"):
+            code = signature_error(path)
+            log(f"PAWNIO: downloaded {path.stat().st_size} bytes, signature {'valid' if code == 0 else f'error 0x{code:08X}'}")
+            if code:
                 return {"ok": False, "error": "THE INSTALLER'S SIGNATURE IS NOT VALID"}
             done = subprocess.run([str(path), "-install", "-silent"], timeout=180, creationflags=0x08000000)
             log(f"PAWNIO: installer exit code {done.returncode}, installed {pawnio_installed()}")

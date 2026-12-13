@@ -389,6 +389,11 @@ with tempfile.TemporaryDirectory() as tmp:
     off = monitor.LhmHost("http://192.168.1.9:8085/data.json", roots=(root,))
     assert off.run() == "not needed" and off.proc is None
     off.stop()
+if monitor.IS_WIN:
+    system = Path(os.environ["SystemRoot"]) / "System32"
+    assert monitor.signature_error(system / "ntdll.dll") == 0 or monitor.signature_error(system / "..\\explorer.exe") == 0, hex(monitor.signature_error(system / "..\\explorer.exe"))
+    assert monitor.signature_error(Path(monitor.__file__)) != 0
+    print("PAWNIO INSTALLED", monitor.pawnio_installed())
 assert monitor.DEFAULT_CONFIG["lhm_auto"] is True and "lhm_auto" in monitor.EDITABLE
 print("BUNDLED LHM OK")
 
