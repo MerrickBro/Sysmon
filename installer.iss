@@ -59,7 +59,7 @@ procedure StopOurs();
 var
   Code: Integer;
 begin
-  Exec('powershell.exe', '-NoProfile -Command "Get-Process | Where-Object { $_.Path -like ''' + ExpandConstant('{app}') + '\*'' } | Stop-Process -Force"',
+  Exec('powershell.exe', '-NoProfile -Command "Get-Process | Where-Object { $_.Path -like ''' + ExpandConstant('{app}') + '\*'' -and $_.Name -notlike ''unins*'' } | Stop-Process -Force"',
        '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
