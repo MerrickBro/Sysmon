@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import monitor
 import psutil
+from parts import core
 
 # --== NT PROCESS SCAN CHECK ==--
 
@@ -157,11 +158,11 @@ assert monitor.clean_value("fps_source", "focus", "games") == "focus" and monito
 assert monitor.clean_value("alerts", {"ram": 50}, monitor.DEFAULT_CONFIG["alerts"])["ping_loss"] == 25
 assert monitor.clean_value("hover_ms", 99999, 250) == 3000 and monitor.clean_value("parsec_s", 1, 30) == 10
 real = monitor.CONFIG_PATH
-monitor.CONFIG_PATH = Path(os.environ.get("TEMP", "/tmp")) / "sysmon-test-config.json"
+monitor.CONFIG_PATH = core.CONFIG_PATH = Path(os.environ.get("TEMP", "/tmp")) / "sysmon-test-config.json"
 monitor.CONFIG_PATH.write_text('{"alerts": {"ram": 80}, "icons": false}', encoding="utf-8")
 loaded = monitor.load_config()
 monitor.CONFIG_PATH.unlink()
-monitor.CONFIG_PATH = real
+monitor.CONFIG_PATH = core.CONFIG_PATH = real
 assert loaded["alerts"] == {**monitor.DEFAULT_CONFIG["alerts"], "ram": 80} and loaded["icons"] is False and loaded["hover_ms"] == 250, loaded["alerts"]
 
 fps = monitor.FpsReader("none.exe")
@@ -491,7 +492,7 @@ print("REPLACE RUNNING OK")
 import tempfile
 keep_cfg, keep_path = dict(monitor.CFG), monitor.CONFIG_PATH
 with tempfile.TemporaryDirectory() as tmp:
-    monitor.CONFIG_PATH = Path(tmp) / "config.json"
+    monitor.CONFIG_PATH = core.CONFIG_PATH = Path(tmp) / "config.json"
     monitor.CFG.update(json.loads(json.dumps(monitor.DEFAULT_CONFIG)))
     monitor.STATE.pop("note", None)
     assert all(len(p[2]) == len(monitor.PROFILE_KEYS) for p in monitor.PROFILES) and len(monitor.PROFILES) == 6
@@ -543,7 +544,7 @@ with tempfile.TemporaryDirectory() as tmp:
     monitor.CFG.update(dict(zip(monitor.PROFILE_KEYS, monitor.PROFILES[0][2])), auto_profile=True)
     auto.tick(hot, 500), auto.tick(hot, 506)
     assert auto.saved is None
-monitor.CONFIG_PATH = keep_path
+monitor.CONFIG_PATH = core.CONFIG_PATH = keep_path
 monitor.CFG.clear()
 monitor.CFG.update(keep_cfg)
 monitor.STATE.pop("note", None)

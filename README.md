@@ -17,6 +17,7 @@ Click a panel for its detail view:
 ## --== How it works ==--
 
 - `monitor.py` collects stats once a second and serves the page in `ui/` on `http://127.0.0.1:8790`.
+- The readers live in `parts/`: `core` (settings, paths, version), `hardware` (LibreHardwareMonitor, disk and GPU counters), `network`, `programs` (process table, names, per-program CPU, IO and RAM), `fps` and `apps` (OBS, Parsec). `monitor.py` keeps the collector, history, settings, server and window.
 - CPU load, RAM, network and drives come from `psutil` and always work.
 - Temperatures, clocks, fans, power and GPU stats come from **LibreHardwareMonitor**'s built-in web server (bundled in the release zip).
 - FPS comes from **PresentMon** (bundled in the release zip). It follows the focused window; when that window draws nothing (or Sysmon itself is focused) it keeps the last focused app, else the busiest one. Click the app name under the FPS number to pin it to any app that is drawing frames (or back to AUTO); a pinned app shows 0 while idle and goes back to auto 10 s after it stops.
