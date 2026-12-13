@@ -229,6 +229,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #ask div { display: flex; gap: 18px; justify-content: flex-end; }
 #ask button { font: inherit; font-size: 26px; color: var(--text); background: #05090e; border: 2px solid var(--frame); padding: 8px 18px; cursor: pointer; }
 #ask button:hover { color: var(--ok); border-color: var(--ok); }
+#ask.busy div { display: none; }
+#ask.busy small { margin-bottom: 0; }
 .p-proc .hung, .p-proc .hung span, #d-procs .pr.hung .n { color: var(--warn) !important; }
 .breath-glow { position: absolute; pointer-events: none; z-index: 4; opacity: 0; will-change: opacity; display: none; }
 .breath-glow.warn { display: block; border: 2px solid var(--warn); box-shadow: 0 0 22px -8px var(--warn); animation: breathGlow 2.6s ease-in-out infinite; }
