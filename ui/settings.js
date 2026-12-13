@@ -11,7 +11,11 @@ const SLIDERS = [
 ];
 let customValues = null;
 const SETTINGS = [
-  ["PROFILE", []],
+  ["PROFILE", [
+    ["auto_profile", "AUTO PROFILE", "bool"],
+    ["auto_profile_to", "AUTO: DROP TO", "choice", [["minimal", "MINIMAL"], ["low", "LOW"], ["light", "LIGHT"]]],
+    ["auto_profile_on", "AUTO: WHEN", "choice", [["both", "GAME OR CPU THROTTLE"], ["game", "GAME RUNNING"], ["throttle", "CPU THROTTLING"]]],
+  ]],
   ["DISPLAY", [
     ["monitor", "MONITOR", "monitor"],
     ["fullscreen", "FULLSCREEN", "bool"],
@@ -174,7 +178,7 @@ function profileHtml() {
   const row = (i, n, name, text) => `<button class="s-prof" data-profile="${i}"><span class="n">${n}</span><span class="t">${name}</span><span class="d">${text}</span></button>`;
   return `<div class="s-profs">${PROFILES.map(([name, text], i) => row(i, i + 1, name, text)).join("")}${row(-1, "*", "CUSTOM", "YOUR OWN MIX FROM THE SPEED, MOTION AND PROGRAMS TABS")}</div>
     <div class="s-rows s-slides">${SLIDERS.map(([key, name, lo, hi, step]) => `<label class="s-row"><span class="s-k">${name}</span><input type="range" data-slide="${key}" min="${lo}" max="${hi}" step="${step}"><span class="s-val"></span></label>`).join("")}</div>
-    <p class="s-note dim">A PROFILE SETS READING SPEED, ANIMATION FPS, FPS COUNTER SPEED, PROGRAM ICONS AND THE MOTION SWITCHES. PICK ONE OR DRAG A SLIDER, THEN SAVE. RIGHT IS ALWAYS FASTER AND BUSIER. ${String(settingsData.config.profile_hotkey || "").toUpperCase() || "THE PROFILE HOTKEY"} STEPS THROUGH THE PROFILES FROM ANYWHERE.</p>`;
+    <p class="s-note dim">PICK A PROFILE OR DRAG A SLIDER, THEN SAVE. RIGHT IS FASTER AND BUSIER. ${String(settingsData.config.profile_hotkey || "").toUpperCase() || "THE PROFILE HOTKEY"} STEPS THROUGH THE PROFILES FROM ANYWHERE. AUTO PROFILE GOES LIGHTER BY ITSELF AND COMES BACK AFTERWARDS.</p>`;
 }
 
 

@@ -125,6 +125,9 @@ DEFAULT_CONFIG = {
     "hotkey": "ctrl+alt+m",
     "profile_hotkey": "ctrl+alt+p",
     "profile_custom": [],
+    "auto_profile": False,
+    "auto_profile_to": "low",
+    "auto_profile_on": "both",
     "ping_hosts": ["gateway", "1.1.1.1"],
     "alerts": {"cpu_temp": 90, "gpu_temp": 85, "ram": 90, "commit": 90, "disk_full": 97, "ping_loss": 25},
     "temp_warn": {"cpu": 70, "gpu": 75},
@@ -3281,7 +3284,7 @@ class MemTrace:
 
 # --== SETTINGS ==--
 
-EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "profile_hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
+EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
             "hover_card", "hover_ms", "detail_range", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_frozen",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
@@ -3289,7 +3292,8 @@ EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "profile_hotkey
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "presentmon", "ping_hosts", "port"}
 LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16),
           "service_min_mb": (1, 500), "hover_ms": (0, 3000), "parsec_s": (10, 600), "fps_switch_s": (0, 30), "ping_loss": (0, 100)}
-CHOICES = {"detail_range": ("1m", "10m", "30m", "1h", "6h", "12h", "24h", "7d"), "fps_source": ("games", "focus")}
+CHOICES = {"detail_range": ("1m", "10m", "30m", "1h", "6h", "12h", "24h", "7d"), "fps_source": ("games", "focus"),
+           "auto_profile_to": ("minimal", "low", "light"), "auto_profile_on": ("both", "game", "throttle")}
 UI_KEYS = ("refresh_ms", "anim_fps", "fps_ms", "auto_update", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
            "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "show_throttle", "show_frozen")
 
@@ -3316,12 +3320,13 @@ def clean_value(key, value, default):
 # -= Current editable settings and what the screen needs =-
 def settings_view():
     mons = list_monitors()
-    return {"config": {k: CFG[k] for k in EDITABLE}, "restart": sorted(RESTART_KEYS), "profiles": {"keys": PROFILE_KEYS, "list": PROFILES},
+    return {"config": {k: AUTO.saved.get(k, CFG[k]) if AUTO.saved else CFG[k] for k in EDITABLE}, "restart": sorted(RESTART_KEYS), "profiles": {"keys": PROFILE_KEYS, "list": PROFILES},
             "monitors": [{"num": m["num"], "label": f"DISPLAY {m['num']}  {m['w']}x{m['h']}" + ("  PRIMARY" if m["primary"] else "")} for m in mons]}
 
 
 # -= Validate, apply live and write config.json =-
 def save_settings(data):
+    AUTO.release(quiet=True)
     changed = {}
     for key in EDITABLE:
         if key in data:
@@ -3379,6 +3384,7 @@ def notify_page(title, sub=""):
 
 # -= Step to the next profile; a custom mix is kept as the last stop of the ring =-
 def cycle_profile(step=1):
+    AUTO.release(quiet=True)
     at = profile_index(CFG)
     if at < 0:
         save_key("profile_custom", profile_values(CFG))
@@ -3390,6 +3396,69 @@ def cycle_profile(step=1):
     log(f"PROFILE {name}")
     notify_page(f"PROFILE: {name}", f"{at % len(ring) + 1} OF {len(ring)}")
     return name
+
+
+# -= Drops to a lighter profile while a game runs or the CPU throttles, in memory only =-
+class AutoProfile:
+    ENGAGE, RELEASE = 5, 30
+
+    def __init__(self):
+        self.saved, self.since, self.clear = None, None, None
+
+    # -= Why to go light right now, or None =-
+    @staticmethod
+    def reason(snap):
+        mode = CFG.get("auto_profile_on")
+        if mode != "throttle" and "game" in ((snap.get("procs") or {}).get("kinds") or {}).values():
+            return "GAME RUNNING"
+        if mode != "game" and (snap.get("cpu") or {}).get("throttle"):
+            return "CPU THROTTLING"
+        return None
+
+    # -= Called with every snapshot =-
+    def tick(self, snap, now=None):
+        now = time.time() if now is None else now
+        why = self.reason(snap) if CFG.get("auto_profile") and snap.get("ok", True) else None
+        if not CFG.get("auto_profile"):
+            return self.release()
+        if why and not self.saved:
+            self.since = self.since or now
+            if now - self.since >= self.ENGAGE:
+                self.engage(why)
+        elif why:
+            self.clear = None
+        elif self.saved:
+            self.clear = self.clear or now
+            if now - self.clear >= self.RELEASE:
+                self.release()
+        else:
+            self.since = None
+
+    # -= Apply the lighter profile without ever making a setting heavier =-
+    def engage(self, why):
+        name = str(CFG.get("auto_profile_to")).upper()
+        target = dict(zip(PROFILE_KEYS, next((p[2] for p in PROFILES if p[0] == name), PROFILES[1][2])))
+        light = {k: max(CFG[k], v) if k in ("refresh_ms", "fps_ms") else min(CFG[k], v) if k == "anim_fps" else bool(CFG[k] and v) for k, v in target.items()}
+        self.since = self.clear = None
+        if all(CFG[k] == v for k, v in light.items()):
+            return
+        self.saved = {k: CFG[k] for k in PROFILE_KEYS}
+        CFG.update(light)
+        log(f"AUTO PROFILE {name} ({why})")
+        notify_page(f"AUTO PROFILE: {name}", why)
+
+    # -= Put the user's own settings back =-
+    def release(self, quiet=False):
+        if not self.saved:
+            return
+        CFG.update(self.saved)
+        self.saved, self.since, self.clear = None, None, None
+        log("AUTO PROFILE OFF")
+        if not quiet:
+            notify_page("AUTO PROFILE OFF", "BACK TO YOUR SETTINGS")
+
+
+AUTO = AutoProfile()
 
 
 # -= Start a fresh copy, which closes this one =-
@@ -3565,6 +3634,7 @@ class VersionWatch:
 
 # -= Put the version block on a snapshot =-
 def add_app(snap):
+    AUTO.tick(snap)
     watch = STATE.get("version")
     if watch:
         snap["app"] = watch.view
