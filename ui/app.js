@@ -1048,6 +1048,7 @@ function onSetupClick() {
 function applyCfg() {
   document.body.classList.toggle("no-kinds", cfg.kind_symbols === false);
   setTheme(new URLSearchParams(location.search).get("theme") || cfg.theme);
+  if (cfg.fill_window !== applyCfg.fill) { applyCfg.fill = cfg.fill_window; fit(); }
   if (cfg.detail_range && cfg.detail_range !== applyCfg.range) detailRange = applyCfg.range = cfg.detail_range;
 }
 
@@ -1062,19 +1063,28 @@ function setTheme(name) {
   for (const panel of gauges) panel._gLit = -1;
 }
 
-// -= Scale 1920x1080 stage to window =-
+// -= Stage size and scale for a window: 1920x1080, stretched up to 32:9 wide or 4:3 tall when filling =-
+function stageSize(iw, ih, fill) {
+  const k = Math.min(iw / 1920, ih / 1080);
+  if (!fill) return { w: 1920, h: 1080, k };
+  return { w: Math.round(Math.min(3840, Math.max(1920, iw / k))), h: Math.round(Math.min(1440, Math.max(1080, ih / k))), k };
+}
+
+// -= Scale the stage to the window =-
 function fit() {
-  const k = Math.min(innerWidth / 1920, innerHeight / 1080);
-  const screen = $("#screen");
-  screen.style.transform = `scale(${k})`;
-  screen.style.left = `${(innerWidth - 1920 * k) / 2}px`;
-  screen.style.top = `${(innerHeight - 1080 * k) / 2}px`;
-  for (const id of ["#detail", "#settings"]) {
+  const { w, h, k } = stageSize(innerWidth, innerHeight, cfg.fill_window !== false);
+  const left = `${(innerWidth - w * k) / 2}px`, top = `${(innerHeight - h * k) / 2}px`;
+  for (const id of ["#screen", "#detail", "#settings"]) {
     const el = $(id);
+    el.style.width = `${w}px`;
+    el.style.height = `${h}px`;
     el.style.transform = `scale(${k})`;
-    el.style.left = screen.style.left;
-    el.style.top = screen.style.top;
+    el.style.left = left;
+    el.style.top = top;
   }
+  const fxc = $("#fx");
+  if (fxc.width !== w || fxc.height !== h) { fxc.width = w; fxc.height = h; fxc.style.width = `${w}px`; fxc.style.height = `${h}px`; }
+  sizeEpoch++;
 }
 
 

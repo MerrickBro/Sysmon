@@ -98,6 +98,7 @@ DEFAULT_CONFIG = {
     "port": 8790,
     "refresh_ms": 500,
     "theme": "blue",
+    "fill_window": True,
     "anim_fps": 25,
     "fps_ms": 125,
     "smoke": True,

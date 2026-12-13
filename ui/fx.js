@@ -18,7 +18,7 @@ function heat(v, warn, hot) {
 
 // -= Element box in stage pixels =-
 function stageBox(el) {
-  const s = $("#screen").getBoundingClientRect(), r = el.getBoundingClientRect(), k = s.width / 1920;
+  const s = $("#screen").getBoundingClientRect(), r = el.getBoundingClientRect(), k = s.width / $("#screen").offsetWidth;
   return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k };
 }
 
@@ -130,13 +130,13 @@ function drawSmoke(t) {
   const dt = Math.min(0.1, fx.last ? (t - fx.last) / 1000 : 0);
   fx.last = t;
   if (!fx.emit.length && !fx.parts.length) {
-    if (fx.drawn) fx.ctx.clearRect(0, 0, 1920, 1080);
+    if (fx.drawn) fx.ctx.clearRect(0, 0, fx.cv.width, fx.cv.height);
     fx.drawn = false;
     return;
   }
   spawn(dt);
   const ctx = fx.ctx;
-  ctx.clearRect(0, 0, 1920, 1080);
+  ctx.clearRect(0, 0, fx.cv.width, fx.cv.height);
   drawHaze(ctx, t);
   fx.parts = fx.parts.filter((p) => (p.life += dt) < p.max);
   for (const p of fx.parts) {
