@@ -988,6 +988,7 @@ const SETUP = {
   "server off": ["[ ! LHM WEB SERVER IS OFF ]", "IN LIBREHARDWAREMONITOR: OPTIONS > REMOTE WEB SERVER > RUN"],
   admin: ["[ ! NOT ADMIN ]", "WITHOUT ADMIN RIGHTS THERE IS NO FPS, NO PER-PROGRAM NETWORK AND NO TEMPERATURES."],
   error: ["[ ! LHM DID NOT START ]", "SEE SYSMON.LOG"],
+  "gave up": ["[ ! LHM KEEPS STOPPING ]", "SEE SYSMON.LOG"],
 };
 let askShown = false;
 function gotSetup(setup, linked) {
@@ -1131,6 +1132,7 @@ async function onKey(e) {
   if ((e.key === "r" || e.key === "R") && typeof detailOpen === "function" && detailOpen()) return cycleRange();
   if (e.key === "a" || e.key === "A") return openDetail("alerts");
   if (e.key === "p" || e.key === "P") return openDetail("parsec");
+  if (e.key === "v" || e.key === "V") return openDetail("versions");
   if (e.key === "Escape" && typeof detailOpen === "function" && detailOpen()) return closeDetail();
   const api = window.pywebview?.api;
   if (!api) return;

@@ -1251,7 +1251,7 @@ class Updater:
         due = time.time() + self.FIRST
         while True:
             time.sleep(15)
-            if not CFG.get("auto_update") or time.time() < due:
+            if not CFG.get("auto_update") or CFG.get("hold_version") or time.time() < due:
                 continue
             due = time.time() + self.EVERY
             try:
@@ -1268,9 +1268,9 @@ class Updater:
         return tuple(int(x) for x in m.groups()) if m else None
 
     # -= Tag, download link and checksum of a release newer than this build =-
-    def pick(self, release):
+    def pick(self, release, any_tag=False):
         tag, mine = self.number(release.get("tag_name")), self.number(self.version)
-        if not tag or not mine or tag <= mine or release.get("draft") or release.get("prerelease"):
+        if not tag or not mine or (tag <= mine and not any_tag) or release.get("draft") or release.get("prerelease"):
             return None
         for asset in release.get("assets") or []:
             url = asset.get("browser_download_url") or ""
@@ -1342,6 +1342,12 @@ class Updater:
         if not found:
             return False
         log(f"UPDATE FOUND {found['tag']} (running {self.version})")
+        if CFG.get("hold_version"):
+            save_key("hold_version", "")
+        return self.apply(found)
+
+    # -= Download, swap and restart into the given build =-
+    def apply(self, found):
         self.install(self.download(found))
         log(f"UPDATE INSTALLED {found['tag']}, restarting")
         win = WINDOW_API.get("win")
@@ -1353,6 +1359,88 @@ class Updater:
         time.sleep(6)
         restart_app("RESTART AFTER UPDATE")
         return True
+
+
+
+# --== VERSIONS ==--
+
+class Versions:
+    API = "https://api.github.com/repos/MerrickBro/Sysmon/releases?per_page=100"
+    FLOOR = (2, 11, 0)
+    CACHE = 600
+
+    def __init__(self, version=APP_VERSION, exe=FROZEN):
+        self.version, self.exe = version, exe
+        self.cache, self.at = [], 0.0
+
+    # -= Every release GitHub lists, newest first =-
+    def fetch(self):
+        req = urllib.request.Request(self.API, headers={"User-Agent": "Sysmon-updater", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=15) as res:
+            return json.loads(res.read())
+
+    # -= Change titles from GitHub's generated notes =-
+    @staticmethod
+    def notes(body):
+        out = []
+        for line in (body or "").splitlines():
+            line = line.strip()
+            if line.startswith(("* ", "- ")):
+                text = re.sub(r"\s+by @\S+\s+in\s+\S+$", "", line[2:]).strip()
+                text = re.sub(r"\s*\(#\d+\)$", "", text)
+                if text:
+                    out.append(text[:140])
+        return out[:12]
+
+    # -= Rows for the pop-out; switch only to builds that can switch back =-
+    def rows(self, releases):
+        mine = Updater.number(self.version)
+        up = Updater(version=self.version)
+        out = []
+        for rel in releases:
+            tag = Updater.number(rel.get("tag_name"))
+            if not tag or rel.get("draft") or rel.get("prerelease"):
+                continue
+            here = tag == mine
+            can = bool(self.exe and not here and tag >= self.FLOOR and up.pick(rel, any_tag=True))
+            out.append({"tag": rel["tag_name"], "date": (rel.get("published_at") or "")[:10], "notes": self.notes(rel.get("body")), "running": here, "switch": can})
+        out.sort(key=lambda r: Updater.number(r["tag"]), reverse=True)
+        return out
+
+    # -= Cached list for the page =-
+    def view(self, fetch=None, now=None):
+        now = now or time.time()
+        try:
+            if now - self.at > self.CACHE or not self.cache:
+                self.cache, self.at = (fetch or self.fetch)(), now
+            err = None
+        except Exception as e:
+            log(f"VERSION LIST FAILED: {type(e).__name__} {e}")
+            err = f"{type(e).__name__} {e}"[:120].upper()
+        return {"ok": err is None, "error": err, "running": self.version.split(" ")[0], "hold": CFG.get("hold_version") or "", "exe": self.exe, "list": self.rows(self.cache)}
+
+    # -= Install a chosen build; holding auto updates when it is not the newest =-
+    def switch(self, tag, fetch=None):
+        rows = {r["tag"]: r for r in self.rows(self.cache)}
+        if tag not in rows or not rows[tag]["switch"]:
+            return {"ok": False, "error": "THAT VERSION CAN'T BE SWITCHED TO"}
+        newest = max(rows, key=Updater.number)
+        rel = next(r for r in self.cache if r.get("tag_name") == tag)
+        found = Updater(version=self.version).pick(rel, any_tag=True)
+        before = CFG.get("hold_version") or ""
+        save_key("hold_version", "" if tag == newest else tag)
+        log(f"VERSION SWITCH TO {tag} (running {self.version}, hold {CFG.get('hold_version') or 'off'})")
+        threading.Thread(target=self.go, args=(found, before), daemon=True).start()
+        return {"ok": True, "tag": tag}
+
+    def go(self, found, before=""):
+        try:
+            with Updater.LOCK:
+                Updater(version=self.version).apply(found)
+        except Exception as err:
+            save_key("hold_version", before)
+            log(f"VERSION SWITCH FAILED: {type(err).__name__} {err}")
+            notify_page("SWITCH FAILED", f"{type(err).__name__} {err}"[:100].upper())
 
 
 # --== VERSION WATCH ==--
@@ -1530,6 +1618,14 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if self.path.startswith("/api/live"):
             return self.live()
+        if self.path.startswith("/api/versions"):
+            body = json.dumps(STATE["versions"].view()).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.startswith("/api/fps"):
             body = json.dumps(fps_view()).encode()
             self.send_response(200)
@@ -1588,7 +1684,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -1611,6 +1707,8 @@ class Handler(SimpleHTTPRequestHandler):
                 elif self.path.startswith("/api/elevate"):
                     log("ADMIN RIGHTS ASKED FOR FROM THE SCREEN")
                     result = {"ok": bool(IS_WIN and not is_admin() and elevate())}
+                elif self.path.startswith("/api/versions"):
+                    result = STATE["versions"].switch(str(data.get("tag", "")))
                 elif self.path.startswith("/api/update"):
                     result = STATE["version"].now(bool(data.get("install")))
                 elif self.path.startswith("/api/profile"):
@@ -2433,6 +2531,7 @@ def main():
     if not args.demo:
         STATE["lhm"] = LhmHost(CFG["lhm_url"])
         STATE["lhm"].start()
+    STATE["versions"] = Versions(exe=FROZEN and not args.demo)
     STATE["version"] = VersionWatch()
     if not args.demo:
         STATE["version"].start()

@@ -22,11 +22,16 @@ from parts.core import APP_DIR, CFG, DATA_DIR, FROZEN, IS_WIN, log, num
 
 # --== LIBREHARDWAREMONITOR ==--
 
-# -= Fetch LHM tree =-
+LHM_SEEN = [0.0]
+
+
+# -= Fetch LHM tree, noting when it last answered =-
 def fetch_lhm(url):
     try:
         with urllib.request.urlopen(url, timeout=0.8) as resp:
-            return json.loads(resp.read().decode("utf-8", "replace"))
+            tree = json.loads(resp.read().decode("utf-8", "replace"))
+        LHM_SEEN[0] = time.time()
+        return tree
     except Exception:
         return None
 
@@ -106,10 +111,13 @@ class LhmHost:
     EXE = "LibreHardwareMonitor.exe"
     PAWNIO = "https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe"
     KEYS = {"runWebServerMenuItem": "true", "startMinMenuItem": "true", "minTrayMenuItem": "true", "minCloseMenuItem": "true"}
+    WATCH = ("started", "not needed")
+    HANG, GRACE, TRIES, SPAN = 30, 60, 3, 600
 
     def __init__(self, url, roots=None):
         self.url, self.proc, self.status, self.busy = url, None, "idle", False
         self.roots = roots or (APP_DIR / "tools", DATA_DIR / "tools", DATA_DIR)
+        self.since, self.tries = time.time(), []
 
     # -= Port of a local LHM address, None for another machine =-
     def port(self):
@@ -142,9 +150,59 @@ class LhmHost:
         return path
 
     def start(self):
-        threading.Thread(target=self.run, daemon=True).start()
+        threading.Thread(target=self.keep, daemon=True).start()
+
+    # -= Start it, then bring it back whenever it crashes or stops answering =-
+    def keep(self):
+        self.run()
+        if not IS_WIN or not CFG.get("lhm_auto") or self.port() is None:
+            return
+        while True:
+            time.sleep(5)
+            why = self.check(time.time())
+            if why:
+                self.restart(why)
+
+    # -= Why LHM needs a restart now, or None =-
+    def check(self, now):
+        if self.busy:
+            return None
+        if self.status == "gave up" and LHM_SEEN[0] > self.since:
+            self.status, self.tries = "not needed", []
+            if self.proc is not None and self.proc.poll() is not None:
+                self.proc = None
+            log("LHM: answering again")
+        if self.status not in self.WATCH:
+            return None
+        quiet = now - max(LHM_SEEN[0], self.since)
+        if self.proc is not None and self.proc.poll() is not None:
+            why = f"exited with code {self.proc.poll()}"
+        elif quiet >= self.HANG and now - self.since >= self.GRACE:
+            why = f"no answer for {quiet:.0f} s"
+        else:
+            return None
+        self.tries = [t for t in self.tries if now - t < self.SPAN]
+        if len(self.tries) >= self.TRIES:
+            self.status = "gave up"
+            log(f"LHM: {why}, but it was restarted {self.TRIES} times in {self.SPAN // 60} minutes; waiting for it to answer on its own")
+            return None
+        self.tries.append(now)
+        return why
+
+    # -= Close our copy if it hangs, then start again =-
+    def restart(self, why):
+        log(f"LHM: {why}, restarting it")
+        proc = self.proc
+        self.stop()
+        if proc:
+            try:
+                proc.wait(5)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        self.run()
 
     def run(self):
+        self.since = time.time()
         port, exe = self.port(), self.find()
         if not IS_WIN or not CFG.get("lhm_auto") or port is None or fetch_lhm(self.url):
             self.status = "not needed"

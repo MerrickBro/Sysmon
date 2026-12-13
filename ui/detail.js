@@ -73,6 +73,7 @@ const DETAIL = {
   obs: (s) => obsSpec(s.obs || {}),
   fps: (s) => fpsSpec(s),
   alerts: () => ({ title: "> ALERT LOG", sensors: null, log: true, cards: [] }),
+  versions: () => ({ title: "> VERSIONS", sensors: null, log: true, custom: renderVersions, cards: [] }),
   parsec: (s) => ({ title: `> PARSEC${s.parsec?.up?.length ? ` :: ${s.parsec.up.map((u) => u.user.toUpperCase()).join(", ")} ON` : ""}`, sensors: null, log: true, custom: () => renderParsec(s.parsec || {}), cards: [] }),
 };
 
@@ -389,6 +390,40 @@ function renderParsec(p) {
   if (box._html !== html) { box.innerHTML = html; box._html = html; }
 }
 
+// -= Releases with their changes; switch only where the build supports it =-
+let verCache = null, verAt = 0, verAsk = null;
+async function renderVersions() {
+  const box = $("#d-grid");
+  box.dataset.layout = "log";
+  if (!verCache || Date.now() - verAt > 60000) {
+    verAt = Date.now();
+    try { verCache = await (await fetch("/api/versions", { cache: "no-store" })).json(); } catch { verCache = { ok: false, error: "NO LINK", list: [] }; }
+  }
+  const v = verCache;
+  const rows = (v.list || []).slice(0, 40).map((r) => {
+    const act = r.running ? '<span class="ok">RUNNING</span>' : r.switch ? `<button data-switch="${esc(r.tag)}">${verAsk === r.tag ? "[ SURE? RESTARTS ]" : "[ SWITCH ]"}</button>` : "<span></span>";
+    const notes = r.notes.length ? r.notes.map((n) => `<div>${esc(n.toUpperCase())}</div>`).join("") : '<div class="dim">NO NOTES</div>';
+    return `<div class="vr${r.running ? " here" : ""}"><span>${esc(r.tag.toUpperCase())}</span><span>${esc(r.date)}</span><span class="vn">${notes}</span>${act}</div>`;
+  }).join("");
+  const foot = v.hold ? `HELD AT ${esc(v.hold.toUpperCase())} // AUTO UPDATE PAUSED UNTIL YOU SWITCH TO THE NEWEST OR UPDATE` : v.exe ? "SWITCH WORKS FOR V2.11.0 AND NEWER, WHICH CAN ALL SWITCH BACK" : "SWITCHING NEEDS THE SYSMON.EXE BUILD";
+  const html = `<div class="vr lh"><span>VERSION</span><span>DATE</span><span>CHANGES</span><span></span></div><div class="v-list">${rows || `<div class="dim">${v.error ? `CAN'T REACH GITHUB // ${esc(v.error)}` : "NO RELEASES"}</div>`}</div><div class="p-foot"><span>${foot}</span></div>`;
+  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+}
+
+// -= First click asks, second switches =-
+async function versionAct(tag) {
+  if (verAsk !== tag) { verAsk = tag; return renderVersions(); }
+  verAsk = null;
+  uiLog("event", `VERSION SWITCH ${tag}`);
+  try {
+    const r = await (await fetch("/api/versions", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify({ tag }) })).json();
+    toast(r.ok ? `SWITCHING TO ${tag.toUpperCase()}` : r.error || "SWITCH FAILED", r.ok ? "DOWNLOADING, THEN RESTARTING" : "");
+  } catch {
+    toast("SWITCH FAILED", "NO LINK");
+  }
+  renderVersions();
+}
+
 // -= Send the Parsec login or logout =-
 async function parsecAct(act) {
   uiLog("event", `PARSEC ${act.toUpperCase()} CLICKED`);
@@ -683,7 +718,13 @@ $("#detail").addEventListener("click", (e) => {
 });
 $("#alert-btn").addEventListener("click", () => openDetail("alerts"));
 $("#parsec-btn").addEventListener("click", () => openDetail("parsec"));
-$("#d-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b) parsecAct(b.dataset.act); });
+$("#d-grid").addEventListener("click", (e) => {
+  const sw = e.target.closest("[data-switch]");
+  if (sw) return versionAct(sw.dataset.switch);
+  const b = e.target.closest("[data-act]");
+  if (b) parsecAct(b.dataset.act);
+});
+$("#ver").addEventListener("click", () => openDetail("versions"));
 $("#alert").addEventListener("click", () => openDetail("alerts"));
 $("#d-procs").addEventListener("mouseover", (e) => { detailHover = e.target.closest("[data-kill]")?.dataset.kill || null; });
 $("#d-procs").addEventListener("mouseleave", () => { detailHover = null; procsIn = false; hideTip(); });

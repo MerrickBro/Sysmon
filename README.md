@@ -37,7 +37,7 @@ Nothing else to install. No Python, and LibreHardwareMonitor and PresentMon come
 
 - **Admin prompt.** Sysmon asks Windows for admin rights on every start, from the exe and from `start.bat` alike. Without them the title bar shows `[ ! NOT ADMIN ]`; click it to relaunch with admin rights. FPS, per-program network use and the sensors need them. Say no (or start with `--no-admin`) and it still runs with what works without them. `autostart.bat` adds a logon task that starts it with admin rights and no prompt.
 - **Sensor driver question.** Temperatures, fans and power need the PawnIO driver, which LibreHardwareMonitor uses to read the hardware. If it is missing, the title bar shows `[ ! NO SENSOR DRIVER ]` and Sysmon asks once whether to install it. `INSTALL` downloads the official PawnIO installer, checks its signature and runs it; `NOT NOW` keeps everything else working and the tag stays clickable.
-- **LibreHardwareMonitor.** If one already answers on `lhm_url`, Sysmon uses it. Otherwise it starts the bundled copy hidden in the tray with the web server on, and closes it again on exit. Turn that off with `lhm_auto`.
+- **LibreHardwareMonitor.** If one already answers on `lhm_url`, Sysmon uses it. Otherwise it starts the bundled copy hidden in the tray with the web server on, and closes it again on exit. Turn that off with `lhm_auto`. If LHM crashes or stops answering for 30 s, Sysmon restarts it; after 3 restarts in 10 minutes it waits and the title bar shows `[ ! LHM KEEPS STOPPING ]`.
 - **Settings and history** live in `%LOCALAPPDATA%\MerrickBro\Sysmon`, so a new version in a new folder keeps them.
 - **Updates.** The title bar shows the version and `[ UPDATE vX.Y.Z ]` when a newer one is out. `auto_update` installs new releases by itself. `[ CHECK FOR UPDATES ]` at the bottom of the settings screen asks GitHub right away, and in the exe turns into `[ INSTALL vX.Y.Z ]` when a newer release is out.
 
@@ -62,6 +62,7 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - `M`: same, while Sysmon is focused.
 - `move.bat`: same, from a script or a Stream Deck button.
 - `I`: show which display it is on.
+- `V`: versions pop-out (also a click on the version in the title bar). Lists every release with its changes. `[ SWITCH ]` installs that build and restarts; it shows for v2.11.0 and newer, since those can switch back. Switching to an older build pauses `auto_update` until you switch to the newest or press the update tag.
 - `S`: settings screen (also `[ S ] SETTINGS` in the title bar or Settings in the tray menu). Changes are saved to `config.json`; ones marked `*` apply after **SAVE + RESTART**.
 - `Esc`: close.
 
