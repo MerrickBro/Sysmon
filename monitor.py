@@ -278,6 +278,40 @@ def signature_error(path):
         return 0xFFFFFFFF
 
 
+# -= A folder helpers can sit in without locking ours =-
+AWAY = os.environ.get("SystemRoot") if IS_WIN else None
+
+
+# -= Helpers put in this Windows job die with Sysmon, however it ends =-
+class KillJob:
+    handle = None
+
+    @classmethod
+    def add(cls, proc):
+        if not IS_WIN:
+            return False
+        try:
+            k = ctypes.windll.kernel32
+            if cls.handle is None:
+                class Basic(ctypes.Structure):
+                    _fields_ = [("a", ctypes.c_longlong), ("b", ctypes.c_longlong), ("flags", ctypes.c_uint32), ("c", ctypes.c_size_t),
+                                ("d", ctypes.c_size_t), ("e", ctypes.c_uint32), ("f", ctypes.c_size_t), ("g", ctypes.c_uint32), ("h", ctypes.c_uint32)]
+
+                class Extended(ctypes.Structure):
+                    _fields_ = [("basic", Basic), ("io", ctypes.c_ulonglong * 6), ("m", ctypes.c_size_t * 4)]
+
+                k.CreateJobObjectW.restype = ctypes.c_void_p
+                job = k.CreateJobObjectW(None, None)
+                info = Extended()
+                info.basic.flags = 0x2000
+                if not job or not k.SetInformationJobObject(ctypes.c_void_p(job), 9, ctypes.byref(info), ctypes.sizeof(info)):
+                    return False
+                cls.handle = job
+            return bool(k.AssignProcessToJobObject(ctypes.c_void_p(cls.handle), ctypes.c_void_p(int(proc._handle))))
+        except (AttributeError, OSError, ValueError):
+            return False
+
+
 # -= True when the PawnIO driver, which LibreHardwareMonitor reads sensors through, is installed =-
 def pawnio_installed():
     if not IS_WIN:
@@ -355,6 +389,7 @@ class LhmHost:
             try:
                 self.configure(exe, port)
                 self.proc = subprocess.Popen([str(exe)], cwd=str(exe.parent), creationflags=0x08000000)
+                KillJob.add(self.proc)
                 self.status = "started"
                 log(f"LHM: started {exe} on port {port}")
             except OSError as err:
@@ -1355,9 +1390,10 @@ class GpuLimits:
     # -= Stream encoder and decoder use once a second from nvidia-smi dmon =-
     def run_video(self, exe):
         try:
-            proc = subprocess.Popen([exe, "dmon", "-s", "u", "-d", "1"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, creationflags=0x08000000)
+            proc = subprocess.Popen([exe, "dmon", "-s", "u", "-d", "1"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, creationflags=0x08000000, cwd=AWAY)
         except OSError:
             return
+        KillJob.add(proc)
         cols = None
         for line in proc.stdout:
             cols = self.video_line(line, cols)
@@ -1384,9 +1420,10 @@ class GpuLimits:
         for field in ("clocks_event_reasons.active", "clocks_throttle_reasons.active"):
             try:
                 proc = subprocess.Popen([exe, f"--query-gpu={field}", "--format=csv,noheader", "-lms", "1000"],
-                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, creationflags=0x08000000)
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, creationflags=0x08000000, cwd=AWAY)
             except OSError:
                 return
+            KillJob.add(proc)
             good = False
             for line in proc.stdout:
                 try:
@@ -1748,11 +1785,12 @@ class FpsReader:
                 "--no_track_gpu", "--no_track_input"]
         try:
             proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                    text=True, creationflags=0x08000000)
+                                    text=True, creationflags=0x08000000, cwd=AWAY)
         except OSError as err:
             self.status = "error"
             log(f"PRESENTMON FAILED TO START: {err}")
             return
+        KillJob.add(proc)
         self.status = "on"
         reader = csv.reader(proc.stdout)
         header = None
@@ -4520,8 +4558,16 @@ def is_helper(proc):
         if not name.startswith(HELPERS):
             return False
         args = " ".join(proc.cmdline())
-        return ("-lms" in args and "--query-gpu=clocks_" in args) or "MBMonitor" in args
+        return ("-lms" in args and "--query-gpu=clocks_" in args) or args.endswith("dmon -s u -d 1") or "MBMonitor" in args
     except (psutil.NoSuchProcess, psutil.AccessDenied):
+        return False
+
+
+# -= The encoder reader's command line is one a person could type, so only a parentless one is swept =-
+def is_video_reader(proc):
+    try:
+        return " ".join(proc.cmdline()).endswith("dmon -s u -d 1")
+    except psutil.Error:
         return False
 
 
@@ -4549,10 +4595,11 @@ def sweep_orphans():
             continue
         try:
             parent = proc.parent()
-            alive = parent is not None and parent.create_time() <= proc.create_time() and is_sysmon(parent)
+            gone = parent is None or parent.create_time() > proc.create_time()
+            alive = not gone and is_sysmon(parent)
         except psutil.Error:
-            alive = False
-        if not alive and is_helper(proc):
+            gone, alive = True, False
+        if not alive and is_helper(proc) and (gone or not is_video_reader(proc)):
             try:
                 mb = proc.memory_info().rss / 2**20
                 proc.kill()
@@ -4821,7 +4868,7 @@ def start_uninstall(popen=subprocess.Popen, win=IS_WIN, setup=None):
     line = [str(setup)] if setup.exists() else [exe] + argv + ["--uninstall"]
     log(f"UNINSTALL ASKED FOR FROM THE SCREEN ({Path(line[0]).name})")
     try:
-        popen(line, cwd=str(APP_DIR), creationflags=0x00000008 | 0x00000200, close_fds=True, env=fresh_env() if FROZEN else None)
+        popen(line, cwd=AWAY, creationflags=0x00000008 | 0x00000200, close_fds=True, env=fresh_env() if FROZEN else None)
     except OSError as err:
         return {"ok": False, "error": str(err).upper()[:100]}
     return {"ok": True}
@@ -4876,7 +4923,7 @@ def main():
         log("ADMIN RIGHTS DECLINED: FPS, per-program network and the bundled LibreHardwareMonitor stay off")
     if args.uninstall:
         if IS_WIN and not args.yes and SETUP_UNINSTALL.exists():
-            subprocess.Popen([str(SETUP_UNINSTALL)], cwd=str(APP_DIR), creationflags=0x00000008 | 0x00000200, close_fds=True, env=fresh_env())
+            subprocess.Popen([str(SETUP_UNINSTALL)], cwd=AWAY, creationflags=0x00000008 | 0x00000200, close_fds=True, env=fresh_env())
             return
         if IS_WIN:
             Uninstaller().run(args.yes, args.purge, args.pawnio, args.keep_files)
