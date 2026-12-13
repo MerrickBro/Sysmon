@@ -463,6 +463,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .s-foot button { font-size: 24px !important; }
 #s-update[data-install] { color: var(--warn); border-color: var(--warn); }
 #s-update.busy { opacity: 0.6; }
+#s-uninstall { color: var(--muted); }
+#s-uninstall:hover { color: var(--hot); border-color: var(--hot); }
 #s-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .s-foot button { white-space: nowrap; flex: none; }
 #s-restart.hl { color: var(--warn); border-color: var(--warn); animation: blink 1s steps(1) infinite; }

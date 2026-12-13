@@ -284,6 +284,15 @@ async function checkUpdate() {
   }
 }
 
+// -= Open the uninstaller; it asks before it removes anything =-
+async function askUninstall() {
+  let r = { ok: false, error: "NO LINK" };
+  try {
+    r = await (await fetch("/api/uninstall", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: "{}" })).json();
+  } catch {}
+  $("#s-status").textContent = r.ok ? "THE UNINSTALLER IS ASKING IN A WINDOWS BOX // NOTHING IS REMOVED UNTIL YOU SAY YES" : `UNINSTALL: ${r.error || "FAILED"}`;
+}
+
 // -= Post settings, optionally restart =-
 async function saveSettings(restart) {
   try {
@@ -339,6 +348,7 @@ function onSettingsClick(e) {
     return markProfile();
   }
   if (e.target.closest("#s-update")) return checkUpdate();
+  if (e.target.closest("#s-uninstall")) return askUninstall();
   if (e.target.closest("#s-save")) return saveSettings(false);
   if (e.target.closest("#s-restart")) return saveSettings(true);
   if (e.target.closest("#s-cancel")) return closeSettings();
