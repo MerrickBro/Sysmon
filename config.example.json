@@ -48,6 +48,7 @@
   "debug_log": false,
   "memory_trace": false,
   "auto_update": false,
+  "update_check": true,
   "haze": true,
   "packet_flow": true,
   "drive_leds": true,

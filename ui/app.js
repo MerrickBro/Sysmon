@@ -624,6 +624,8 @@ function renderHung(s) {
   const all = [...(cfg.show_frozen === false ? [] : s.hung || []).map((h) => `${prog(h.name)} FROZEN ${h.secs}S`), ...(s.procs?.suspended || []).map((n) => `${prog(n)} SUSPENDED`)];
   setText($("#hung"), all.length ? `[ ! ${all[0]}${all.length > 1 ? ` +${all.length - 1}` : ""} ]` : "");
   $("#hung").title = all.join("\n");
+  setText($("#ver"), s.app?.version ? s.app.version.toUpperCase() : "");
+  setText($("#update"), s.app?.newer ? `[ UPDATE ${s.app.latest.toUpperCase()} ]` : "");
   $("#host").classList.toggle("gone", all.length > 0);
 }
 
@@ -948,6 +950,14 @@ function frame(t) {
   }
 }
 
+// -= Say how to get the newer version =-
+function onUpdateClick() {
+  const app = lastStats?.app;
+  if (!app?.newer) return;
+  const how = !app.exe ? "RUN GIT PULL, THEN RESTART" : cfg.auto_update ? "INSTALLS ON ITS OWN WITHIN 6 HOURS" : "TURN ON AUTO UPDATE IN SETTINGS, OR DOWNLOAD IT FROM GITHUB";
+  toast(`${app.latest.toUpperCase()} IS OUT // RUNNING ${app.version.toUpperCase()}`, how);
+}
+
 // -= Apply settings that are not read on every frame =-
 function applyCfg() {
   document.body.classList.toggle("no-kinds", cfg.kind_symbols === false);
@@ -1063,6 +1073,7 @@ for (const el of document.querySelectorAll(".picon")) {
   el.addEventListener("error", () => el.classList.remove("on"));
 }
 $(".p-fps").addEventListener("click", onFpsPick);
+$("#update").addEventListener("click", onUpdateClick);
 document.addEventListener("click", (e) => { if (!e.target.closest(".p-fps")) $("#fps-pick").classList.remove("open"); });
 $(".p-proc").addEventListener("mouseenter", () => { procHover = true; });
 $(".p-proc").addEventListener("mouseleave", () => { procHover = false; if (lastProcs) renderProcs(...lastProcs); });

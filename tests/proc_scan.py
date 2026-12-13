@@ -324,6 +324,27 @@ with tempfile.TemporaryDirectory() as tmp:
 assert "auto_update" in monitor.EDITABLE and monitor.DEFAULT_CONFIG["auto_update"] is False
 print("AUTO UPDATE OK")
 
+# --== VERSION WATCH ==--
+
+watch = monitor.VersionWatch("v2.1.3 (abc1234)")
+assert watch.view == {"version": "v2.1.3", "latest": None, "newer": False, "exe": monitor.FROZEN}, watch.view
+watch.check({"tag_name": "v2.1.3"})
+assert watch.view["latest"] == "v2.1.3" and not watch.view["newer"]
+watch.check({"tag_name": "v2.2.0", "prerelease": True})
+assert not watch.view["newer"]
+watch.check({"tag_name": "v2.2.0"})
+assert watch.view["newer"] and watch.view["latest"] == "v2.2.0"
+watch.check({"tag_name": "nightly"})
+assert not watch.view["newer"] and watch.view["latest"] is None
+assert monitor.VersionWatch("git 21c6609").view["version"] == "git 21c6609"
+assert monitor.Updater.number(monitor.APP_VERSION), monitor.APP_VERSION
+snap = {}
+monitor.STATE["version"] = watch
+monitor.add_app(snap)
+assert snap["app"] is watch.view
+assert monitor.DEFAULT_CONFIG["update_check"] is True and "update_check" in monitor.EDITABLE
+print("VERSION WATCH OK", monitor.APP_VERSION)
+
 # --== LIVE SOCKET ==--
 
 import socket

@@ -37,17 +37,35 @@ UI_DIR = RES_DIR / "ui"
 
 
 # -= Build stamp from CI, else the git commit =-
+SHIPPED = ("monitor.py", "ui", "assets", "requirements.txt", "*.bat", "config.example.json", ".github/workflows/build.yml")
+
+
+# -= One git answer from the app folder =-
+def git_out(*args):
+    out = subprocess.run(["git", *args], cwd=APP_DIR, capture_output=True, text=True, timeout=3,
+                         creationflags=0x08000000 if os.name == "nt" else 0)
+    if out.returncode or not out.stdout.strip():
+        raise ValueError(out.stderr.strip())
+    return out.stdout.strip()
+
+
+# -= "v2.1.3 (abc1234)" from the build stamp, or worked out from git the same way the build does =-
 def app_version():
     try:
         return (UI_DIR / "version.txt").read_text().strip()
     except OSError:
         pass
     try:
-        out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=APP_DIR, capture_output=True, text=True,
-                             timeout=2, creationflags=0x08000000 if os.name == "nt" else 0)
-        return f"git {out.stdout.strip()}" if out.returncode == 0 else "dev"
-    except (OSError, subprocess.SubprocessError):
+        head = git_out("rev-parse", "--short", "HEAD")
+    except (OSError, subprocess.SubprocessError, ValueError):
         return "dev"
+    try:
+        base = (APP_DIR / "VERSION").read_text().strip()
+        bump = git_out("log", "-1", "--format=%H", "--", "VERSION")
+        fixes = git_out("rev-list", "--count", f"{bump}..HEAD", "--", *SHIPPED)
+        return f"v{base}.{int(fixes)} (git {head})"
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return f"git {head}"
 
 
 APP_VERSION = app_version()
@@ -86,6 +104,7 @@ DEFAULT_CONFIG = {
     "debug_log": False,
     "memory_trace": False,
     "auto_update": False,
+    "update_check": True,
     "cpu_limit": 0,
     "lhm_url": "http://localhost:8085/data.json",
     "monitor": 2,
@@ -2645,6 +2664,7 @@ class Collector:
                 self.recent.append(ms)
                 snap["self"] = {**(snap.get("self") or {}), "ms": sum(self.recent) / len(self.recent)}
             add_cooling(snap)
+            add_app(snap)
             with STATE["lock"]:
                 STATE["stats"] = snap
             if snap.get("ok"):
@@ -2727,6 +2747,7 @@ class DemoCollector(Collector):
         while True:
             snap = self.collect()
             add_cooling(snap)
+            add_app(snap)
             with STATE["lock"]:
                 STATE["stats"] = snap
             HISTORY.add(snap, self.cfg)
@@ -3258,7 +3279,7 @@ class MemTrace:
 
 # --== SETTINGS ==--
 
-EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "memory_trace", "auto_update", "cpu_limit",
+EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
             "hover_card", "hover_ms", "detail_range", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_frozen",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
@@ -3267,7 +3288,7 @@ RESTART_KEYS = {"fullscreen", "tray", "hotkey", "presentmon", "ping_hosts", "por
 LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16),
           "service_min_mb": (1, 500), "hover_ms": (0, 3000), "parsec_s": (10, 600), "fps_switch_s": (0, 30), "ping_loss": (0, 100)}
 CHOICES = {"detail_range": ("1m", "10m", "30m", "1h", "6h", "12h", "24h", "7d"), "fps_source": ("games", "focus")}
-UI_KEYS = ("refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
+UI_KEYS = ("refresh_ms", "anim_fps", "fps_ms", "auto_update", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
            "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "show_throttle", "show_frozen")
 
 
@@ -3457,6 +3478,50 @@ class Updater:
         time.sleep(6)
         restart_app("RESTART AFTER UPDATE")
         return True
+
+
+# --== VERSION WATCH ==--
+
+# -= Tells the screen which version runs and whether GitHub has a newer release =-
+class VersionWatch:
+    FIRST, EVERY = 45, 6 * 3600
+
+    def __init__(self, version=APP_VERSION):
+        self.version = version
+        self.view = {"version": version.split(" ")[0] if Updater.number(version) else version, "latest": None, "newer": False, "exe": FROZEN}
+
+    def start(self):
+        threading.Thread(target=self.loop, daemon=True).start()
+
+    def loop(self):
+        due = time.time() + self.FIRST
+        while True:
+            time.sleep(15)
+            if not CFG.get("update_check"):
+                self.view = {**self.view, "latest": None, "newer": False}
+            elif time.time() >= due:
+                due = time.time() + self.EVERY
+                try:
+                    req = urllib.request.Request(Updater.API, headers={"User-Agent": "Sysmon-updater", "Accept": "application/vnd.github+json"})
+                    with urllib.request.urlopen(req, timeout=15) as res:
+                        self.check(json.loads(res.read()))
+                except Exception as err:
+                    log(f"VERSION CHECK FAILED: {type(err).__name__} {err}")
+
+    # -= Compare a release to this build =-
+    def check(self, release):
+        tag, mine = Updater.number(release.get("tag_name")), Updater.number(self.version)
+        newer = bool(tag and mine and tag > mine and not release.get("draft") and not release.get("prerelease"))
+        if newer and not self.view["newer"]:
+            log(f"VERSION: {release['tag_name']} is out (running {self.version})")
+        self.view = {**self.view, "latest": release.get("tag_name") if tag else None, "newer": newer}
+
+
+# -= Put the version block on a snapshot =-
+def add_app(snap):
+    watch = STATE.get("version")
+    if watch:
+        snap["app"] = watch.view
 
 
 # --== HTTP SERVER ==--
@@ -4223,6 +4288,9 @@ def main():
         return
 
     replace_running()
+    STATE["version"] = VersionWatch()
+    if not args.demo:
+        STATE["version"].start()
     if FROZEN and not args.demo:
         Updater().start()
         log(f"AUTO UPDATE {'ON' if CFG.get('auto_update') else 'OFF'}")
