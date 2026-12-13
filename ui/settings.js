@@ -57,7 +57,7 @@ const SETTINGS = [
     ["service_min_mb", "SERVICE GETS OWN ROW FROM (MB)", "num", 1, 500, 1],
     ["hover_card", "HOVER CARD", "bool"],
     ["hover_ms", "HOVER CARD DELAY (MS)", "num", 0, 3000, 50],
-    ["graph_scale", "X OF Y GRAPHS (RAM, PAGE FILE, COMMIT, DRIVE SPACE)", "choice", [["full", "0 TO MAX"], ["zoom", "ZOOMED RANGE"]]],
+    ["graph_scale", "USED / TOTAL GRAPHS", "choice", [["full", "0 TO MAX"], ["zoom", "ZOOMED RANGE"]]],
     ["detail_range", "POPOUT GRAPH RANGE", "choice", [["1m", "1 MIN"], ["10m", "10 MIN"], ["30m", "30 MIN"], ["1h", "1 H"], ["6h", "6 H"], ["12h", "12 H"], ["24h", "24 H"], ["7d", "7 DAYS"]]],
   ]],
   ["TEMPERATURES", [
