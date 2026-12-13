@@ -979,7 +979,7 @@ function gotNote(note) {
 
 // -= What is still missing for a full setup, shown as a tag; PawnIO gets a question =-
 const SETUP = {
-  pawnio: ["[ ! TEMPERATURES NEED A DRIVER ]", ""],
+  pawnio: ["[ ! NO SENSOR DRIVER ]", ""],
   "server off": ["[ ! LHM WEB SERVER IS OFF ]", "IN LIBREHARDWAREMONITOR: OPTIONS > REMOTE WEB SERVER > RUN"],
   admin: ["[ ! NOT ADMIN ]", "WITHOUT ADMIN RIGHTS THERE IS NO FPS, NO PER-PROGRAM NETWORK AND NO TEMPERATURES. RESTART AND ANSWER YES."],
   error: ["[ ! LHM DID NOT START ]", "SEE SYSMON.LOG"],

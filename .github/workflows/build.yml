@@ -117,11 +117,6 @@ jobs:
           ) | Set-Content pkg/Sysmon/tools/THIRD-PARTY.txt
           Invoke-WebRequest "https://raw.githubusercontent.com/GameTechDev/PresentMon/$($pm.tag_name)/LICENSE.txt" -OutFile pkg/Sysmon/tools/PresentMon-LICENSE.txt
           Invoke-WebRequest "https://raw.githubusercontent.com/LibreHardwareMonitor/LibreHardwareMonitor/master/LICENSE" -OutFile pkg/Sysmon/tools/LibreHardwareMonitor-LICENSE.txt
-          Write-Host "--- PawnIO install call in LHM ---"
-          (Invoke-WebRequest "https://raw.githubusercontent.com/LibreHardwareMonitor/LibreHardwareMonitor/$($lhm.tag_name)/LibreHardwareMonitor/UI/MainForm.cs").Content -split "`n" | Select-Object -Skip 164 -First 55 | ForEach-Object { Write-Host "  $_" }
-          $pio = gh api repos/namazso/PawnIO.Setup/releases/latest | ConvertFrom-Json
-          Write-Host "PAWNIO $($pio.tag_name)"
-          $pio.assets | ForEach-Object { Write-Host "PAWNIO ASSET $($_.name)" }
 
       - name: Package
         shell: pwsh
