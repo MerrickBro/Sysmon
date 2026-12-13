@@ -17,6 +17,7 @@
   "drives": [],
   "presentmon": "PresentMon.exe",
   "hotkey": "ctrl+alt+m",
+  "profile_hotkey": "ctrl+alt+p",
   "ping_hosts": [
     "gateway",
     "1.1.1.1"

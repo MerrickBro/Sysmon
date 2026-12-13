@@ -624,6 +624,7 @@ function renderHung(s) {
   const all = [...(cfg.show_frozen === false ? [] : s.hung || []).map((h) => `${prog(h.name)} FROZEN ${h.secs}S`), ...(s.procs?.suspended || []).map((n) => `${prog(n)} SUSPENDED`)];
   setText($("#hung"), all.length ? `[ ! ${all[0]}${all.length > 1 ? ` +${all.length - 1}` : ""} ]` : "");
   $("#hung").title = all.join("\n");
+  gotNote(s.note);
   setText($("#ver"), s.app?.version ? s.app.version.toUpperCase() : "");
   setText($("#update"), s.app?.newer ? `[ UPDATE ${s.app.latest.toUpperCase()} ]` : "");
   $("#host").classList.toggle("gone", all.length > 0);
@@ -956,6 +957,23 @@ function onUpdateClick() {
   if (!app?.newer) return;
   const how = !app.exe ? "RUN GIT PULL, THEN RESTART" : cfg.auto_update ? "INSTALLS ON ITS OWN WITHIN 6 HOURS" : "TURN ON AUTO UPDATE IN SETTINGS, OR DOWNLOAD IT FROM GITHUB";
   toast(`${app.latest.toUpperCase()} IS OUT // RUNNING ${app.version.toUpperCase()}`, how);
+}
+
+// -= Fetch the settings again and apply them =-
+async function reloadCfg() {
+  const c = await (await fetch("/api/config")).json();
+  cfg = { ...cfg, ...c };
+  applyCfg();
+  HISTORY = Math.round(120000 / cfg.refresh_ms);
+  LONG = Math.round(600000 / cfg.refresh_ms);
+}
+
+// -= The backend changed settings on its own (profile hotkey): reload and say so =-
+let noteRev = null;
+function gotNote(note) {
+  const rev = note?.rev || 0;
+  if (noteRev !== null && rev !== noteRev) reloadCfg().then(() => toast(note.title, note.sub)).catch(() => {});
+  noteRev = rev;
 }
 
 // -= Apply settings that are not read on every frame =-

@@ -41,6 +41,7 @@ Versions read `vFEATURE.FIX` after the first number: a new feature raises the mi
 ## --== Keys ==--
 
 - `Ctrl+Alt+M`: move to the next monitor from anywhere, even when Sysmon is not focused. The choice is saved to `config.json`. Change it with `hotkey` in the config.
+- `Ctrl+Alt+P`: step to the next profile from anywhere (MINIMAL up to MAXIMUM, then your CUSTOM mix if you have one). The choice is saved. Change it with `profile_hotkey`.
 - `M`: same, while Sysmon is focused.
 - `move.bat`: same, from a script or a Stream Deck button.
 - `I`: show which display it is on.
@@ -81,7 +82,7 @@ Versions read `vFEATURE.FIX` after the first number: a new feature raises the mi
 
 ## --== Config ==--
 
-The settings screen opens on a PROFILE tab with six presets from lightest to heaviest: MINIMAL, LOW, LIGHT, BALANCED (the defaults), HIGH and MAXIMUM. A profile sets reading speed, animation FPS, FPS counter speed, program icons and the motion switches; changing any of those yourself shows CUSTOM, and clicking CUSTOM brings your own mix back.
+The settings screen opens on a PROFILE tab with six presets from lightest to heaviest: MINIMAL, LOW, LIGHT, BALANCED (the defaults), HIGH and MAXIMUM. A profile sets reading speed, animation FPS, FPS counter speed, program icons and the motion switches; changing any of those yourself shows CUSTOM, and clicking CUSTOM brings your own mix back. Under the list are four sliders, SCAN SPEED, GRAPH FPS, FPS COUNTER SPEED and VISUALS, for the same settings; right is always faster and busier.
 
 Settings live in `config.json`. Copy `config.example.json` to `config.json` and edit it. Pressing `M` creates it for you. It is not tracked by git, so `git pull` never overwrites it.
 
