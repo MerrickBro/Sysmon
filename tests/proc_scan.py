@@ -383,6 +383,31 @@ fake = box / "unins000.exe"
 fake.write_text("")
 calls = []
 assert monitor.start_uninstall(lambda args, **kw: calls.append(args), win=True, setup=fake) == {"ok": True} and calls == [[str(fake)]], calls
+class FakeProc:
+    def __init__(self, name, args):
+        self._name, self._args = name, args
+    def name(self):
+        return self._name
+    def cmdline(self):
+        return self._args
+assert monitor.is_helper(FakeProc("nvidia-smi.exe", ["nvidia-smi.exe", "dmon", "-s", "u", "-d", "1"]))
+assert monitor.is_helper(FakeProc("nvidia-smi.exe", ["nvidia-smi.exe", "--query-gpu=clocks_event_reasons.active", "--format=csv,noheader", "-lms", "1000"]))
+assert not monitor.is_helper(FakeProc("nvidia-smi.exe", ["nvidia-smi.exe", "-q"])) and not monitor.is_helper(FakeProc("ping.exe", ["ping", "dmon", "-s", "u", "-d", "1"]))
+if monitor.IS_WIN:
+    import subprocess
+    code = "import subprocess, sys, time, monitor; p = subprocess.Popen(['ping', '-n', '90', '127.0.0.1'], stdout=subprocess.DEVNULL, cwd=monitor.AWAY); print(p.pid, monitor.KillJob.add(p), flush=True); time.sleep(90)"
+    host = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, cwd=os.path.dirname(os.path.abspath(monitor.__file__)))
+    line = ""
+    while not line.strip().endswith(("True", "False")):
+        line = host.stdout.readline()
+        assert line, "the job test host ended early"
+    pid, joined = line.split()
+    assert joined == "True" and psutil.pid_exists(int(pid)), line
+    host.kill()
+    host.wait(10)
+    time.sleep(2)
+    assert not psutil.pid_exists(int(pid)), "a helper outlived its killed parent"
+    print("KILL JOB OK")
 print("VERSION WATCH OK", monitor.APP_VERSION)
 
 # --== SHARED DATA FOLDER ==--
