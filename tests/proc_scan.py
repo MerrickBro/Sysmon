@@ -376,6 +376,13 @@ calls = []
 assert monitor.start_uninstall(lambda args, **kw: calls.append(args), win=True) == {"ok": True}
 assert calls[0][-1] == "--uninstall" and "--no-admin" not in calls[0], calls
 assert monitor.start_uninstall(win=False)["ok"] is False
+import tempfile
+box = monitor.Path(tempfile.mkdtemp())
+assert monitor.log_dir(box, box / "d") == box and monitor.log_dir(box / "missing" / "x", box / "d") == box / "d"
+fake = box / "unins000.exe"
+fake.write_text("")
+calls = []
+assert monitor.start_uninstall(lambda args, **kw: calls.append(args), win=True, setup=fake) == {"ok": True} and calls == [[str(fake)]], calls
 print("VERSION WATCH OK", monitor.APP_VERSION)
 
 # --== SHARED DATA FOLDER ==--

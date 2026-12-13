@@ -3,9 +3,9 @@ name: Build Sysmon.exe
 on:
   push:
     branches: [main]
-    paths: ["monitor.py", "ui/**", "assets/**", "requirements.txt", "*.bat", "config.example.json", "VERSION", ".github/workflows/build.yml"]
+    paths: ["monitor.py", "ui/**", "assets/**", "requirements.txt", "*.bat", "config.example.json", "VERSION", "installer.iss", ".github/workflows/build.yml"]
   pull_request:
-    paths: ["monitor.py", "ui/**", "assets/**", "requirements.txt", "*.bat", "config.example.json", "VERSION", ".github/workflows/build.yml"]
+    paths: ["monitor.py", "ui/**", "assets/**", "requirements.txt", "*.bat", "config.example.json", "VERSION", "installer.iss", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -129,10 +129,25 @@ jobs:
       - name: Fresh unzip test
         run: python tests/bundle.py Sysmon-windows.zip
 
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { throw "Inno Setup did not install" } }
+          & $iscc "/DAppVersion=$($env:SYSMON_VERSION.TrimStart('v'))" installer.iss
+          if ($LASTEXITCODE) { throw "ISCC failed" }
+          Get-Item "Sysmon Installer.exe" | ForEach-Object { Write-Host "INSTALLER $($_.Name) $($_.Length) bytes" }
+
+      - name: Installer test
+        run: python tests/installer.py "Sysmon Installer.exe"
+
       - uses: actions/upload-artifact@v4
         with:
           name: Sysmon-windows
-          path: Sysmon-windows.zip
+          path: |
+            Sysmon-windows.zip
+            Sysmon Installer.exe
 
       - name: Release
         if: github.ref == 'refs/heads/main'
@@ -141,6 +156,8 @@ jobs:
           tag_name: ${{ env.SYSMON_VERSION }}
           name: Sysmon ${{ env.SYSMON_VERSION }}
           target_commitish: ${{ github.sha }}
-          files: Sysmon-windows.zip
+          files: |
+            Sysmon-windows.zip
+            Sysmon Installer.exe
           generate_release_notes: true
           make_latest: true

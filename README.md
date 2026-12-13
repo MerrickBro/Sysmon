@@ -24,7 +24,11 @@ Click a panel for its detail view:
 
 ## --== Install ==--
 
-1. Download `Sysmon-windows.zip` from the [latest release](https://github.com/MerrickBro/Sysmon/releases/latest).
+Download `Sysmon Installer.exe` from the [latest release](https://github.com/MerrickBro/Sysmon/releases/latest) and run it. It installs Sysmon, adds it to the Start menu and to Windows' installed apps (uninstall from there, or from Sysmon's settings), and can add a desktop shortcut and start Sysmon when you sign in. The installer is not code-signed, so Windows SmartScreen may ask once: `More info`, then `Run anyway`.
+
+Or without installing:
+
+1. Download `Sysmon-windows.zip` from the same release.
 2. Extract it anywhere.
 3. Run `Sysmon.exe`.
 
