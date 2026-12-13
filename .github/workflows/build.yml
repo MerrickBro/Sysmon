@@ -43,6 +43,8 @@ jobs:
         run: python tests/proc_scan.py
       - name: FPS reader test
         run: python tests/fps_reader.py
+      - name: Drive fill test
+        run: python tests/drive_fill.py
       - name: WebView2 memory report
         continue-on-error: true
         timeout-minutes: 10

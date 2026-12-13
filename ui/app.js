@@ -807,7 +807,9 @@ function render(s) {
     setText($(".k", el), d.mount.replace(/\\$/, "").toUpperCase());
     setBar($(".bar", el), d.pct, d.pct >= 90 ? "hot" : d.pct >= 75 ? "warn" : "");
     setText($(".v", el), `${fix(d.pct)}%`);
-    setText($(".cap", el), `${bytes(d.used)} / ${bytes(d.total)}`);
+    const cap = $(".cap", el);
+    setText(cap, `${bytes(d.used)} / ${bytes(d.total)}${d.full_in != null ? ` // FULL IN ${fullIn(d.full_in)}` : ""}`);
+    cap.className = `cap ${d.full_in == null ? "" : d.full_in < 86400 ? "hot" : d.full_in < 3 * 86400 ? "warn" : ""}`;
     const act = $(".act", el);
     setText(act, d.active == null ? "--" : `${fix(d.active)}%`);
     const lvl = d.active >= 90 ? "hot" : d.active >= 50 ? "warn" : d.active >= 1 ? "busy" : "";
@@ -976,6 +978,9 @@ function gotNote(note) {
   if (noteRev !== null && rev !== noteRev) reloadCfg().then(() => toast(note.title, note.sub)).catch(() => {});
   noteRev = rev;
 }
+
+// -= Time until a drive fills, short =-
+const fullIn = (t) => (t < 3600 ? `${Math.max(1, Math.round(t / 60))} MIN` : t < 2 * 86400 ? `${Math.round(t / 3600)} H` : `${Math.round(t / 86400)} D`);
 
 // -= What is still missing for a full setup, shown as a tag; PawnIO gets a question =-
 const SETUP = {

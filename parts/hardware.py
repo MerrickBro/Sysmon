@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import deque
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -437,6 +438,50 @@ def short_cpu(name):
 def short_gpu(name):
     name = re.sub(r"NVIDIA|GeForce|AMD|Radeon|\(TM\)|Graphics", "", name, flags=re.I)
     return re.sub(r"\s+", " ", name).strip()
+
+
+# --== DRIVE FILL ==--
+
+# -= When a filling drive runs out of space at its rate over the last hours =-
+class DriveFill:
+    STEP, SPAN, MIN_SPAN, HORIZON = 60, 6 * 3600, 3600, 14 * 86400
+
+    def __init__(self):
+        self.seen = {}
+
+    # -= Least-squares bytes per second, or None =-
+    @staticmethod
+    def slope(points):
+        n = len(points)
+        if n < 3:
+            return None
+        mt = sum(t for t, _ in points) / n
+        mu = sum(u for _, u in points) / n
+        den = sum((t - mt) ** 2 for t, _ in points)
+        return sum((t - mt) * (u - mu) for t, u in points) / den if den else None
+
+    # -= Seconds until full for one drive, or None =-
+    def eta(self, key, used, total, now):
+        pts = self.seen.setdefault(key, deque())
+        if not pts or now - pts[-1][0] >= self.STEP:
+            pts.append((now, used))
+        while pts and now - pts[0][0] > self.SPAN:
+            pts.popleft()
+        if not total or now - pts[0][0] < self.MIN_SPAN:
+            return None
+        grew = pts[-1][1] - pts[0][1]
+        rate = self.slope(pts)
+        if not rate or rate <= 0 or grew < max(1 << 30, total * 0.002):
+            return None
+        left = (total - used) / rate
+        return round(left) if left <= self.HORIZON else None
+
+    # -= Add full_in (seconds) to each drive in a storage list =-
+    def mark(self, disks, now=None):
+        now = now or time.time()
+        for d in disks:
+            d["full_in"] = self.eta(d["mount"][:2].upper(), d.get("used") or 0, d.get("total") or 0, now)
+        return disks
 
 
 # --== DISK ACTIVITY (PDH) ==--

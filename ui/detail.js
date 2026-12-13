@@ -213,7 +213,7 @@ function diskSpace(s, arg) {
   return {
     k: "USED SPACE", wrap: true, key: `disk.${arg}.used`, zoom: GB, full: d?.total, fmt: (v) => gb(v), c: "--warn",
     now: d ? `${fix(d.pct)}%  ${bytes(d.used)} / ${bytes(d.total)}` : "-",
-    mm: d ? `FREE ${bytes(d.total - d.used)} // CHANGE ${delta(long[`disk.${arg}.used`])}` : "",
+    mm: d ? `FREE ${bytes(d.total - d.used)} // CHANGE ${delta(long[`disk.${arg}.used`])}${d.full_in != null ? ` // FULL IN ${fullIn(d.full_in)} AT THIS RATE` : ""}` : "",
     meter: d?.pct,
   };
 }

@@ -43,6 +43,7 @@ class Collector:
         self.recent = deque(maxlen=20)
         self.fps = FpsReader(cfg["presentmon"])
         self.disk_act = DiskActivity()
+        self.fill = DriveFill()
         self.procs = ProcWatch(3)
         STATE["procs"] = self.procs
         STATE["fps"] = self.fps
@@ -145,7 +146,7 @@ class Collector:
                 d.update(act.get(d["mount"][:2].upper(), {}))
         else:
             self.io_fallback(out)
-        return out
+        return self.fill.mark(out)
 
     # -= Match LHM storage devices to drive letters =-
     def attach_health(self, out):
@@ -485,7 +486,7 @@ class DemoCollector(Collector):
                          ("MsMpEng.exe", w(8e5, 6e5), 0), ("Discord.exe", w(4e4, 3e4), w(9e4, 5e4)), ("svc:dps", 0, w(2e4, 1e4)))],
             "disks": [{"mount": "C:\\", "pct": 65, "used": 650e9, "total": 1e12, "active": w(12, 20), "read": w(2.4e6, 2e6), "write": w(5e5, 4e5),
                        "health": {"model": "Samsung SSD 980 PRO 1TB", "temp": w(48, 2), "life": 96, "hours": 6120, "starts": 1830, "written": 38.2e12, "read": 51.9e12}},
-                      {"mount": "D:\\", "pct": 88, "used": 1.76e12, "total": 2e12, "active": w(48, 30), "read": w(31e6, 20e6), "write": 0,
+                      {"mount": "D:\\", "pct": 88, "used": 1.76e12, "total": 2e12, "full_in": 2 * 86400 + 5 * 3600, "active": w(48, 30), "read": w(31e6, 20e6), "write": 0,
                        "health": {"model": "WDC WD20EZRZ-00Z5HB0", "temp": 41, "life": None, "hours": 21844, "starts": 912, "written": None, "read": None}},
                       {"mount": "E:\\", "pct": 41, "used": 410e9, "total": 1e12, "active": 0, "read": 0, "write": 0},
                       {"mount": "F:\\", "pct": 0, "used": 2.6e6, "total": 3.6e9, "active": 0, "read": 0, "write": 0}],
