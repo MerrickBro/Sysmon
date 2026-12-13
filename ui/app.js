@@ -956,7 +956,7 @@ function frame(t) {
 function onUpdateClick() {
   const app = lastStats?.app;
   if (!app?.newer) return;
-  const how = !app.exe ? "RUN GIT PULL, THEN RESTART" : cfg.auto_update ? "INSTALLS ON ITS OWN WITHIN 6 HOURS" : "TURN ON AUTO UPDATE IN SETTINGS, OR DOWNLOAD IT FROM GITHUB";
+  const how = !app.exe ? "RUN GIT PULL, THEN RESTART" : cfg.auto_update ? "INSTALLS ON ITS OWN WITHIN 6 HOURS" : "SETTINGS > DISPLAY > AUTO UPDATE INSTALLS IT, OR DOWNLOAD THE ZIP FROM GITHUB";
   toast(`${app.latest.toUpperCase()} IS OUT // RUNNING ${app.version.toUpperCase()}`, how);
 }
 
