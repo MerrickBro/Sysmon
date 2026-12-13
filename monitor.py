@@ -389,11 +389,19 @@ class LhmHost:
 
 
 # -= Ask Windows to start this exe again as admin; False when the user says no =-
+def launch_line(exe=None, argv=None, frozen=FROZEN, script=None):
+    exe, argv = Path(exe or sys.executable), [a for a in (sys.argv[1:] if argv is None else argv) if a != "--no-admin"]
+    if frozen:
+        return str(exe), argv
+    windowed = exe.with_name("pythonw.exe")
+    return str(windowed if windowed.exists() else exe), [str(script or Path(__file__).resolve())] + argv
+
+
 def elevate():
     try:
-        args = subprocess.list2cmdline(sys.argv[1:])
+        exe, argv = launch_line()
         os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-        return ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, args, str(APP_DIR), 1) > 32
+        return ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, subprocess.list2cmdline(argv), str(APP_DIR), 1) > 32
     except (AttributeError, OSError):
         return False
 
@@ -3868,7 +3876,7 @@ def add_app(snap):
     if STATE.get("note"):
         snap["note"] = STATE["note"]
     if STATE.get("lhm"):
-        snap["setup"] = {"lhm": STATE["lhm"].status, "skip": bool(CFG.get("pawnio_skip")), "admin": is_admin()}
+        snap["setup"] = {"lhm": STATE["lhm"].status, "skip": bool(CFG.get("pawnio_skip")), "admin": is_admin() or not IS_WIN}
 
 
 # --== HTTP SERVER ==--
@@ -4028,7 +4036,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -4046,6 +4054,9 @@ class Handler(SimpleHTTPRequestHandler):
                         result = {"ok": True}
                     else:
                         result = STATE["lhm"].install_pawnio() if STATE.get("lhm") else {"ok": False, "error": "DEMO MODE"}
+                elif self.path.startswith("/api/elevate"):
+                    log("ADMIN RIGHTS ASKED FOR FROM THE SCREEN")
+                    result = {"ok": bool(IS_WIN and not is_admin() and elevate())}
                 elif self.path.startswith("/api/update"):
                     result = STATE["version"].now(bool(data.get("install")))
                 elif self.path.startswith("/api/profile"):
@@ -4672,7 +4683,8 @@ def main():
                 print(f"    {s['group']:<14} {s['name']:<32} {s['raw']}")
         return
 
-    if FROZEN and IS_WIN and not args.demo and not args.no_admin and not is_admin():
+    console = bool(sys.stdout and sys.stdout.isatty())
+    if IS_WIN and not args.demo and not args.no_admin and not is_admin() and (FROZEN or not console):
         if elevate():
             return
         log("ADMIN RIGHTS DECLINED: FPS, per-program network and the bundled LibreHardwareMonitor stay off")
