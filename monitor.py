@@ -392,6 +392,7 @@ class LhmHost:
 def elevate():
     try:
         args = subprocess.list2cmdline(sys.argv[1:])
+        os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
         return ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, args, str(APP_DIR), 1) > 32
     except (AttributeError, OSError):
         return False
@@ -3649,6 +3650,13 @@ AUTO = AutoProfile()
 
 
 # -= Start a fresh copy, which closes this one =-
+# -= Environment for a new copy of the exe, so it unpacks its own files instead of sharing ours =-
+def fresh_env(env=None):
+    env = {k: v for k, v in (os.environ if env is None else env).items() if not k.startswith(("_PYI_", "_MEIPASS"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
 def restart_app(why="RESTART REQUESTED FROM SETTINGS"):
     if FROZEN:
         args = [sys.executable]
@@ -3659,7 +3667,7 @@ def restart_app(why="RESTART REQUESTED FROM SETTINGS"):
     args += [a for a in sys.argv[1:]]
     log(why)
     flags = 0x00000008 | 0x00000200 if IS_WIN else 0
-    subprocess.Popen(args, cwd=str(APP_DIR), creationflags=flags, close_fds=True)
+    subprocess.Popen(args, cwd=str(APP_DIR), creationflags=flags, close_fds=True, env=fresh_env() if FROZEN else None)
 
 
 # --== AUTO UPDATE ==--
@@ -3669,6 +3677,7 @@ class Updater:
     API = "https://api.github.com/repos/MerrickBro/Sysmon/releases/latest"
     ASSET, ROOT, EXE = "Sysmon-windows.zip", "Sysmon/", "Sysmon.exe"
     FIRST, EVERY = 60, 6 * 3600
+    LOCK = threading.Lock()
     KEEP = {"config.json", "history.json", "parsec_session.json", "sysmon.log", "sysmon.old.log", "sysmon.pid"}
 
     def __init__(self, app_dir=APP_DIR, version=APP_VERSION):
@@ -3763,6 +3772,10 @@ class Updater:
 
     # -= Check once; True when a new build was installed and a restart is on its way =-
     def run(self):
+        with self.LOCK:
+            return self.run_locked()
+
+    def run_locked(self):
         req = urllib.request.Request(self.API, headers={"User-Agent": "Sysmon-updater", "Accept": "application/vnd.github+json"})
         with urllib.request.urlopen(req, timeout=15) as res:
             found = self.pick(json.loads(res.read()))
@@ -3804,11 +3817,38 @@ class VersionWatch:
             elif time.time() >= due:
                 due = time.time() + self.EVERY
                 try:
-                    req = urllib.request.Request(Updater.API, headers={"User-Agent": "Sysmon-updater", "Accept": "application/vnd.github+json"})
-                    with urllib.request.urlopen(req, timeout=15) as res:
-                        self.check(json.loads(res.read()))
+                    self.check(self.fetch())
                 except Exception as err:
                     log(f"VERSION CHECK FAILED: {type(err).__name__} {err}")
+
+    # -= The newest release as GitHub describes it =-
+    @staticmethod
+    def fetch():
+        req = urllib.request.Request(Updater.API, headers={"User-Agent": "Sysmon-updater", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=15) as res:
+            return json.loads(res.read())
+
+    # -= A check asked for from the settings screen; install starts the download in the exe =-
+    def now(self, install=False, fetch=None, exe=FROZEN):
+        try:
+            self.check((fetch or self.fetch)())
+        except Exception as err:
+            log(f"VERSION CHECK FAILED: {type(err).__name__} {err}")
+            return {"ok": False, "error": f"{type(err).__name__} {err}"[:120]}
+        log(f"VERSION CHECK NOW: latest {self.view['latest']}, running {self.version}, newer {self.view['newer']}")
+        going = bool(install and exe and self.view["newer"])
+        if going:
+            threading.Thread(target=self.install, daemon=True).start()
+        return {"ok": True, **self.view, "installing": going}
+
+    # -= Download and swap now, telling the page when it fails =-
+    def install(self):
+        try:
+            if not Updater().run():
+                notify_page("NO NEWER VERSION", "")
+        except Exception as err:
+            log(f"UPDATE FAILED: {type(err).__name__} {err}")
+            notify_page("UPDATE FAILED", f"{type(err).__name__} {err}"[:100].upper())
 
     # -= Compare a release to this build =-
     def check(self, release):
@@ -3988,7 +4028,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -4006,6 +4046,8 @@ class Handler(SimpleHTTPRequestHandler):
                         result = {"ok": True}
                     else:
                         result = STATE["lhm"].install_pawnio() if STATE.get("lhm") else {"ok": False, "error": "DEMO MODE"}
+                elif self.path.startswith("/api/update"):
+                    result = STATE["version"].now(bool(data.get("install")))
                 elif self.path.startswith("/api/profile"):
                     result = {"ok": True, "profile": cycle_profile(-1 if data.get("back") else 1)}
                 elif self.path.startswith("/api/restart"):

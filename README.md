@@ -34,7 +34,7 @@ Nothing else to install. No Python, and LibreHardwareMonitor and PresentMon come
 - **Sensor driver question.** Temperatures, fans and power need the PawnIO driver, which LibreHardwareMonitor uses to read the hardware. If it is missing, the title bar shows `[ ! NO SENSOR DRIVER ]` and Sysmon asks once whether to install it. `INSTALL` downloads the official PawnIO installer, checks its signature and runs it; `NOT NOW` keeps everything else working and the tag stays clickable.
 - **LibreHardwareMonitor.** If one already answers on `lhm_url`, Sysmon uses it. Otherwise it starts the bundled copy hidden in the tray with the web server on, and closes it again on exit. Turn that off with `lhm_auto`.
 - **Settings and history** live in `%LOCALAPPDATA%\MerrickBro\Sysmon`, so a new version in a new folder keeps them.
-- **Updates.** The title bar shows the version and `[ UPDATE vX.Y.Z ]` when a newer one is out. `auto_update` installs new releases by itself.
+- **Updates.** The title bar shows the version and `[ UPDATE vX.Y.Z ]` when a newer one is out. `auto_update` installs new releases by itself. `[ CHECK FOR UPDATES ]` at the bottom of the settings screen asks GitHub right away, and in the exe turns into `[ INSTALL vX.Y.Z ]` when a newer release is out.
 
 Every update to `main` publishes a new release automatically. Versions read `vFEATURE.FIX` after the first number: a new feature raises the middle number (`v2.1.0`), a fix raises the last (`v2.1.1`). The middle number lives in the `VERSION` file; the build counts the fixes since it last changed.
 
