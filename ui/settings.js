@@ -259,6 +259,31 @@ function collectSettings() {
   return out;
 }
 
+// -= Ask GitHub for the newest release now; in the exe a second click installs it =-
+async function checkUpdate() {
+  const btn = $("#s-update"), install = !!btn.dataset.install;
+  if (btn.classList.contains("busy")) return;
+  btn.classList.add("busy");
+  btn.textContent = install ? "[ STARTING... ]" : "[ CHECKING... ]";
+  let r = { ok: false, error: "NO LINK" };
+  try {
+    r = await (await fetch("/api/update", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify({ install }) })).json();
+  } catch {}
+  btn.classList.remove("busy");
+  delete btn.dataset.install;
+  btn.textContent = "[ CHECK FOR UPDATES ]";
+  const latest = (r.latest || "").toUpperCase(), mine = (r.version || "").toUpperCase();
+  if (!r.ok) $("#s-status").textContent = `CHECK FAILED: ${(r.error || "").toUpperCase()}`;
+  else if (r.installing) $("#s-status").textContent = `DOWNLOADING ${latest} // SYSMON RESTARTS BY ITSELF`;
+  else if (!r.newer) $("#s-status").textContent = `${mine} IS THE NEWEST`;
+  else if (!r.exe) $("#s-status").textContent = `${latest} IS OUT // RUN GIT PULL, THEN RESTART`;
+  else {
+    $("#s-status").textContent = `${latest} IS OUT // RUNNING ${mine}`;
+    btn.dataset.install = "1";
+    btn.textContent = `[ INSTALL ${latest} ]`;
+  }
+}
+
 // -= Post settings, optionally restart =-
 async function saveSettings(restart) {
   try {
@@ -313,6 +338,7 @@ function onSettingsClick(e) {
     input.value = Math.max(Number(input.min), Math.min(Number(input.max), v));
     return markProfile();
   }
+  if (e.target.closest("#s-update")) return checkUpdate();
   if (e.target.closest("#s-save")) return saveSettings(false);
   if (e.target.closest("#s-restart")) return saveSettings(true);
   if (e.target.closest("#s-cancel")) return closeSettings();

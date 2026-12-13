@@ -344,6 +344,22 @@ monitor.add_app(snap)
 assert snap["app"] is watch.view
 assert monitor.DEFAULT_CONFIG["update_check"] is True and "update_check" in monitor.EDITABLE
 assert monitor.DEFAULT_CONFIG["graph_scale"] == "full" and "graph_scale" in monitor.UI_KEYS and monitor.clean_value("graph_scale", "zoom", "full") == "zoom" and monitor.clean_value("graph_scale", "x", "full") == "full"
+watch = monitor.VersionWatch("v2.1.3 (abc1234)")
+started = []
+watch.install = lambda: started.append(1)
+got = watch.now(False, fetch=lambda: {"tag_name": "v2.2.0"}, exe=True)
+assert got["ok"] and got["newer"] and got["latest"] == "v2.2.0" and not got["installing"], got
+got = watch.now(True, fetch=lambda: {"tag_name": "v2.2.0"}, exe=False)
+assert got["ok"] and not got["installing"], got
+got = watch.now(True, fetch=lambda: {"tag_name": "v2.1.3"}, exe=True)
+assert got["ok"] and not got["newer"] and not got["installing"], got
+got = watch.now(True, fetch=lambda: {"tag_name": "v2.2.0"}, exe=True)
+time.sleep(0.3)
+assert got["installing"] and started == [1], (got, started)
+def broken():
+    raise OSError("offline")
+got = watch.now(True, fetch=broken, exe=True)
+assert got == {"ok": False, "error": "OSError offline"}, got
 print("VERSION WATCH OK", monitor.APP_VERSION)
 
 # --== SHARED DATA FOLDER ==--

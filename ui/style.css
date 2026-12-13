@@ -461,6 +461,10 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #settings input[type="range"]:focus::-webkit-slider-runnable-track { border-color: var(--text); }
 .s-foot { display: flex; align-items: center; gap: 16px; font-size: 22px; }
 .s-foot button { font-size: 24px !important; }
+#s-update[data-install] { color: var(--warn); border-color: var(--warn); }
+#s-update.busy { opacity: 0.6; }
+#s-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-foot button { white-space: nowrap; flex: none; }
 #s-restart.hl { color: var(--warn); border-color: var(--warn); animation: blink 1s steps(1) infinite; }
 
 /* --== SMOKE ==-- */
