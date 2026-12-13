@@ -66,6 +66,7 @@
   "hover_card": true,
   "hover_ms": 250,
   "detail_range": "1m",
+  "graph_scale": "full",
   "parsec_s": 30,
   "fps_source": "games",
   "fps_switch_s": 2,
