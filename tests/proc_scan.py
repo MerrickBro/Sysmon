@@ -346,6 +346,27 @@ assert monitor.DEFAULT_CONFIG["update_check"] is True and "update_check" in moni
 assert monitor.DEFAULT_CONFIG["graph_scale"] == "full" and "graph_scale" in monitor.UI_KEYS and monitor.clean_value("graph_scale", "zoom", "full") == "zoom" and monitor.clean_value("graph_scale", "x", "full") == "full"
 print("VERSION WATCH OK", monitor.APP_VERSION)
 
+# --== SHARED DATA FOLDER ==--
+
+import tempfile
+with tempfile.TemporaryDirectory() as tmp:
+    app, data = Path(tmp) / "app", Path(tmp) / "local" / "MerrickBro" / "Sysmon"
+    app.mkdir()
+    assert monitor.data_dir(app, {"LOCALAPPDATA": str(Path(tmp) / "local")}, True) == data
+    assert monitor.data_dir(app, {"LOCALAPPDATA": str(Path(tmp) / "local")}, False) == app and monitor.data_dir(app, {}, True) == app
+    assert monitor.data_dir(app, {"SYSMON_DATA": str(Path(tmp) / "x"), "LOCALAPPDATA": "y"}, True) == Path(tmp) / "x"
+    (app / "config.json").write_text("mine")
+    (app / "history.json").write_text("past")
+    (app / "sysmon.log").write_text("log")
+    assert monitor.adopt_data(app, data) == ["config.json", "history.json"]
+    assert (data / "config.json").read_text() == "mine" and (app / "config.json").exists() and not (data / "sysmon.log").exists()
+    (app / "config.json").write_text("stale")
+    (app / "parsec_session.json").write_text("s")
+    assert monitor.adopt_data(app, data) == ["parsec_session.json"] and (data / "config.json").read_text() == "mine"
+assert monitor.CONFIG_PATH.parent == monitor.DATA_DIR == monitor.History.FILE.parent == monitor.PID_FILE.parent
+assert monitor.settings_view()["folder"] == str(monitor.DATA_DIR)
+print("SHARED DATA FOLDER OK", monitor.DATA_DIR)
+
 # --== PROFILES ==--
 
 import tempfile

@@ -213,7 +213,7 @@ function renderSettings() {
   showTab(settingsTab);
   customValues = null;
   markProfile();
-  setText($("#s-status"), "* = APPLIES AFTER RESTART");
+  setText($("#s-status"), `* = APPLIES AFTER RESTART // SAVED IN ${String(settingsData.folder || "").toUpperCase()}`);
 }
 
 
