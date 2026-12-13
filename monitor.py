@@ -139,6 +139,7 @@ DEFAULT_CONFIG = {
     "cpu_limit": 0,
     "lhm_url": "http://localhost:8085/data.json",
     "lhm_auto": True,
+    "pawnio_skip": False,
     "monitor": 2,
     "fullscreen": True,
     "on_top": False,
@@ -243,13 +244,28 @@ def fetch_lhm(url):
         return None
 
 
+# -= True when the PawnIO driver, which LibreHardwareMonitor reads sensors through, is installed =-
+def pawnio_installed():
+    if not IS_WIN:
+        return False
+    import winreg
+    for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+        try:
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO", 0, winreg.KEY_READ | view))
+            return True
+        except OSError:
+            pass
+    return False
+
+
 # -= Starts the LibreHardwareMonitor that ships in tools/ when nothing answers on the LHM address =-
 class LhmHost:
     EXE = "LibreHardwareMonitor.exe"
+    PAWNIO = "https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe"
     KEYS = {"runWebServerMenuItem": "true", "startMinMenuItem": "true", "minTrayMenuItem": "true", "minCloseMenuItem": "true"}
 
     def __init__(self, url, roots=None):
-        self.url, self.proc, self.status = url, None, "idle"
+        self.url, self.proc, self.status, self.busy = url, None, "idle", False
         self.roots = roots or (APP_DIR / "tools", DATA_DIR / "tools", DATA_DIR)
 
     # -= Port of a local LHM address, None for another machine =-
@@ -298,6 +314,9 @@ class LhmHost:
         elif not is_admin():
             self.status = "admin"
             log("LHM: Sysmon needs to run as admin to start LibreHardwareMonitor")
+        elif not pawnio_installed():
+            self.status = "pawnio"
+            log("LHM: waiting for the PawnIO driver, which LibreHardwareMonitor needs; the screen asks to install it")
         else:
             try:
                 self.configure(exe, port)
@@ -308,6 +327,36 @@ class LhmHost:
                 self.status = "error"
                 log(f"LHM: could not start {exe}: {err}")
         return self.status
+
+    # -= Download the official PawnIO installer, check its signature, run it, then start LHM =-
+    def install_pawnio(self):
+        if self.status != "pawnio" or self.busy:
+            return {"ok": False, "error": "NOT WAITING FOR PAWNIO"}
+        self.busy = True
+        path = DATA_DIR / "PawnIO_setup.exe"
+        try:
+            req = urllib.request.Request(self.PAWNIO, headers={"User-Agent": "Sysmon"})
+            with urllib.request.urlopen(req, timeout=30) as res, open(path, "wb") as out:
+                shutil.copyfileobj(res, out)
+            sig = subprocess.run(["powershell", "-NoProfile", "-Command", "$s = Get-AuthenticodeSignature -LiteralPath $args[0]; \"$($s.Status)|$($s.SignerCertificate.Subject)\"", str(path)],
+                                 capture_output=True, text=True, timeout=60, creationflags=0x08000000).stdout.strip()
+            log(f"PAWNIO: downloaded {path.stat().st_size} bytes, signature {sig}")
+            if not sig.startswith("Valid|"):
+                return {"ok": False, "error": "THE INSTALLER'S SIGNATURE IS NOT VALID"}
+            done = subprocess.run([str(path), "-install", "-silent"], timeout=180, creationflags=0x08000000)
+            log(f"PAWNIO: installer exit code {done.returncode}, installed {pawnio_installed()}")
+            if not pawnio_installed():
+                return {"ok": False, "error": f"INSTALLER ENDED WITH CODE {done.returncode}"}
+            return {"ok": True, "status": self.run()}
+        except (OSError, subprocess.SubprocessError, ValueError) as err:
+            log(f"PAWNIO: install failed: {type(err).__name__} {err}")
+            return {"ok": False, "error": str(err).upper()[:120]}
+        finally:
+            self.busy = False
+            try:
+                path.unlink()
+            except OSError:
+                pass
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
@@ -3757,6 +3806,8 @@ def add_app(snap):
         snap["app"] = watch.view
     if STATE.get("note"):
         snap["note"] = STATE["note"]
+    if STATE.get("lhm"):
+        snap["setup"] = {"lhm": STATE["lhm"].status, "skip": bool(CFG.get("pawnio_skip")), "admin": is_admin()}
 
 
 # --== HTTP SERVER ==--
@@ -3916,7 +3967,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -3928,6 +3979,12 @@ class Handler(SimpleHTTPRequestHandler):
                 data = json.loads(self.rfile.read(length) or b"{}")
                 if self.path.startswith("/api/log"):
                     result = ui_log(data)
+                elif self.path.startswith("/api/pawnio"):
+                    if data.get("skip"):
+                        save_key("pawnio_skip", True)
+                        result = {"ok": True}
+                    else:
+                        result = STATE["lhm"].install_pawnio() if STATE.get("lhm") else {"ok": False, "error": "DEMO MODE"}
                 elif self.path.startswith("/api/profile"):
                     result = {"ok": True, "profile": cycle_profile(-1 if data.get("back") else 1)}
                 elif self.path.startswith("/api/restart"):

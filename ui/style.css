@@ -3,6 +3,7 @@
   font-family: "3270";
   src: local("3270"), local("IBM 3270"), local("3270 Nerd Font"),
        url("fonts/3270-Regular.woff2") format("woff2"),
+       url("fonts/3270-Regular.ttf") format("truetype"),
        url("https://merrickbro.org/fonts/3720/3270-Regular.woff2") format("woff2");
 }
 
@@ -218,6 +219,16 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .tag.hung { color: var(--warn); white-space: nowrap; animation: blink 1s steps(1) infinite; }
 .tag.hung:empty, .tag.update:empty, #ver:empty, #host.gone { display: none; }
 .tag.update { color: var(--hi); cursor: pointer; }
+.tag.setup { color: var(--warn); cursor: pointer; }
+.tag.setup:empty { display: none; }
+#ask { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 31; width: 1100px; display: none;
+  background: var(--panel); border: 2px solid var(--warn); padding: 30px 44px; font-size: 30px; color: var(--bright); }
+#ask.open { display: block; }
+#ask p { margin: 0 0 12px; line-height: 1.35; }
+#ask small { display: block; font-size: 20px; line-height: 1.5; color: var(--dim); margin-bottom: 22px; }
+#ask div { display: flex; gap: 18px; justify-content: flex-end; }
+#ask button { font: inherit; font-size: 26px; color: var(--text); background: #05090e; border: 2px solid var(--frame); padding: 8px 18px; cursor: pointer; }
+#ask button:hover { color: var(--ok); border-color: var(--ok); }
 .p-proc .hung, .p-proc .hung span, #d-procs .pr.hung .n { color: var(--warn) !important; }
 .breath-glow { position: absolute; pointer-events: none; z-index: 4; opacity: 0; will-change: opacity; display: none; }
 .breath-glow.warn { display: block; border: 2px solid var(--warn); box-shadow: 0 0 22px -8px var(--warn); animation: breathGlow 2.6s ease-in-out infinite; }

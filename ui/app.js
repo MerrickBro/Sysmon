@@ -625,6 +625,7 @@ function renderHung(s) {
   setText($("#hung"), all.length ? `[ ! ${all[0]}${all.length > 1 ? ` +${all.length - 1}` : ""} ]` : "");
   $("#hung").title = all.join("\n");
   gotNote(s.note);
+  gotSetup(s.setup, s.lhm);
   setText($("#ver"), s.app?.version ? s.app.version.toUpperCase() : "");
   setText($("#update"), s.app?.newer ? `[ UPDATE ${s.app.latest.toUpperCase()} ]` : "");
   $("#host").classList.toggle("gone", all.length > 0);
@@ -976,6 +977,55 @@ function gotNote(note) {
   noteRev = rev;
 }
 
+// -= What is still missing for a full setup, shown as a tag; PawnIO gets a question =-
+const SETUP = {
+  pawnio: ["[ ! TEMPERATURES NEED A DRIVER ]", ""],
+  "server off": ["[ ! LHM WEB SERVER IS OFF ]", "IN LIBREHARDWAREMONITOR: OPTIONS > REMOTE WEB SERVER > RUN"],
+  admin: ["[ ! NOT ADMIN ]", "WITHOUT ADMIN RIGHTS THERE IS NO FPS, NO PER-PROGRAM NETWORK AND NO TEMPERATURES. RESTART AND ANSWER YES."],
+  error: ["[ ! LHM DID NOT START ]", "SEE SYSMON.LOG"],
+};
+let askShown = false;
+function gotSetup(setup, linked) {
+  const kind = setup && !linked ? setup.lhm : "";
+  setText($("#setup"), SETUP[kind]?.[0] || "");
+  $("#setup").dataset.kind = kind || "";
+  if (kind === "pawnio" && !setup.skip && !askShown) openAsk();
+  if (kind !== "pawnio" && !$("#ask").classList.contains("busy")) $("#ask").classList.remove("open");
+}
+
+// -= The PawnIO question =-
+function openAsk() {
+  askShown = true;
+  setText($("#ask-text"), "> TEMPERATURES, FANS, CLOCKS AND POWER NEED THE PAWNIO DRIVER. INSTALL IT NOW?");
+  setText($("#ask-sub"), "SYSMON READS THOSE THROUGH THE LIBREHARDWAREMONITOR THAT CAME IN ITS FOLDER, AND THAT NEEDS PAWNIO. INSTALL DOWNLOADS THE OFFICIAL INSTALLER FROM GITHUB.COM/NAMAZSO/PAWNIO.SETUP, CHECKS ITS SIGNATURE AND RUNS IT. EVERYTHING ELSE WORKS WITHOUT IT.");
+  $("#ask").classList.add("open");
+}
+
+// -= Answer to the PawnIO question =-
+async function onAsk(install) {
+  const head = { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, box = $("#ask");
+  if (box.classList.contains("busy")) return;
+  if (!install) {
+    box.classList.remove("open");
+    fetch("/api/pawnio", { method: "POST", headers: head, body: JSON.stringify({ skip: true }) }).catch(() => {});
+    return toast("OK, NOT NOW", "CLICK THE AMBER TAG AT THE TOP TO INSTALL LATER");
+  }
+  box.classList.add("busy");
+  setText($("#ask-text"), "> INSTALLING PAWNIO...");
+  setText($("#ask-sub"), "THIS TAKES UP TO A MINUTE.");
+  let r = { ok: false, error: "NO LINK" };
+  try { r = await (await fetch("/api/pawnio", { method: "POST", headers: head, body: "{}" })).json(); } catch {}
+  box.classList.remove("busy", "open");
+  toast(r.ok ? "PAWNIO INSTALLED" : "PAWNIO WAS NOT INSTALLED", r.ok ? "TEMPERATURES APPEAR IN A FEW SECONDS" : r.error || "");
+}
+
+// -= Click on the setup tag =-
+function onSetupClick() {
+  const kind = $("#setup").dataset.kind;
+  if (kind === "pawnio") return openAsk();
+  if (SETUP[kind]) toast(SETUP[kind][0].replace(/[\[\]!]/g, "").trim(), SETUP[kind][1]);
+}
+
 // -= Apply settings that are not read on every frame =-
 function applyCfg() {
   document.body.classList.toggle("no-kinds", cfg.kind_symbols === false);
@@ -1092,6 +1142,9 @@ for (const el of document.querySelectorAll(".picon")) {
 }
 $(".p-fps").addEventListener("click", onFpsPick);
 $("#update").addEventListener("click", onUpdateClick);
+$("#setup").addEventListener("click", onSetupClick);
+$("#ask-yes").addEventListener("click", () => onAsk(true));
+$("#ask-no").addEventListener("click", () => onAsk(false));
 document.addEventListener("click", (e) => { if (!e.target.closest(".p-fps")) $("#fps-pick").classList.remove("open"); });
 $(".p-proc").addEventListener("mouseenter", () => { procHover = true; });
 $(".p-proc").addEventListener("mouseleave", () => { procHover = false; if (lastProcs) renderProcs(...lastProcs); });

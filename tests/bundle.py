@@ -25,9 +25,17 @@ def stats():
         return {}
 
 
-snap, end = {}, time.time() + 150
+snap, end, asked = {}, time.time() + 240, False
 while time.time() < end:
     snap = stats()
+    if (snap.get("setup") or {}).get("lhm") == "pawnio" and not asked:
+        asked = True
+        print("SETUP", snap["setup"], "// answering INSTALL as the user would")
+        with urllib.request.urlopen("http://127.0.0.1:8790/api/config", timeout=5) as res:
+            token = json.loads(res.read())["token"]
+        req = urllib.request.Request("http://127.0.0.1:8790/api/pawnio", data=b"{}", method="POST", headers={"Content-Type": "application/json", "X-Sysmon-Token": token})
+        with urllib.request.urlopen(req, timeout=240) as res:
+            print("PAWNIO ANSWER", res.read().decode())
     if snap.get("ok") and snap.get("lhm") and (snap.get("fps") or {}).get("status") not in (None, "missing", "admin"):
         break
     time.sleep(3)
@@ -46,7 +54,9 @@ except Exception as err:
 time.sleep(2)
 left = subprocess.run(["tasklist"], capture_output=True, text=True).stdout
 print("LHM STILL RUNNING", "LibreHardwareMonitor.exe" in left, "// PRESENTMON STILL RUNNING", "PresentMon.exe" in left)
+print("VERSION", (snap.get("app") or {}).get("version"), "SETUP", snap.get("setup"))
 assert snap.get("ok"), "the exe never produced a reading"
+assert str((snap.get("app") or {}).get("version")).startswith("v"), f"the exe does not know its version: {snap.get('app')}"
 assert snap.get("lhm"), "the bundled LibreHardwareMonitor never answered"
 assert (snap.get("fps") or {}).get("status") not in (None, "missing", "admin"), snap.get("fps")
 assert "LibreHardwareMonitor.exe" not in left and "PresentMon.exe" not in left, "helpers outlived Sysmon"

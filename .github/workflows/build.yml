@@ -57,8 +57,24 @@ jobs:
           Set-Content -NoNewline ui/version.txt "$version ($("${{ github.sha }}".Substring(0,7)))"
           Write-Host "VERSION $version"
 
+      - name: Fetch the 3270 font
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $rel = gh api repos/rbanffy/3270font/releases/tags/v3.0.1 | ConvertFrom-Json
+          $rel.assets | ForEach-Object { Write-Host "FONT ASSET $($_.name)" }
+          $zip = $rel.assets | Where-Object { $_.name -match '\.zip$' } | Select-Object -First 1
+          Invoke-WebRequest $zip.browser_download_url -OutFile font.zip
+          Expand-Archive font.zip -DestinationPath font
+          $ttf = Get-ChildItem font -Recurse -Filter 3270-Regular.ttf | Select-Object -First 1
+          if (-not $ttf) { throw "3270-Regular.ttf not in $($zip.name)" }
+          Copy-Item $ttf.FullName ui/fonts/3270-Regular.ttf
+          Get-ChildItem ui, ui/fonts | Format-Table Name, Length | Out-String | Write-Host
+
       - name: Build
-        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name Sysmon --icon assets\sysmon.ico --add-data "ui;ui" --add-data "assets;assets" --collect-all webview --hidden-import pystray._win32 monitor.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name Sysmon --icon assets\sysmon.ico --add-data "ui;ui" --add-data "ui/version.txt;ui" --add-data "ui/fonts/3270-Regular.ttf;ui/fonts" --add-data "assets;assets" --collect-all webview --hidden-import pystray._win32 monitor.py
 
       - name: Fetch PresentMon and LibreHardwareMonitor
         shell: pwsh
@@ -92,19 +108,18 @@ jobs:
             "https://github.com/GameTechDev/PresentMon",
             "",
             "LibreHardwareMonitor $($lhm.tag_name) ($($zip.name)), Mozilla Public License 2.0",
-            "Source code: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor"
+            "Source code: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor",
+            "",
+            "3270 font v3.0.1 (inside Sysmon.exe), BSD 3-Clause and SIL Open Font License",
+            "https://github.com/rbanffy/3270font"
           ) | Set-Content pkg/Sysmon/tools/THIRD-PARTY.txt
           Invoke-WebRequest "https://raw.githubusercontent.com/GameTechDev/PresentMon/$($pm.tag_name)/LICENSE.txt" -OutFile pkg/Sysmon/tools/PresentMon-LICENSE.txt
           Invoke-WebRequest "https://raw.githubusercontent.com/LibreHardwareMonitor/LibreHardwareMonitor/master/LICENSE" -OutFile pkg/Sysmon/tools/LibreHardwareMonitor-LICENSE.txt
-          Write-Host "--- LHM source lines ---"
-          $tree = gh api "repos/LibreHardwareMonitor/LibreHardwareMonitor/git/trees/$($lhm.tag_name)?recursive=1" | ConvertFrom-Json
-          $files = $tree.tree | Where-Object { $_.path -match '(MainForm|Program|PersistentSettings|HttpServer|PawnIo|Startup)[^/]*\.cs$' }
-          foreach ($f in $files) {
-            Write-Host "FILE $($f.path)"
-            try {
-              (Invoke-WebRequest "https://raw.githubusercontent.com/LibreHardwareMonitor/LibreHardwareMonitor/$($lhm.tag_name)/$($f.path)").Content -split "`n" | Select-String -Pattern 'new UserOption\(|listenerPort|listenerIp|\.config"|PawnI[oO]|MessageBox|authenticat|Prefixes' | ForEach-Object { Write-Host "  $($_.LineNumber): $($_.Line.Trim())" }
-            } catch { Write-Host "  could not read" }
-          }
+          Write-Host "--- PawnIO install call in LHM ---"
+          (Invoke-WebRequest "https://raw.githubusercontent.com/LibreHardwareMonitor/LibreHardwareMonitor/$($lhm.tag_name)/LibreHardwareMonitor/UI/MainForm.cs").Content -split "`n" | Select-Object -Skip 164 -First 55 | ForEach-Object { Write-Host "  $_" }
+          $pio = gh api repos/namazso/PawnIO.Setup/releases/latest | ConvertFrom-Json
+          Write-Host "PAWNIO $($pio.tag_name)"
+          $pio.assets | ForEach-Object { Write-Host "PAWNIO ASSET $($_.name)" }
 
       - name: Package
         shell: pwsh
