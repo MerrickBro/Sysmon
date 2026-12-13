@@ -367,6 +367,31 @@ assert monitor.CONFIG_PATH.parent == monitor.DATA_DIR == monitor.History.FILE.pa
 assert monitor.settings_view()["folder"] == str(monitor.DATA_DIR)
 print("SHARED DATA FOLDER OK", monitor.DATA_DIR)
 
+# --== REPLACE RUNNING ==--
+
+class Locked:
+    pid, left = 1, 3
+    def is_running(self):
+        self.left -= 1
+        return self.left > 0
+    def terminate(self):
+        raise psutil.AccessDenied(1, "pythonw.exe")
+assert monitor.wait_gone(Locked(), 2) is True
+stuck = Locked()
+stuck.left = 10 ** 9
+assert monitor.wait_gone(stuck, 0.3) is False
+keep = (monitor.PID_FILE, monitor.is_sysmon, psutil.Process, monitor.wait_port_free, monitor.sweep_orphans, monitor.wait_gone)
+with tempfile.TemporaryDirectory() as tmp:
+    monitor.PID_FILE = Path(tmp) / "sysmon.pid"
+    monitor.PID_FILE.write_text(str(os.getppid()))
+    monitor.is_sysmon, psutil.Process, monitor.wait_port_free, monitor.sweep_orphans, monitor.wait_gone = (lambda p: True), (lambda pid: stuck), (lambda n: True), (lambda: None), (lambda p, s: False)
+    try:
+        monitor.replace_running()
+        assert monitor.PID_FILE.read_text() == str(os.getpid())
+    finally:
+        monitor.PID_FILE, monitor.is_sysmon, psutil.Process, monitor.wait_port_free, monitor.sweep_orphans, monitor.wait_gone = keep
+print("REPLACE RUNNING OK")
+
 # --== PROFILES ==--
 
 import tempfile

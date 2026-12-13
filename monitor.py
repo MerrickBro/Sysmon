@@ -4366,6 +4366,19 @@ def port_owner(port):
     return None
 
 
+# -= Wait for a process to end without needing rights over it =-
+def wait_gone(proc, secs):
+    end = time.time() + secs
+    while time.time() < end:
+        try:
+            if not proc.is_running():
+                return True
+        except psutil.Error:
+            return True
+        time.sleep(0.1)
+    return False
+
+
 # -= Close the copy that is already running, then claim the pid file =-
 def replace_running():
     try:
@@ -4380,17 +4393,17 @@ def replace_running():
                 req = urllib.request.Request(f"http://127.0.0.1:{CFG['port']}/api/quit", data=b"", method="POST",
                                              headers={"X-Sysmon-Quit": "1"})
                 urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=1).close()
-                proc.wait(4)
             except Exception:
                 pass
-            try:
-                if proc.is_running():
+            if not wait_gone(proc, 5):
+                try:
                     proc.terminate()
-                    proc.wait(3)
-            except psutil.TimeoutExpired:
-                proc.kill()
-            except psutil.NoSuchProcess:
-                pass
+                    if not wait_gone(proc, 3):
+                        proc.kill()
+                except psutil.NoSuchProcess:
+                    pass
+                except psutil.Error as err:
+                    log(f"COULD NOT CLOSE OLD INSTANCE {old}: {type(err).__name__} (it may be running as admin)")
     for _ in range(2):
         if wait_port_free(30):
             break
