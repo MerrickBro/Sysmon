@@ -96,7 +96,19 @@ def adopt_data(src, dst):
     return moved
 
 
+# -= The log sits next to the app, or with the settings when that folder cannot be written =-
+def log_dir(app_dir=APP_DIR, data=None):
+    try:
+        probe = Path(app_dir) / ".sysmon-write-test"
+        probe.write_text("")
+        probe.unlink()
+        return Path(app_dir)
+    except OSError:
+        return Path(DATA_DIR if data is None else data)
+
+
 DATA_DIR = data_dir()
+LOG_DIR = log_dir()
 ADOPTED = adopt_data(APP_DIR, DATA_DIR) if DATA_DIR != APP_DIR else []
 if ADOPTED is None:
     DATA_DIR, ADOPTED = APP_DIR, []
@@ -179,10 +191,10 @@ NUM_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
 def log(text):
     line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} > {text}"
     print(line)
-    path = APP_DIR / "sysmon.log"
+    path = LOG_DIR / "sysmon.log"
     try:
         if path.exists() and path.stat().st_size > 2_000_000:
-            path.replace(APP_DIR / "sysmon.old.log")
+            path.replace(LOG_DIR / "sysmon.old.log")
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(line + "\n")
     except OSError:
@@ -4765,7 +4777,7 @@ class Uninstaller:
         subprocess.Popen(["cmd", "/c", str(path)], cwd=tempfile.gettempdir(), creationflags=0x00000008 | 0x00000200 | 0x08000000, close_fds=True)
 
     # -= The whole thing; answers come from boxes unless yes is set =-
-    def run(self, yes=False, purge=False, pawnio=False):
+    def run(self, yes=False, purge=False, pawnio=False, keep_files=False):
         if not yes:
             where = f"its program files in\n{self.app}" if self.frozen else "nothing in the source folder"
             if not self.ask(f"Remove Sysmon from this PC?\n\nThis closes Sysmon and removes its start-at-logon task, desktop shortcut and {where}."):
@@ -4791,19 +4803,25 @@ class Uninstaller:
         if not yes:
             tail = "" if self.frozen else f"\n\nThe source folder stays: {self.app}"
             self.tell("Sysmon was removed." + "".join(f"\n- {line}" for line in self.done) + ("\n- program files removed" if self.frozen else "") + tail)
-        if self.frozen:
+        if self.frozen and not keep_files:
             self.sweep_files()
         return True
 
 
+# -= The uninstaller that Sysmon Installer.exe leaves in the folder; it also clears the Windows Apps entry =-
+SETUP_UNINSTALL = APP_DIR / "unins000.exe"
+
+
 # -= Open the uninstaller as its own program, so its questions outlive this window =-
-def start_uninstall(popen=subprocess.Popen, win=IS_WIN):
+def start_uninstall(popen=subprocess.Popen, win=IS_WIN, setup=None):
     if not win:
         return {"ok": False, "error": "WINDOWS ONLY"}
     exe, argv = launch_line(argv=[])
-    log("UNINSTALL ASKED FOR FROM THE SCREEN")
+    setup = SETUP_UNINSTALL if setup is None else setup
+    line = [str(setup)] if setup.exists() else [exe] + argv + ["--uninstall"]
+    log(f"UNINSTALL ASKED FOR FROM THE SCREEN ({Path(line[0]).name})")
     try:
-        popen([exe] + argv + ["--uninstall"], cwd=str(APP_DIR), creationflags=0x00000008 | 0x00000200, close_fds=True, env=fresh_env() if FROZEN else None)
+        popen(line, cwd=str(APP_DIR), creationflags=0x00000008 | 0x00000200, close_fds=True, env=fresh_env() if FROZEN else None)
     except OSError as err:
         return {"ok": False, "error": str(err).upper()[:100]}
     return {"ok": True}
@@ -4828,6 +4846,7 @@ def main():
     parser.add_argument("--yes", action="store_true", help="with --uninstall: no questions")
     parser.add_argument("--purge", action="store_true", help="with --uninstall --yes: also delete settings and history")
     parser.add_argument("--pawnio", action="store_true", help="with --uninstall --yes: also remove the PawnIO driver")
+    parser.add_argument("--keep-files", action="store_true", help="with --uninstall --yes: leave the program files (the installer's uninstaller removes them)")
     args = parser.parse_args()
     if args.monitor:
         CFG["monitor"] = args.monitor
@@ -4856,8 +4875,11 @@ def main():
             return
         log("ADMIN RIGHTS DECLINED: FPS, per-program network and the bundled LibreHardwareMonitor stay off")
     if args.uninstall:
+        if IS_WIN and not args.yes and SETUP_UNINSTALL.exists():
+            subprocess.Popen([str(SETUP_UNINSTALL)], cwd=str(APP_DIR), creationflags=0x00000008 | 0x00000200, close_fds=True, env=fresh_env())
+            return
         if IS_WIN:
-            Uninstaller().run(args.yes, args.purge, args.pawnio)
+            Uninstaller().run(args.yes, args.purge, args.pawnio, args.keep_files)
             os._exit(0)
         print("> UNINSTALL IS FOR WINDOWS")
         return
