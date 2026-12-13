@@ -78,6 +78,7 @@ const SETTINGS = [
   ]],
   ["SOURCES", [
     ["lhm_url", "LHM URL", "text"],
+    ["lhm_auto", "START THE BUNDLED LHM IF NONE ANSWERS", "bool"],
     ["presentmon", "PRESENTMON EXE", "text"],
     ["obs_url", "OBS WEBSOCKET URL", "text"],
     ["obs_password", "OBS PASSWORD", "secret"],

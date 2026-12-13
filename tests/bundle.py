@@ -1,0 +1,53 @@
+# --== FRESH UNZIP TEST: RUN THE PACKAGED EXE WITH NOTHING ELSE INSTALLED ==--
+import json, os, subprocess, sys, tempfile, time, urllib.request, zipfile
+from pathlib import Path
+
+zip_path = Path(sys.argv[1]).resolve()
+work = Path(tempfile.mkdtemp(prefix="sysmon-fresh-"))
+with zipfile.ZipFile(zip_path) as z:
+    z.extractall(work)
+app = work / "Sysmon"
+names = sorted(str(p.relative_to(app)) for p in app.rglob("*") if p.is_file())
+print("FILES", len(names))
+for need in ("Sysmon.exe", "tools\\PresentMon.exe", "tools\\LibreHardwareMonitor\\LibreHardwareMonitor.exe", "tools\\THIRD-PARTY.txt"):
+    assert need in names, f"{need} missing from the zip: {names[:60]}"
+
+env = {**os.environ, "SYSMON_DATA": str(work / "data")}
+proc = subprocess.Popen([str(app / "Sysmon.exe"), "--server"], cwd=str(app), env=env)
+
+
+# -= One reading from the running exe =-
+def stats():
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:8790/api/stats", timeout=3) as res:
+            return json.loads(res.read())
+    except Exception:
+        return {}
+
+
+snap, end = {}, time.time() + 150
+while time.time() < end:
+    snap = stats()
+    if snap.get("ok") and snap.get("lhm") and (snap.get("fps") or {}).get("status") not in (None, "missing", "admin"):
+        break
+    time.sleep(3)
+log = (app / "sysmon.log").read_text(encoding="utf-8", errors="replace") if (app / "sysmon.log").exists() else "NO LOG"
+print(log[-6000:])
+print("OK", snap.get("ok"), "LHM", snap.get("lhm"), "FPS", (snap.get("fps") or {}).get("status"), "CPU", (snap.get("cpu") or {}).get("name"))
+cfg = app / "tools" / "LibreHardwareMonitor" / "LibreHardwareMonitor.config"
+print("LHM CONFIG", cfg.read_text(encoding="utf-8", errors="replace")[:1500] if cfg.exists() else "MISSING")
+try:
+    req = urllib.request.Request("http://127.0.0.1:8790/api/quit", data=b"", method="POST", headers={"X-Sysmon-Quit": "1"})
+    urllib.request.urlopen(req, timeout=3).close()
+    proc.wait(15)
+except Exception as err:
+    print("QUIT", err)
+    proc.kill()
+time.sleep(2)
+left = subprocess.run(["tasklist"], capture_output=True, text=True).stdout
+print("LHM STILL RUNNING", "LibreHardwareMonitor.exe" in left, "// PRESENTMON STILL RUNNING", "PresentMon.exe" in left)
+assert snap.get("ok"), "the exe never produced a reading"
+assert snap.get("lhm"), "the bundled LibreHardwareMonitor never answered"
+assert (snap.get("fps") or {}).get("status") not in (None, "missing", "admin"), snap.get("fps")
+assert "LibreHardwareMonitor.exe" not in left and "PresentMon.exe" not in left, "helpers outlived Sysmon"
+print("FRESH UNZIP OK")

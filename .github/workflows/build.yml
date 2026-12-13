@@ -60,6 +60,45 @@ jobs:
       - name: Build
         run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name Sysmon --icon assets\sysmon.ico --add-data "ui;ui" --add-data "assets;assets" --collect-all webview --hidden-import pystray._win32 monitor.py
 
+      - name: Fetch PresentMon and LibreHardwareMonitor
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRESENTMON_TAG: v2.6.0
+          LHM_TAG: latest
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force pkg/Sysmon/tools | Out-Null
+          $pm = gh api "repos/GameTechDev/PresentMon/releases/tags/$env:PRESENTMON_TAG" | ConvertFrom-Json
+          $pm.assets | ForEach-Object { Write-Host "PRESENTMON ASSET $($_.name)" }
+          $exe = $pm.assets | Where-Object { $_.name -match '^PresentMon-[\d.]+-x64\.exe$' } | Select-Object -First 1
+          if (-not $exe) { throw "no PresentMon console exe in $env:PRESENTMON_TAG" }
+          Invoke-WebRequest $exe.browser_download_url -OutFile pkg/Sysmon/tools/PresentMon.exe
+          $where = if ($env:LHM_TAG -eq "latest") { "latest" } else { "tags/$env:LHM_TAG" }
+          $lhm = gh api "repos/LibreHardwareMonitor/LibreHardwareMonitor/releases/$where" | ConvertFrom-Json
+          Write-Host "LHM $($lhm.tag_name)"
+          Write-Host $lhm.body
+          $lhm.assets | ForEach-Object { Write-Host "LHM ASSET $($_.name)" }
+          $zip = $lhm.assets | Where-Object { $_.name -match '\.zip$' } | Sort-Object { $_.name -notmatch 'net472' } | Select-Object -First 1
+          if (-not $zip) { throw "no LibreHardwareMonitor zip in $($lhm.tag_name)" }
+          Invoke-WebRequest $zip.browser_download_url -OutFile lhm.zip
+          Expand-Archive lhm.zip -DestinationPath pkg/Sysmon/tools/LibreHardwareMonitor
+          Get-ChildItem pkg/Sysmon/tools/LibreHardwareMonitor | Select-Object -First 60 Name, Length | Format-Table | Out-String | Write-Host
+          if (-not (Test-Path pkg/Sysmon/tools/LibreHardwareMonitor/LibreHardwareMonitor.exe)) { throw "LibreHardwareMonitor.exe not at the top of $($zip.name)" }
+          @(
+            "Sysmon ships these programs unchanged, for temperatures and the FPS counter.",
+            "",
+            "PresentMon $($pm.tag_name) ($($exe.name)), MIT License, Copyright Intel Corporation",
+            "https://github.com/GameTechDev/PresentMon",
+            "",
+            "LibreHardwareMonitor $($lhm.tag_name) ($($zip.name)), Mozilla Public License 2.0",
+            "Source code: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor"
+          ) | Set-Content pkg/Sysmon/tools/THIRD-PARTY.txt
+          Invoke-WebRequest "https://raw.githubusercontent.com/GameTechDev/PresentMon/$($pm.tag_name)/LICENSE.txt" -OutFile pkg/Sysmon/tools/PresentMon-LICENSE.txt
+          Invoke-WebRequest "https://raw.githubusercontent.com/LibreHardwareMonitor/LibreHardwareMonitor/master/LICENSE" -OutFile pkg/Sysmon/tools/LibreHardwareMonitor-LICENSE.txt
+          Write-Host "--- LHM settings keys ---"
+          (Invoke-WebRequest "https://raw.githubusercontent.com/LibreHardwareMonitor/LibreHardwareMonitor/master/LibreHardwareMonitor/UI/MainForm.cs").Content -split "`n" | Select-String -Pattern 'new UserOption\(|listenerPort|listenerIp|\.config|PawnIO' | ForEach-Object { Write-Host $_.Line.Trim() }
+
       - name: Package
         shell: pwsh
         run: |
@@ -67,6 +106,9 @@ jobs:
           Copy-Item dist/Sysmon.exe, config.example.json, README.md, start.bat, autostart.bat, shortcut.bat, move.bat pkg/Sysmon/
           Copy-Item -Recurse assets pkg/Sysmon/assets
           Compress-Archive -Path pkg/Sysmon -DestinationPath Sysmon-windows.zip
+
+      - name: Fresh unzip test
+        run: python tests/bundle.py Sysmon-windows.zip
 
       - uses: actions/upload-artifact@v4
         with:

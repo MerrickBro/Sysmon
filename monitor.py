@@ -19,12 +19,14 @@ import threading
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 import zlib
 from collections import deque
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from xml.etree import ElementTree
 
 import psutil
 
@@ -136,6 +138,7 @@ DEFAULT_CONFIG = {
     "update_check": True,
     "cpu_limit": 0,
     "lhm_url": "http://localhost:8085/data.json",
+    "lhm_auto": True,
     "monitor": 2,
     "fullscreen": True,
     "on_top": False,
@@ -238,6 +241,90 @@ def fetch_lhm(url):
             return json.loads(resp.read().decode("utf-8", "replace"))
     except Exception:
         return None
+
+
+# -= Starts the LibreHardwareMonitor that ships in tools/ when nothing answers on the LHM address =-
+class LhmHost:
+    EXE = "LibreHardwareMonitor.exe"
+    KEYS = {"runWebServerMenuItem": "true", "startMinMenuItem": "true", "minTrayMenuItem": "true", "minCloseMenuItem": "true"}
+
+    def __init__(self, url, roots=None):
+        self.url, self.proc, self.status = url, None, "idle"
+        self.roots = roots or (APP_DIR / "tools", DATA_DIR / "tools", DATA_DIR)
+
+    # -= Port of a local LHM address, None for another machine =-
+    def port(self):
+        parts = urllib.parse.urlsplit(self.url)
+        return (parts.port or 80) if parts.hostname in ("localhost", "127.0.0.1") else None
+
+    def find(self):
+        return next((r / "LibreHardwareMonitor" / self.EXE for r in self.roots if (r / "LibreHardwareMonitor" / self.EXE).exists()), None)
+
+    @classmethod
+    def running(cls):
+        return any((p.info.get("name") or "").lower() == cls.EXE.lower() for p in psutil.process_iter(["name"]))
+
+    # -= Web server on, start hidden in the tray; other settings in the file are kept =-
+    def configure(self, exe, port):
+        path = Path(exe).with_suffix(".config")
+        try:
+            root = ElementTree.parse(path).getroot()
+        except (OSError, ElementTree.ParseError):
+            root = ElementTree.Element("configuration")
+        box = root.find("appSettings")
+        if box is None:
+            box = ElementTree.SubElement(root, "appSettings")
+        for key, value in {**self.KEYS, "listenerPort": str(port)}.items():
+            node = next((n for n in box.findall("add") if n.get("key") == key), None)
+            if node is None:
+                node = ElementTree.SubElement(box, "add", {"key": key})
+            node.set("value", value)
+        path.write_bytes(ElementTree.tostring(root, encoding="utf-8", xml_declaration=True))
+        return path
+
+    def start(self):
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        port, exe = self.port(), self.find()
+        if not IS_WIN or not CFG.get("lhm_auto") or port is None or fetch_lhm(self.url):
+            self.status = "not needed"
+        elif not exe:
+            self.status = "missing"
+            log("LHM: nothing answers and no LibreHardwareMonitor in tools/, temperatures will be empty")
+        elif self.running():
+            self.status = "server off"
+            log("LHM: LibreHardwareMonitor is running but its web server does not answer; turn on Options > Remote Web Server > Run")
+        elif not is_admin():
+            self.status = "admin"
+            log("LHM: Sysmon needs to run as admin to start LibreHardwareMonitor")
+        else:
+            try:
+                self.configure(exe, port)
+                self.proc = subprocess.Popen([str(exe)], cwd=str(exe.parent), creationflags=0x08000000)
+                self.status = "started"
+                log(f"LHM: started {exe} on port {port}")
+            except OSError as err:
+                self.status = "error"
+                log(f"LHM: could not start {exe}: {err}")
+        return self.status
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            try:
+                self.proc.terminate()
+            except OSError:
+                pass
+        self.proc = None
+
+
+# -= Ask Windows to start this exe again as admin; False when the user says no =-
+def elevate():
+    try:
+        args = subprocess.list2cmdline(sys.argv[1:])
+        return ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, args, str(APP_DIR), 1) > 32
+    except (AttributeError, OSError):
+        return False
 
 
 # -= Flatten LHM tree into hardware list =-
@@ -3317,7 +3404,7 @@ class MemTrace:
 EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
             "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_frozen",
-            "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
+            "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "presentmon", "ping_hosts", "port"}
 LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16),
@@ -4295,6 +4382,8 @@ def is_helper(proc):
 
 # -= Kill our own nvidia-smi and PresentMon so they never outlive Sysmon =-
 def kill_helpers():
+    if STATE.get("lhm"):
+        STATE["lhm"].stop()
     try:
         kids = psutil.Process().children(recursive=True)
     except psutil.Error:
@@ -4440,6 +4529,7 @@ def main():
     parser.add_argument("--monitor", type=int, help="monitor number, 1 = primary")
     parser.add_argument("--list-sensors", action="store_true", help="print LHM sensors and exit")
     parser.add_argument("--list-monitors", action="store_true", help="print monitors and exit")
+    parser.add_argument("--no-admin", action="store_true", help="do not ask Windows for admin rights")
     args = parser.parse_args()
     if args.monitor:
         CFG["monitor"] = args.monitor
@@ -4462,7 +4552,14 @@ def main():
                 print(f"    {s['group']:<14} {s['name']:<32} {s['raw']}")
         return
 
+    if FROZEN and IS_WIN and not args.demo and not args.no_admin and not is_admin():
+        if elevate():
+            return
+        log("ADMIN RIGHTS DECLINED: FPS, per-program network and the bundled LibreHardwareMonitor stay off")
     replace_running()
+    if not args.demo:
+        STATE["lhm"] = LhmHost(CFG["lhm_url"])
+        STATE["lhm"].start()
     STATE["version"] = VersionWatch()
     if not args.demo:
         STATE["version"].start()
