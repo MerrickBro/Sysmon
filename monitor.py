@@ -19,12 +19,14 @@ import threading
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 import zlib
 from collections import deque
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from xml.etree import ElementTree
 
 import psutil
 
@@ -136,6 +138,8 @@ DEFAULT_CONFIG = {
     "update_check": True,
     "cpu_limit": 0,
     "lhm_url": "http://localhost:8085/data.json",
+    "lhm_auto": True,
+    "pawnio_skip": False,
     "monitor": 2,
     "fullscreen": True,
     "on_top": False,
@@ -238,6 +242,159 @@ def fetch_lhm(url):
             return json.loads(resp.read().decode("utf-8", "replace"))
     except Exception:
         return None
+
+
+# -= 0 when Windows trusts the file's signature, else the WinVerifyTrust error code =-
+def signature_error(path):
+    class Guid(ctypes.Structure):
+        _fields_ = [("a", ctypes.c_ulong), ("b", ctypes.c_ushort), ("c", ctypes.c_ushort), ("d", ctypes.c_ubyte * 8)]
+
+    class FileInfo(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("path", ctypes.c_wchar_p), ("handle", ctypes.c_void_p), ("subject", ctypes.c_void_p)]
+
+    class TrustData(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("policy", ctypes.c_void_p), ("sip", ctypes.c_void_p), ("ui", ctypes.c_ulong), ("revocation", ctypes.c_ulong),
+                    ("choice", ctypes.c_ulong), ("file", ctypes.POINTER(FileInfo)), ("action", ctypes.c_ulong), ("state", ctypes.c_void_p),
+                    ("url", ctypes.c_wchar_p), ("flags", ctypes.c_ulong), ("context", ctypes.c_ulong), ("settings", ctypes.c_void_p)]
+
+    try:
+        info = FileInfo(ctypes.sizeof(FileInfo), str(path), None, None)
+        data = TrustData(size=ctypes.sizeof(TrustData), ui=2, choice=1, file=ctypes.pointer(info))
+        verify = Guid(0x00AAC56B, 0xCD44, 0x11D0, (ctypes.c_ubyte * 8)(0x8C, 0xC2, 0x00, 0xC0, 0x4F, 0xC2, 0x95, 0xEE))
+        return ctypes.windll.wintrust.WinVerifyTrust(None, ctypes.byref(verify), ctypes.byref(data)) & 0xFFFFFFFF
+    except (AttributeError, OSError):
+        return 0xFFFFFFFF
+
+
+# -= True when the PawnIO driver, which LibreHardwareMonitor reads sensors through, is installed =-
+def pawnio_installed():
+    if not IS_WIN:
+        return False
+    import winreg
+    for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+        try:
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO", 0, winreg.KEY_READ | view))
+            return True
+        except OSError:
+            pass
+    return False
+
+
+# -= Starts the LibreHardwareMonitor that ships in tools/ when nothing answers on the LHM address =-
+class LhmHost:
+    EXE = "LibreHardwareMonitor.exe"
+    PAWNIO = "https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe"
+    KEYS = {"runWebServerMenuItem": "true", "startMinMenuItem": "true", "minTrayMenuItem": "true", "minCloseMenuItem": "true"}
+
+    def __init__(self, url, roots=None):
+        self.url, self.proc, self.status, self.busy = url, None, "idle", False
+        self.roots = roots or (APP_DIR / "tools", DATA_DIR / "tools", DATA_DIR)
+
+    # -= Port of a local LHM address, None for another machine =-
+    def port(self):
+        parts = urllib.parse.urlsplit(self.url)
+        return (parts.port or 80) if parts.hostname in ("localhost", "127.0.0.1") else None
+
+    def find(self):
+        return next((r / "LibreHardwareMonitor" / self.EXE for r in self.roots if (r / "LibreHardwareMonitor" / self.EXE).exists()), None)
+
+    @classmethod
+    def running(cls):
+        return any((p.info.get("name") or "").lower() == cls.EXE.lower() for p in psutil.process_iter(["name"]))
+
+    # -= Web server on, start hidden in the tray; other settings in the file are kept =-
+    def configure(self, exe, port):
+        path = Path(exe).with_suffix(".config")
+        try:
+            root = ElementTree.parse(path).getroot()
+        except (OSError, ElementTree.ParseError):
+            root = ElementTree.Element("configuration")
+        box = root.find("appSettings")
+        if box is None:
+            box = ElementTree.SubElement(root, "appSettings")
+        for key, value in {**self.KEYS, "listenerPort": str(port)}.items():
+            node = next((n for n in box.findall("add") if n.get("key") == key), None)
+            if node is None:
+                node = ElementTree.SubElement(box, "add", {"key": key})
+            node.set("value", value)
+        path.write_bytes(ElementTree.tostring(root, encoding="utf-8", xml_declaration=True))
+        return path
+
+    def start(self):
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        port, exe = self.port(), self.find()
+        if not IS_WIN or not CFG.get("lhm_auto") or port is None or fetch_lhm(self.url):
+            self.status = "not needed"
+        elif not exe:
+            self.status = "missing"
+            log("LHM: nothing answers and no LibreHardwareMonitor in tools/, temperatures will be empty")
+        elif self.running():
+            self.status = "server off"
+            log("LHM: LibreHardwareMonitor is running but its web server does not answer; turn on Options > Remote Web Server > Run")
+        elif not is_admin():
+            self.status = "admin"
+            log("LHM: Sysmon needs to run as admin to start LibreHardwareMonitor")
+        elif not pawnio_installed():
+            self.status = "pawnio"
+            log("LHM: waiting for the PawnIO driver, which LibreHardwareMonitor needs; the screen asks to install it")
+        else:
+            try:
+                self.configure(exe, port)
+                self.proc = subprocess.Popen([str(exe)], cwd=str(exe.parent), creationflags=0x08000000)
+                self.status = "started"
+                log(f"LHM: started {exe} on port {port}")
+            except OSError as err:
+                self.status = "error"
+                log(f"LHM: could not start {exe}: {err}")
+        return self.status
+
+    # -= Download the official PawnIO installer, check its signature, run it, then start LHM =-
+    def install_pawnio(self):
+        if self.status != "pawnio" or self.busy:
+            return {"ok": False, "error": "NOT WAITING FOR PAWNIO"}
+        self.busy = True
+        path = DATA_DIR / "PawnIO_setup.exe"
+        try:
+            req = urllib.request.Request(self.PAWNIO, headers={"User-Agent": "Sysmon"})
+            with urllib.request.urlopen(req, timeout=30) as res, open(path, "wb") as out:
+                shutil.copyfileobj(res, out)
+            code = signature_error(path)
+            log(f"PAWNIO: downloaded {path.stat().st_size} bytes, signature {'valid' if code == 0 else f'error 0x{code:08X}'}")
+            if code:
+                return {"ok": False, "error": "THE INSTALLER'S SIGNATURE IS NOT VALID"}
+            done = subprocess.run([str(path), "-install", "-silent"], timeout=180, creationflags=0x08000000)
+            log(f"PAWNIO: installer exit code {done.returncode}, installed {pawnio_installed()}")
+            if not pawnio_installed():
+                return {"ok": False, "error": f"INSTALLER ENDED WITH CODE {done.returncode}"}
+            return {"ok": True, "status": self.run()}
+        except (OSError, subprocess.SubprocessError, ValueError) as err:
+            log(f"PAWNIO: install failed: {type(err).__name__} {err}")
+            return {"ok": False, "error": str(err).upper()[:120]}
+        finally:
+            self.busy = False
+            try:
+                path.unlink()
+            except OSError:
+                pass
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            try:
+                self.proc.terminate()
+            except OSError:
+                pass
+        self.proc = None
+
+
+# -= Ask Windows to start this exe again as admin; False when the user says no =-
+def elevate():
+    try:
+        args = subprocess.list2cmdline(sys.argv[1:])
+        return ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, args, str(APP_DIR), 1) > 32
+    except (AttributeError, OSError):
+        return False
 
 
 # -= Flatten LHM tree into hardware list =-
@@ -3317,7 +3474,7 @@ class MemTrace:
 EDITABLE = ["monitor", "fullscreen", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
             "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_frozen",
-            "temp_warn", "temp_hot", "alerts", "lhm_url", "presentmon", "ping_hosts",
+            "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "presentmon", "ping_hosts", "port"}
 LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16),
@@ -3670,6 +3827,8 @@ def add_app(snap):
         snap["app"] = watch.view
     if STATE.get("note"):
         snap["note"] = STATE["note"]
+    if STATE.get("lhm"):
+        snap["setup"] = {"lhm": STATE["lhm"].status, "skip": bool(CFG.get("pawnio_skip")), "admin": is_admin()}
 
 
 # --== HTTP SERVER ==--
@@ -3829,7 +3988,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -3841,6 +4000,12 @@ class Handler(SimpleHTTPRequestHandler):
                 data = json.loads(self.rfile.read(length) or b"{}")
                 if self.path.startswith("/api/log"):
                     result = ui_log(data)
+                elif self.path.startswith("/api/pawnio"):
+                    if data.get("skip"):
+                        save_key("pawnio_skip", True)
+                        result = {"ok": True}
+                    else:
+                        result = STATE["lhm"].install_pawnio() if STATE.get("lhm") else {"ok": False, "error": "DEMO MODE"}
                 elif self.path.startswith("/api/profile"):
                     result = {"ok": True, "profile": cycle_profile(-1 if data.get("back") else 1)}
                 elif self.path.startswith("/api/restart"):
@@ -4295,6 +4460,8 @@ def is_helper(proc):
 
 # -= Kill our own nvidia-smi and PresentMon so they never outlive Sysmon =-
 def kill_helpers():
+    if STATE.get("lhm"):
+        STATE["lhm"].stop()
     try:
         kids = psutil.Process().children(recursive=True)
     except psutil.Error:
@@ -4440,6 +4607,7 @@ def main():
     parser.add_argument("--monitor", type=int, help="monitor number, 1 = primary")
     parser.add_argument("--list-sensors", action="store_true", help="print LHM sensors and exit")
     parser.add_argument("--list-monitors", action="store_true", help="print monitors and exit")
+    parser.add_argument("--no-admin", action="store_true", help="do not ask Windows for admin rights")
     args = parser.parse_args()
     if args.monitor:
         CFG["monitor"] = args.monitor
@@ -4462,7 +4630,14 @@ def main():
                 print(f"    {s['group']:<14} {s['name']:<32} {s['raw']}")
         return
 
+    if FROZEN and IS_WIN and not args.demo and not args.no_admin and not is_admin():
+        if elevate():
+            return
+        log("ADMIN RIGHTS DECLINED: FPS, per-program network and the bundled LibreHardwareMonitor stay off")
     replace_running()
+    if not args.demo:
+        STATE["lhm"] = LhmHost(CFG["lhm_url"])
+        STATE["lhm"].start()
     STATE["version"] = VersionWatch()
     if not args.demo:
         STATE["version"].start()

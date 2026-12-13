@@ -18,25 +18,35 @@ Click a panel for its detail view:
 
 - `monitor.py` collects stats once a second and serves the page in `ui/` on `http://127.0.0.1:8790`.
 - CPU load, RAM, network and drives come from `psutil` and always work.
-- Temperatures, clocks, fans, power and GPU stats come from **LibreHardwareMonitor**'s built-in web server.
-- FPS comes from **PresentMon** (optional). It follows the focused window; when that window draws nothing (or Sysmon itself is focused) it keeps the last focused app, else the busiest one. Click the app name under the FPS number to pin it to any app that is drawing frames (or back to AUTO); a pinned app shows 0 while idle and goes back to auto 10 s after it stops.
+- Temperatures, clocks, fans, power and GPU stats come from **LibreHardwareMonitor**'s built-in web server (bundled in the release zip).
+- FPS comes from **PresentMon** (bundled in the release zip). It follows the focused window; when that window draws nothing (or Sysmon itself is focused) it keeps the last focused app, else the busiest one. Click the app name under the FPS number to pin it to any app that is drawing frames (or back to AUTO); a pinned app shows 0 while idle and goes back to auto 10 s after it stops.
 - The window is a borderless fullscreen `pywebview` window on the monitor set in `config.json`.
 
-## --== Quick install (no Python) ==--
+## --== Install ==--
 
-Download `Sysmon-windows.zip` from the [latest release](https://github.com/MerrickBro/Sysmon/releases/latest), extract it, and run `Sysmon.exe`. LibreHardwareMonitor setup below still applies. Every update to `main` publishes a new release automatically. `build.bat` builds the exe yourself.
+1. Download `Sysmon-windows.zip` from the [latest release](https://github.com/MerrickBro/Sysmon/releases/latest).
+2. Extract it anywhere.
+3. Run `Sysmon.exe`.
 
-Versions read `vFEATURE.FIX` after the first number: a new feature raises the middle number (`v2.1.0`), a fix raises the last (`v2.1.1`). The middle number lives in the `VERSION` file; the build counts the fixes since it last changed.
+Nothing else to install. No Python, and LibreHardwareMonitor and PresentMon come in the zip (`tools/`).
 
-## --== Setup ==--
+- **Admin prompt.** Sysmon asks Windows for admin rights once per start. FPS, per-program network use and the sensors need them. Say no (or start with `--no-admin`) and it still runs with what works without them. `autostart.bat` adds a logon task that starts it with admin rights and no prompt.
+- **Sensor driver question.** Temperatures, fans and power need the PawnIO driver, which LibreHardwareMonitor uses to read the hardware. If it is missing, the title bar shows `[ ! NO SENSOR DRIVER ]` and Sysmon asks once whether to install it. `INSTALL` downloads the official PawnIO installer, checks its signature and runs it; `NOT NOW` keeps everything else working and the tag stays clickable.
+- **LibreHardwareMonitor.** If one already answers on `lhm_url`, Sysmon uses it. Otherwise it starts the bundled copy hidden in the tray with the web server on, and closes it again on exit. Turn that off with `lhm_auto`.
+- **Settings and history** live in `%LOCALAPPDATA%\MerrickBro\Sysmon`, so a new version in a new folder keeps them.
+- **Updates.** The title bar shows the version and `[ UPDATE vX.Y.Z ]` when a newer one is out. `auto_update` installs new releases by itself.
+
+Every update to `main` publishes a new release automatically. Versions read `vFEATURE.FIX` after the first number: a new feature raises the middle number (`v2.1.0`), a fix raises the last (`v2.1.1`). The middle number lives in the `VERSION` file; the build counts the fixes since it last changed.
+
+The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
+
+## --== Run from source ==--
 
 1. Install Python 3.10 or newer from python.org (tick "Add to PATH").
 2. Run `setup.bat` once.
-3. Install [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases), run it as admin, then:
-   - `Options > Remote Web Server > Run` (port 8085)
-   - `Options > Run On Windows Startup`, `Start Minimized`, `Minimize To Tray`
-4. Optional FPS: download the PresentMon console exe from [PresentMon releases](https://github.com/GameTechDev/PresentMon/releases), rename it to `PresentMon.exe` and put it in `tools/`. FPS needs the monitor to run as admin.
-5. Run `start.bat`.
+3. Sensors: put a [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases) folder in `tools/LibreHardwareMonitor/` and Sysmon starts it for you, or run your own with `Options > Remote Web Server > Run` (port 8085).
+4. FPS: download the PresentMon console exe from [PresentMon releases](https://github.com/GameTechDev/PresentMon/releases), rename it to `PresentMon.exe` and put it in `tools/`.
+5. Run `start.bat` (as admin for FPS and sensors). `build.bat` builds the exe yourself.
 
 ## --== Keys ==--
 
@@ -103,6 +113,7 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `debug_log` | Verbose sysmon.log: every reading once a minute plus UI clicks (default off). |
 | `memory_trace` | Diagnostic, needs a restart: opens the window's debugger on 127.0.0.1:9229 and logs which allocators hold the page's memory, 2 minutes after start and then every 10 minutes (default off). Turn it off again when done. |
 | `auto_profile`, `auto_profile_to`, `auto_profile_on` | Off by default. When on, Sysmon drops to a lighter profile (`minimal`, `low` or `light`) after a game has been running or the CPU has been throttling for 5 seconds, and goes back to your own settings 30 seconds after that ends. `auto_profile_on` picks the trigger: `both`, `game` or `throttle`. It only ever makes settings lighter, and nothing is written to `config.json`. |
+| `lhm_auto` | When no LibreHardwareMonitor answers on `lhm_url`, start the copy in `tools/LibreHardwareMonitor/` hidden, with its web server on, and close it on exit. Default on. |
 | `update_check` | A while after start and then every 6 hours, asks GitHub for the newest release. The title bar shows the running version, and `[ UPDATE vX.Y.Z ]` when a newer one is out (click it for how to get it). Nothing is downloaded. Default on. |
 | `auto_update` | Release build only (`Sysmon.exe` from the Releases page): a minute after start and then every 6 hours, checks GitHub for a newer release, downloads it, checks its SHA-256 against the release, swaps the exe and restarts. `config.json`, history and logs are never touched. Default off. When running from source, use `git pull`. |
 | `typewriter` | TOP USER, FASTEST RISE and the FPS app name type themselves out when they change (default on). |

@@ -54,11 +54,69 @@ jobs:
           $fixes = git rev-list --count "$bump..HEAD" -- monitor.py ui assets requirements.txt "*.bat" config.example.json .github/workflows/build.yml
           $version = "v$base.$fixes"
           "SYSMON_VERSION=$version" >> $env:GITHUB_ENV
-          Set-Content -NoNewline ui/version.txt "$version ($("${{ github.sha }}".Substring(0,7)))"
+          [IO.File]::WriteAllText((Join-Path (Get-Location) "ui/version.txt"), "$version ($("${{ github.sha }}".Substring(0,7)))")
+          if (-not (Test-Path ui/version.txt)) { throw "ui/version.txt was not written" }
+          Write-Host "STAMP $(Get-Content ui/version.txt -Raw)"
           Write-Host "VERSION $version"
 
+      - name: Fetch the 3270 font
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $rel = gh api repos/rbanffy/3270font/releases/tags/v3.0.1 | ConvertFrom-Json
+          $rel.assets | ForEach-Object { Write-Host "FONT ASSET $($_.name)" }
+          $zip = $rel.assets | Where-Object { $_.name -match '\.zip$' } | Select-Object -First 1
+          Invoke-WebRequest $zip.browser_download_url -OutFile font.zip
+          Expand-Archive font.zip -DestinationPath font
+          $ttf = Get-ChildItem font -Recurse -Filter 3270-Regular.ttf | Select-Object -First 1
+          if (-not $ttf) { throw "3270-Regular.ttf not in $($zip.name)" }
+          Copy-Item $ttf.FullName ui/fonts/3270-Regular.ttf
+          Get-ChildItem ui, ui/fonts | Format-Table Name, Length | Out-String | Write-Host
+
       - name: Build
-        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name Sysmon --icon assets\sysmon.ico --add-data "ui;ui" --add-data "assets;assets" --collect-all webview --hidden-import pystray._win32 monitor.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name Sysmon --icon assets\sysmon.ico --add-data "ui;ui" --add-data "ui/version.txt;ui" --add-data "ui/fonts/3270-Regular.ttf;ui/fonts" --add-data "assets;assets" --collect-all webview --hidden-import pystray._win32 monitor.py
+
+      - name: Fetch PresentMon and LibreHardwareMonitor
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRESENTMON_TAG: v2.6.0
+          LHM_TAG: latest
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force pkg/Sysmon/tools | Out-Null
+          $pm = gh api "repos/GameTechDev/PresentMon/releases/tags/$env:PRESENTMON_TAG" | ConvertFrom-Json
+          $pm.assets | ForEach-Object { Write-Host "PRESENTMON ASSET $($_.name)" }
+          $exe = $pm.assets | Where-Object { $_.name -match '^PresentMon-[\d.]+-x64\.exe$' } | Select-Object -First 1
+          if (-not $exe) { throw "no PresentMon console exe in $env:PRESENTMON_TAG" }
+          Invoke-WebRequest $exe.browser_download_url -OutFile pkg/Sysmon/tools/PresentMon.exe
+          $where = if ($env:LHM_TAG -eq "latest") { "latest" } else { "tags/$env:LHM_TAG" }
+          $lhm = gh api "repos/LibreHardwareMonitor/LibreHardwareMonitor/releases/$where" | ConvertFrom-Json
+          Write-Host "LHM $($lhm.tag_name)"
+          Write-Host $lhm.body
+          $lhm.assets | ForEach-Object { Write-Host "LHM ASSET $($_.name)" }
+          $zip = $lhm.assets | Where-Object { $_.name -eq 'LibreHardwareMonitor.zip' } | Select-Object -First 1
+          if (-not $zip) { throw "no LibreHardwareMonitor zip in $($lhm.tag_name)" }
+          Invoke-WebRequest $zip.browser_download_url -OutFile lhm.zip
+          Expand-Archive lhm.zip -DestinationPath pkg/Sysmon/tools/LibreHardwareMonitor
+          Get-ChildItem pkg/Sysmon/tools/LibreHardwareMonitor | Select-Object -First 60 Name, Length | Format-Table | Out-String | Write-Host
+          if (-not (Test-Path pkg/Sysmon/tools/LibreHardwareMonitor/LibreHardwareMonitor.exe)) { throw "LibreHardwareMonitor.exe not at the top of $($zip.name)" }
+          @(
+            "Sysmon ships these programs unchanged, for temperatures and the FPS counter.",
+            "",
+            "PresentMon $($pm.tag_name) ($($exe.name)), MIT License, Copyright Intel Corporation",
+            "https://github.com/GameTechDev/PresentMon",
+            "",
+            "LibreHardwareMonitor $($lhm.tag_name) ($($zip.name)), Mozilla Public License 2.0",
+            "Source code: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor",
+            "",
+            "3270 font v3.0.1 (inside Sysmon.exe), BSD 3-Clause and SIL Open Font License",
+            "https://github.com/rbanffy/3270font"
+          ) | Set-Content pkg/Sysmon/tools/THIRD-PARTY.txt
+          Invoke-WebRequest "https://raw.githubusercontent.com/GameTechDev/PresentMon/$($pm.tag_name)/LICENSE.txt" -OutFile pkg/Sysmon/tools/PresentMon-LICENSE.txt
+          Invoke-WebRequest "https://raw.githubusercontent.com/LibreHardwareMonitor/LibreHardwareMonitor/master/LICENSE" -OutFile pkg/Sysmon/tools/LibreHardwareMonitor-LICENSE.txt
 
       - name: Package
         shell: pwsh
@@ -67,6 +125,9 @@ jobs:
           Copy-Item dist/Sysmon.exe, config.example.json, README.md, start.bat, autostart.bat, shortcut.bat, move.bat pkg/Sysmon/
           Copy-Item -Recurse assets pkg/Sysmon/assets
           Compress-Archive -Path pkg/Sysmon -DestinationPath Sysmon-windows.zip
+
+      - name: Fresh unzip test
+        run: python tests/bundle.py Sysmon-windows.zip
 
       - uses: actions/upload-artifact@v4
         with:

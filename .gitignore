@@ -7,5 +7,6 @@ sysmon.pid
 history.json
 history.tmp
 ui/version.txt
+ui/fonts/*.ttf
 sysmon.old.log
 parsec_session.json

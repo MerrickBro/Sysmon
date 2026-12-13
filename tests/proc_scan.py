@@ -367,6 +367,36 @@ assert monitor.CONFIG_PATH.parent == monitor.DATA_DIR == monitor.History.FILE.pa
 assert monitor.settings_view()["folder"] == str(monitor.DATA_DIR)
 print("SHARED DATA FOLDER OK", monitor.DATA_DIR)
 
+# --== BUNDLED LHM ==--
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp) / "tools"
+    host = monitor.LhmHost("http://localhost:8085/data.json", roots=(root,))
+    assert host.port() == 8085 and host.find() is None
+    assert monitor.LhmHost("http://192.168.1.9:8085/data.json").port() is None and monitor.LhmHost("http://127.0.0.1/data.json").port() == 80
+    (root / "LibreHardwareMonitor").mkdir(parents=True)
+    exe = root / "LibreHardwareMonitor" / "LibreHardwareMonitor.exe"
+    exe.write_bytes(b"x")
+    assert host.find() == exe
+    cfg_file = host.configure(exe, 8085)
+    assert cfg_file.name == "LibreHardwareMonitor.config"
+    keys = {n.get("key"): n.get("value") for n in monitor.ElementTree.parse(cfg_file).getroot().find("appSettings")}
+    assert keys == {"runWebServerMenuItem": "true", "startMinMenuItem": "true", "minTrayMenuItem": "true", "minCloseMenuItem": "true", "listenerPort": "8085"}, keys
+    cfg_file.write_text('<?xml version="1.0" encoding="utf-8"?><configuration><appSettings><add key="runWebServerMenuItem" value="false" /><add key="plotPanel.Visible" value="true" /></appSettings></configuration>')
+    host.configure(exe, 9000)
+    keys = {n.get("key"): n.get("value") for n in monitor.ElementTree.parse(cfg_file).getroot().find("appSettings")}
+    assert keys["runWebServerMenuItem"] == "true" and keys["plotPanel.Visible"] == "true" and keys["listenerPort"] == "9000" and len(keys) == 6, keys
+    off = monitor.LhmHost("http://192.168.1.9:8085/data.json", roots=(root,))
+    assert off.run() == "not needed" and off.proc is None
+    off.stop()
+if monitor.IS_WIN:
+    system = Path(os.environ["SystemRoot"]) / "System32"
+    assert monitor.signature_error(system / "ntdll.dll") == 0 or monitor.signature_error(system / "..\\explorer.exe") == 0, hex(monitor.signature_error(system / "..\\explorer.exe"))
+    assert monitor.signature_error(Path(monitor.__file__)) != 0
+    print("PAWNIO INSTALLED", monitor.pawnio_installed())
+assert monitor.DEFAULT_CONFIG["lhm_auto"] is True and "lhm_auto" in monitor.EDITABLE
+print("BUNDLED LHM OK")
+
 # --== REPLACE RUNNING ==--
 
 class Locked:

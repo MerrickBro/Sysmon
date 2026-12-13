@@ -10,6 +10,7 @@
   "sparks": true,
   "cpu_limit": 0,
   "lhm_url": "http://localhost:8085/data.json",
+  "lhm_auto": true,
   "ram_label": "",
   "board_label": "",
   "cpu_fan": "",
