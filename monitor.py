@@ -4646,6 +4646,150 @@ def replace_running():
     atexit.register(kill_helpers)
 
 
+# --== UNINSTALL ==--
+
+# -= Takes Sysmon off the PC: logon task, shortcut, network trace, files, and on request settings and PawnIO =-
+class Uninstaller:
+    TASK, SHORTCUT, TITLE = "MerrickBro Monitor", "Sysmon.lnk", "MerrickBro Sysmon"
+    FILES = ("Sysmon.exe", "Sysmon.old.exe", "Sysmon.new.exe", "update.zip", "config.example.json", "README.md", "start.bat",
+             "autostart.bat", "shortcut.bat", "move.bat", "Uninstall.bat", "sysmon.log", "sysmon.old.log", "sysmon.pid")
+    FOLDERS = ("assets", "tools")
+
+    def __init__(self, app_dir=APP_DIR, data=DATA_DIR, frozen=FROZEN):
+        self.app, self.data, self.frozen, self.done = Path(app_dir), Path(data), frozen, []
+
+    # -= A yes or no question in a Windows box =-
+    def ask(self, text, default_no=False):
+        return ctypes.windll.user32.MessageBoxW(None, text, self.TITLE, 0x4 | 0x20 | 0x40000 | (0x100 if default_no else 0)) == 6
+
+    def tell(self, text):
+        ctypes.windll.user32.MessageBoxW(None, text, self.TITLE, 0x40 | 0x40000)
+
+    # -= Run a command quietly; True when it ended with code 0 =-
+    @staticmethod
+    def quiet(args, secs=120):
+        try:
+            return subprocess.run(args, capture_output=True, timeout=secs, creationflags=0x08000000 if IS_WIN else 0).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    def note(self, text):
+        self.done.append(text)
+        log(f"UNINSTALL: {text}")
+
+    # -= What starts Sysmon by itself or points at it =-
+    def unhook(self):
+        if self.quiet(["schtasks", "/Delete", "/TN", self.TASK, "/F"]):
+            self.note("start-at-logon task removed")
+        self.quiet(["logman", "stop", NetTrace.SESSION, "-ets"])
+        try:
+            buf = ctypes.create_unicode_buffer(260)
+            ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buf)
+            link = Path(buf.value) / self.SHORTCUT
+            if buf.value and link.exists():
+                link.unlink()
+                self.note("desktop shortcut removed")
+        except (AttributeError, OSError):
+            pass
+
+    # -= Programs still running out of our folder =-
+    def stop_tools(self):
+        for proc in psutil.process_iter(["exe"]):
+            try:
+                exe = Path(proc.info.get("exe") or "")
+                if proc.pid != os.getpid() and self.app / "tools" in exe.parents:
+                    proc.kill()
+                    proc.wait(5)
+            except (psutil.Error, OSError):
+                pass
+
+    # -= Settings, history and the Parsec session =-
+    def purge(self):
+        shutil.rmtree(self.data, ignore_errors=True)
+        try:
+            self.data.parent.rmdir()
+        except OSError:
+            pass
+        for name in DATA_FILES:
+            try:
+                (self.app / name).unlink()
+            except OSError:
+                pass
+        self.note(f"settings and history deleted ({self.data})")
+
+    # -= The uninstall command PawnIO registered with Windows =-
+    @staticmethod
+    def pawnio_command():
+        import winreg
+        for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+            try:
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO", 0, winreg.KEY_READ | view) as key:
+                    for name, extra in (("QuietUninstallString", ""), ("UninstallString", " /S")):
+                        try:
+                            return winreg.QueryValueEx(key, name)[0] + extra
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+        return None
+
+    def remove_pawnio(self):
+        cmd = self.pawnio_command()
+        log(f"UNINSTALL: PawnIO command {cmd}")
+        if cmd:
+            self.quiet(cmd, 180)
+            for _ in range(20):
+                if not pawnio_installed():
+                    break
+                time.sleep(0.5)
+        self.note("PawnIO driver removed" if not pawnio_installed() else "PawnIO could not be removed, use Windows Settings > Apps")
+
+    # -= The script that deletes the program files once this exe has ended =-
+    def script(self):
+        exe = self.app / self.FILES[0]
+        lines = ["@echo off", "set n=0", ":wait", "ping -n 2 127.0.0.1 >nul", f'del /f /q "{exe}" 2>nul', "set /a n+=1",
+                 f'if exist "{exe}" if %n% lss 30 goto wait']
+        lines += [f'del /f /q "{self.app / name}" 2>nul' for name in self.FILES[1:]]
+        lines += [f'rmdir /s /q "{self.app / name}" 2>nul' for name in self.FOLDERS]
+        lines += [f'rmdir "{self.app}" 2>nul', '(goto) 2>nul & del "%~f0"']
+        return "\r\n".join(lines) + "\r\n"
+
+    # -= Start that script detached, from the temp folder =-
+    def sweep_files(self):
+        import tempfile
+        path = Path(tempfile.gettempdir()) / f"sysmon-uninstall-{os.getpid()}.bat"
+        path.write_text(self.script(), encoding="ascii", errors="replace")
+        subprocess.Popen(["cmd", "/c", str(path)], cwd=tempfile.gettempdir(), creationflags=0x00000008 | 0x00000200 | 0x08000000, close_fds=True)
+
+    # -= The whole thing; answers come from boxes unless yes is set =-
+    def run(self, yes=False, purge=False, pawnio=False):
+        if not yes:
+            where = f"its program files in\n{self.app}" if self.frozen else "nothing in the source folder"
+            if not self.ask(f"Remove Sysmon from this PC?\n\nThis closes Sysmon and removes its start-at-logon task, desktop shortcut and {where}."):
+                return False
+            purge = self.ask(f"Also delete your settings and history?\n\n{self.data}\n\nNo keeps them for a later install.", True)
+            pawnio = pawnio_installed() and self.ask("Also remove the PawnIO sensor driver?\n\nOther hardware tools (LibreHardwareMonitor, FanControl and others) use it too. If unsure, answer No.", True)
+        log(f"UNINSTALL: started (settings {'deleted' if purge else 'kept'}, PawnIO {'removed' if pawnio else 'kept'})")
+        replace_running()
+        self.stop_tools()
+        self.unhook()
+        if pawnio and pawnio_installed():
+            self.remove_pawnio()
+        if purge:
+            self.purge()
+        else:
+            try:
+                PID_FILE.unlink()
+            except OSError:
+                pass
+        if not yes:
+            tail = "" if self.frozen else f"\n\nThe source folder stays: {self.app}"
+            self.tell("Sysmon was removed." + "".join(f"\n- {line}" for line in self.done) + ("\n- program files removed" if self.frozen else "") + tail)
+        if self.frozen:
+            self.sweep_files()
+        return True
+
+
 # --== MAIN ==--
 
 CFG = load_config()
@@ -4661,6 +4805,10 @@ def main():
     parser.add_argument("--list-sensors", action="store_true", help="print LHM sensors and exit")
     parser.add_argument("--list-monitors", action="store_true", help="print monitors and exit")
     parser.add_argument("--no-admin", action="store_true", help="do not ask Windows for admin rights")
+    parser.add_argument("--uninstall", action="store_true", help="remove Sysmon from this PC")
+    parser.add_argument("--yes", action="store_true", help="with --uninstall: no questions")
+    parser.add_argument("--purge", action="store_true", help="with --uninstall --yes: also delete settings and history")
+    parser.add_argument("--pawnio", action="store_true", help="with --uninstall --yes: also remove the PawnIO driver")
     args = parser.parse_args()
     if args.monitor:
         CFG["monitor"] = args.monitor
@@ -4684,10 +4832,16 @@ def main():
         return
 
     console = bool(sys.stdout and sys.stdout.isatty())
-    if IS_WIN and not args.demo and not args.no_admin and not is_admin() and (FROZEN or not console):
+    if IS_WIN and not args.demo and not args.no_admin and not is_admin() and (FROZEN or not console or args.uninstall):
         if elevate():
             return
         log("ADMIN RIGHTS DECLINED: FPS, per-program network and the bundled LibreHardwareMonitor stay off")
+    if args.uninstall:
+        if IS_WIN:
+            Uninstaller().run(args.yes, args.purge, args.pawnio)
+        else:
+            print("> UNINSTALL IS FOR WINDOWS")
+        return
     replace_running()
     if not args.demo:
         STATE["lhm"] = LhmHost(CFG["lhm_url"])
