@@ -87,5 +87,6 @@
   "hologram": true,
   "holo_heat": true,
   "neon_bloom": true,
+  "liquid_ram": true,
   "show_frozen": true
 }

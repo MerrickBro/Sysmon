@@ -1035,7 +1035,7 @@ class MemTrace:
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "show_frozen",
+            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "show_frozen",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "presentmon", "ping_hosts", "port"}
@@ -1044,7 +1044,7 @@ LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), 
 CHOICES = {"theme": ("blue", "amber", "green", "white", "red", "purple", "pink", "cyan", "custom"), "detail_range": ("1m", "10m", "30m", "1h", "6h", "12h", "24h", "7d"), "fps_source": ("games", "focus"), "graph_scale": ("full", "zoom"),
            "auto_profile_to": ("minimal", "low", "light"), "auto_profile_on": ("both", "game", "throttle")}
 UI_KEYS = ("theme", "theme_main", "theme_accent", "fill_window", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "refresh_ms", "anim_fps", "fps_ms", "auto_update", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
-           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "show_frozen")
+           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "show_frozen")
 
 HEX_KEYS = ("theme_main", "theme_accent")
 

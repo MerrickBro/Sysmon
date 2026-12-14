@@ -63,6 +63,7 @@ const SETTINGS = [
     ["hologram", "PART HOLOGRAM BESIDE SPECS", "bool"],
     ["holo_heat", "HOLOGRAM COLOR FOLLOWS TEMPERATURE", "bool"],
     ["neon_bloom", "NEON GLOW THAT GROWS WITH LOAD", "bool"],
+    ["liquid_ram", "LIQUID RAM TANK", "bool"],
   ]],
   ["PROGRAMS", [
     ["icons", "PROGRAM ICONS", "bool"],

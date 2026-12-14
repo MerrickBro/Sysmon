@@ -138,6 +138,7 @@ DEFAULT_CONFIG = {
     "hologram": True,
     "holo_heat": True,
     "neon_bloom": True,
+    "liquid_ram": True,
     "show_frozen": True,
     "debug_log": False,
     "memory_trace": False,

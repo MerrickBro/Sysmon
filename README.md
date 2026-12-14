@@ -77,6 +77,7 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - Peak marks: the CPU and GPU dials keep one amber tick lit at the highest load of the last minute, so a short spike stays visible after it passes. Settings > Motion > PEAK MARK ON CPU / GPU DIALS turns it off.
 - Start-up show: after the boot screen the panels flicker on one by one, then the CPU and GPU dials sweep to full and settle on the real reading, like a car dashboard.
 - Pop-outs open from a thin bright line and fold back into one when closed; their graphs draw in from left to right behind a glowing scan line, also when you change the range.
+- Liquid RAM: the RAM panel fills like a tank to the memory load. The level springs to new readings, the surface sloshes and tilts when memory moves, and a few bubbles rise, more as it fills.
 - Neon bloom: the big numbers, bars, dials and panel edges glow, and each panel's glow rises and falls smoothly with its own load (CPU, GPU, RAM, traffic, drive activity, FPS against refresh rate).
 - Key flash: pressing S, A, P or V (or clicking the label) flashes that label in the title bar.
 - Theme fade: switching color themes crossfades over half a second instead of snapping.
@@ -157,6 +158,7 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `show_specs` | The `[ I ] SPECS` button and specs popout in each part popout (default on). |
 | `hologram` | A rotating point cloud hologram of the part in a framed box left of the specs popout, drawn on the GPU (default on). |
 | `holo_heat` | The hologram's color follows the part's temperature, ice blue to orange, easing smoothly (default on). |
+| `liquid_ram` | The RAM panel fills like a sloshing tank to the memory load (default on). Off when animation FPS is 0. |
 | `neon_bloom` | Numbers, bars, dials and panel edges glow, and each panel's glow eases up and down with its own load. Off when animation FPS is 0 (default on). |
 | `fps_source`, `fps_switch_s` | What the FPS counter follows on AUTO. `games` picks focused game, then any game, then the focused app, then OBS, and switches once a better pick has held for `fps_switch_s` seconds (default 2). `focus` follows the last focused window that is presenting frames and keeps it while focus sits on something that presents none. |
 | `parsec_s` | Seconds between Parsec friend checks (default 30, minimum 10). |

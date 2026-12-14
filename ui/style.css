@@ -521,6 +521,10 @@ body:not(.no-pop) #d-specs.closing :is(.sp-panel, .sp-box) { animation: popClose
 .disk-sub .lbl.led.on { color: var(--ok); text-shadow: 0 0 8px var(--ok); }
 .typing::after { content: "_"; color: var(--ok); }
 
+/* --== LIQUID RAM ==-- */
+.p-ram canvas.liquid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.p-ram > :not(canvas) { position: relative; z-index: 1; }
+
 /* --== NEON BLOOM ==-- */
 body.bloom .panel { --bloom: 0; box-shadow: 0 0 calc(36px * var(--bloom)) calc(-16px + 6px * var(--bloom)) rgba(var(--glow-rgb), calc(0.6 * var(--bloom))); }
 body.bloom :is(.big, .big2, .g-val, .clock, .pbig) { text-shadow: 0 0 calc(6px + 22px * var(--bloom)) rgba(var(--glow-rgb), calc(0.25 + 0.55 * var(--bloom))); }

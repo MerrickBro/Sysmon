@@ -170,3 +170,84 @@ function drawSmoke(t) {
   ctx.globalCompositeOperation = "source-over";
   fx.drawn = true;
 }
+
+
+// --== LIQUID RAM ==--
+
+const liquid = { cv: null, ctx: null, level: 0, vel: 0, goal: -1, tilt: 0, swing: 0, bubbles: [], last: 0, on: false };
+
+// -= Canvas behind the RAM panel's text =-
+function liquidCanvas() {
+  if (liquid.cv) return liquid.cv;
+  const panel = $(".p-ram");
+  if (!panel) return null;
+  const cv = document.createElement("canvas");
+  cv.className = "liquid";
+  panel.prepend(cv);
+  liquid.cv = cv;
+  liquid.ctx = cv.getContext("2d");
+  return cv;
+}
+
+// -= Hex color as an rgba string =-
+const liquidRgba = (hex, a) => `rgba(${hexRgb(hex)}, ${a})`;
+
+// -= Fill the RAM panel like a tank: the level springs to the load and sloshes when it moves =-
+function drawLiquid(t) {
+  const on = cfg.liquid_ram !== false && !!cfg.anim_fps;
+  const cv = on ? liquidCanvas() : liquid.cv;
+  if (!cv) return;
+  if (!on) { if (liquid.on) { liquid.on = false; cv.hidden = true; liquid.last = 0; } return; }
+  if (!liquid.on) { liquid.on = true; cv.hidden = false; }
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const dt = liquid.last ? Math.min(0.1, (t - liquid.last) / 1000) : 0;
+  liquid.last = t;
+  const goal = Math.max(0, Math.min(1, (lastStats?.ram?.load || 0) / 100));
+  if (liquid.goal < 0) liquid.level = goal;
+  else if (Math.abs(goal - liquid.goal) > 0.001) liquid.swing += (goal - liquid.goal) * 9;
+  liquid.goal = goal;
+  liquid.vel += (goal - liquid.level) * 14 * dt;
+  liquid.vel *= Math.exp(-dt * 5);
+  liquid.level += liquid.vel * dt;
+  liquid.swing += (-liquid.tilt * 30 - liquid.swing * 1.6) * dt;
+  liquid.tilt += liquid.swing * dt;
+  liquid.tilt = Math.max(-0.12, Math.min(0.12, liquid.tilt));
+  const s = t / 1000, top = h - h * liquid.level, amp = 3 + Math.min(10, Math.abs(liquid.swing) * 40 + Math.abs(liquid.vel) * 60);
+  const surf = (x) => top + amp * Math.sin(x / 38 + s * 1.6) + amp * 0.45 * Math.sin(x / 13 - s * 2.3) + liquid.tilt * (x - w / 2);
+  const ctx = liquid.ctx, ok = color("--ok");
+  ctx.clearRect(0, 0, w, h);
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  for (let x = 0; x <= w; x += 6) ctx.lineTo(x, surf(x));
+  ctx.lineTo(w, h);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, top - 20, 0, h);
+  g.addColorStop(0, liquidRgba(ok, 0.13));
+  g.addColorStop(1, liquidRgba(ok, 0.26));
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.beginPath();
+  for (let x = 0; x <= w; x += 6) x ? ctx.lineTo(x, surf(x)) : ctx.moveTo(x, surf(x));
+  ctx.strokeStyle = liquidRgba(ok, 0.8);
+  ctx.lineWidth = 2.5;
+  ctx.shadowColor = liquidRgba(ok, 0.9);
+  ctx.shadowBlur = 10;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  const want = Math.round(4 + liquid.level * 14);
+  if (liquid.bubbles.length < want && Math.random() < dt * 6) liquid.bubbles.push({ x: Math.random() * w, y: h + 6, r: 2 + Math.random() * 4, v: 30 + Math.random() * 50, p: Math.random() * 6.3 });
+  ctx.strokeStyle = liquidRgba(ok, 0.45);
+  ctx.lineWidth = 1.5;
+  liquid.bubbles = liquid.bubbles.filter((b) => {
+    b.y -= b.v * dt;
+    b.p += dt * 3;
+    const x = b.x + Math.sin(b.p) * 4;
+    if (b.y < surf(x) + b.r) return false;
+    ctx.beginPath();
+    ctx.arc(x, b.y, b.r, 0, Math.PI * 2);
+    ctx.stroke();
+    return true;
+  });
+}

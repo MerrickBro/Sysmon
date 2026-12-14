@@ -201,6 +201,11 @@ with sync_playwright() as pw:
         raise SystemExit(f"> NEON BLOOM STAYED ON AFTER SWITCHING IT OFF {off}")
     page.evaluate("cfg.neon_bloom = true; applyCfg()")
     print("> CHECK NEON BLOOM SWITCHES OFF")
+    tank = page.evaluate("[!!liquid.cv && !liquid.cv.hidden, liquid.cv?.width || 0, +liquid.level.toFixed(3), lastStats.ram.load / 100, liquid.bubbles.length]")
+    if not tank[0] or tank[1] < 100 or abs(tank[2] - tank[3]) > 0.08:
+        raise SystemExit(f"> LIQUID RAM NOT FILLING TO THE LOAD {tank}")
+    page.screenshot(path=str(OUT / "liquid-ram.png"), clip={"x": 0, "y": 700, "width": 960, "height": 380})
+    print(f"> CHECK LIQUID RAM LEVEL {tank[2]} FOR LOAD {tank[3]:.2f}, {tank[4]} BUBBLES")
     if page.evaluate("typeof document.startViewTransition") != "function":
         raise SystemExit("> NO VIEW TRANSITIONS, THEME FADE WOULD NOT RUN")
     page.evaluate("setTheme('amber')")
