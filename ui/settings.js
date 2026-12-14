@@ -7,7 +7,7 @@ const SLIDERS = [
   ["refresh_ms", "SCAN SPEED", 250, 5000, 250, true, (v) => `${v} MS`],
   ["anim_fps", "GRAPH FPS", 0, 60, 5, false, (v) => (v ? `${v} FPS` : "OFF")],
   ["fps_ms", "FPS COUNTER SPEED", 50, 2000, 25, true, (v) => `${v} MS`],
-  ["visuals", "VISUALS", 0, 12, 1, false, (v, mixed) => `${v} OF 12${mixed ? " // MIXED" : ""}`],
+  ["visuals", "VISUALS", 0, 24, 1, false, (v, mixed) => `${v} OF ${SLIDERS[3][3]}${mixed ? " // MIXED" : ""}`],
 ];
 let customValues = null;
 const TAB_ICONS = { PROFILE: "person", DISPLAY: "screen", SPEED: "gauge", MOTION: "wave", PROGRAMS: "window", TEMPERATURES: "thermo", ALERTS: "alert", SOURCES: "plug", LABELS: "tag" };
@@ -227,6 +227,7 @@ function renderSettings() {
   const c = settingsData.config, restart = new Set(settingsData.restart);
   PROFILE_KEYS = settingsData.profiles.keys;
   PROFILES = settingsData.profiles.list;
+  SLIDERS[3][3] = PROFILE_KEYS.length - 3;
   const tabs = SETTINGS.map(([title, rows], i) => `<button class="s-tab" data-tab="${i}"><span>${TAB_ICONS[title] ? `<svg class="s-ic" aria-hidden="true"><use href="#i-${TAB_ICONS[title]}"/></svg>` : ""}${title}</span><span class="dim">${rows.length}</span></button>`).join("");
   const groups = SETTINGS.map(([title, rows], i) => `<section class="s-group" data-group="${i}"><h3>&gt; ${title}</h3>${i ? "" : profileHtml()}<div class="s-rows">${rows.map((r) =>
     `<label class="s-row"><span class="s-k">${r[1]}${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`).join("")}</div></section>`).join("");
