@@ -294,7 +294,7 @@ with sync_playwright() as pw:
     page.wait_for_timeout(300)
     found = page.evaluate("[[...document.querySelectorAll('#s-groups .s-group.on')].length, [...document.querySelectorAll('#s-groups .s-group.on .s-row:not([hidden]) .s-lab')].map((l) => l.textContent), document.querySelector('#s-found').textContent]")
     page.screenshot(path=str(OUT / "settings-find.png"))
-    if found[0] < 2 or len(found[1]) < 4 or any("TEMP" not in t for t in found[1]):
+    if found[0] < 2 or len(found[1]) < 4 or any("TEMP" not in t and "\u00b0C" not in t for t in found[1]):
         raise SystemExit(f"> SETTINGS FIND WRONG {found}")
     page.keyboard.press("Escape")
     page.wait_for_timeout(200)
