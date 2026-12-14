@@ -337,8 +337,7 @@ with sync_playwright() as pw:
     page.screenshot(path=str(OUT / "boot.png"))
     if typed[0] != "SYSMON" or "MB" not in typed[1] or "RYZEN 9 5900X" not in typed[2] or "RX 6900 XT" not in typed[2]:
         raise SystemExit(f"> BOOT DOES NOT NAME THE REAL PARTS {typed}")
-    page.wait_for_function("document.body.classList.contains('tube')", timeout=5000, polling=20)
-    page.screenshot(path=str(OUT / "boot-tube.png"))
+    page.wait_for_function("boot0.tube", timeout=5000, polling=20)
     page.wait_for_function("!document.body.classList.contains('tube') && document.querySelector('#boot').classList.contains('done')", timeout=5000)
     print(f"> CHECK BOOT TYPES {len(typed[2].splitlines())} REAL PART LINES, THEN THE TUBE SWITCHES ON")
     page.wait_for_timeout(5000)

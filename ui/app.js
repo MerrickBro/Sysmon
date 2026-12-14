@@ -1321,6 +1321,7 @@ async function boot() {
 
 // -= The boot screen folds into a bright line that opens onto the panels as they power on =-
 async function tubeOn() {
+  boot0.tube = true;
   document.body.classList.add("tube");
   $("#boot").classList.add("fold");
   await sleep(240);
