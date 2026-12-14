@@ -509,12 +509,20 @@ with tempfile.TemporaryDirectory() as tmp:
     snap = {}
     monitor.add_app(snap)
     assert snap["note"]["title"] == "PROFILE: MAXIMUM"
+    old_low = {"refresh_ms": 1000, "anim_fps": 10, "fps_ms": 500, "icons": True, "drive_leds": True, "fan_spin": True}
+    old_low.update({k: False for k in monitor.OLD_PROFILE_KEYS[6:]})
+    up = dict(monitor.DEFAULT_CONFIG, **old_low)
+    assert monitor.upgrade_profiles(up, Path(tmp) / "up.json") == "LOW" and up["warp_stars"] is False and up["peak_ticks"] is True
+    assert monitor.PROFILES[monitor.profile_index(up)][0] == "LOW" and json.loads((Path(tmp) / "up.json").read_text())["profile_rev"] == 2
+    assert monitor.upgrade_profiles(up, Path(tmp) / "up.json") is None
+    mixed = dict(monitor.DEFAULT_CONFIG, anim_fps=45)
+    assert monitor.upgrade_profiles(mixed, Path(tmp) / "mix.json") is None and mixed["anim_fps"] == 45 and mixed["warp_stars"] is True
     view = monitor.settings_view()
     assert view["profiles"]["keys"] == monitor.PROFILE_KEYS and view["config"]["profile_hotkey"] == "ctrl+alt+p"
     auto = monitor.AUTO
-    game = {"ok": True, "procs": {"kinds": {"game.exe": "game", "chrome.exe": "app"}}, "cpu": {"throttle": False}}
-    hot = {"ok": True, "procs": {"kinds": {"chrome.exe": "app"}}, "cpu": {"throttle": True}}
-    idle = {"ok": True, "procs": {"kinds": {"chrome.exe": "app"}}, "cpu": {"throttle": False}}
+    game = {"ok": True, "kinds": {"game.exe": "game", "chrome.exe": "app"}, "cpu": {"throttle": False}}
+    hot = {"ok": True, "kinds": {"chrome.exe": "app"}, "cpu": {"throttle": True}}
+    idle = {"ok": True, "kinds": {"chrome.exe": "app"}, "cpu": {"throttle": False}}
     monitor.CFG.update(dict(zip(monitor.PROFILE_KEYS, monitor.PROFILES[5][2])), fps_ms=600)
     mine = monitor.profile_values(monitor.CFG)
     auto.tick(game, 100), auto.tick(game, 200)

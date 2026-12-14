@@ -24,12 +24,58 @@ Windows system monitor: Python backend (`monitor.py` + `parts/`) serving a web U
 
 ## Settings
 
-A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in `EDITABLE` (and `UI_KEYS` if the page reads it, `CHOICES` for a pick list, `RESTART_KEYS` if it only applies after restart) in `monitor.py`, a row in `SETTINGS` in `ui/settings.js`, and a line in `config.example.json`.
+A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in `EDITABLE` (and `UI_KEYS` if the page reads it, `CHOICES` for a pick list, `LIMITS` for a number range, `RESTART_KEYS` if it only applies after restart) in `monitor.py`, a row in `SETTINGS` in `ui/settings.js`, a line in `config.example.json` and a row in the README settings table. A new visual toggle also goes into the profiles (below).
+
+- JS reads a toggle as `cfg.x !== false`. Anything that must hide or settle when it turns off cannot rely on `frame()`, which stops when `anim_fps` is 0: do it in `applyCfg()` or where the reading arrives.
+- Keys kept in `config.json` but not editable: `width`, `height`, `pawnio_skip`, `profile_custom`, `profile_rev`, `hold_version`.
+- `load_config` does not check types, so a hand-edited string where a number belongs can fail at start.
+
+## Profiles
+
+- `PROFILE_KEYS` in `monitor.py` is 3 speeds (`refresh_ms`, `anim_fps`, `fps_ms`) then every visual toggle, lightest to heaviest. The VISUALS slider in settings turns on the first N, and reads its length from the server.
+- `PROFILES` holds MINIMAL, LOW, LIGHT, BALANCED, HIGH, MAXIMUM. `DEFAULT_CONFIG` must equal BALANCED (tested).
+- A new visual toggle: add it to `PROFILE_KEYS` in weight order and a value in all six rows, copy the old key list into `OLD_PROFILE_KEYS`, bump `PROFILE_REV`, and extend the test in `tests/proc_scan.py`. `upgrade_profiles` then moves anyone on a stock preset to its new version once; custom mixes stay as they are.
+- `AutoProfile` drops to `auto_profile_to` while a game runs or the CPU throttles. It changes `CFG` in memory only (`AUTO.saved` holds the real values); saving settings or cycling a profile releases it first.
+- MINIMAL sets `anim_fps` 0, so `frame()` never runs there. The dials update straight from `setGauge` in that case.
+
+## App map
+
+- `parts/core.py`: paths (`DATA_DIR` is `%LOCALAPPDATA%\MerrickBro\Sysmon`, or `SYSMON_DATA`), `app_version()`, `DEFAULT_CONFIG`, `CFG`, `STATE`, `TOKEN`, `log()`.
+- `parts/hardware.py`: LibreHardwareMonitor host and parsing, admin, drive fill, disk activity and GPU users (PDH), GPU throttle reasons.
+- `parts/programs.py`: process table, CPU/IO/RAM users, program names, frozen apps, icons, kill.
+- `parts/network.py`: ping and per-program network (ETW, needs admin). `parts/fps.py`: PresentMon FPS (needs admin). `parts/apps.py`: OBS and Parsec. `parts/specs.py`: component specs via PowerShell.
+- `monitor.py`: `Collector.collect()` builds one snapshot (`cpu`, `gpu`, `ram`, `procs`, `net`, `disks`, `kinds`, `titles`, `fps`...) into `STATE["stats"]`; `DemoCollector` fakes it. Then settings, profiles, history and alert log, auto update, versions, the HTTP server and the window.
+- HTTP: `/api/live` is a WebSocket push (polling takes over after 5 s of silence). GETs: stats, fps, icon, info, history, alerts, specs, sensors, versions, settings, config. POSTs need the `X-Sysmon-Token` header.
+- `ui/index.html` loads classic scripts in order app, detail, holo, fx, settings; they share globals, and cross-file calls are guarded with `typeof fn === "function"`.
+- `ui/app.js`: config and colors (`color()`, `tint()`), gauges, graphs, `render(s)`, the socket, the `frame(t)` loop, themes, boot, keys. `ui/detail.js`: the pop-out and specs screen. `ui/fx.js`: smoke, sparks, haze, liquid RAM, warp stars. `ui/holo.js`: WebGL part hologram. `ui/settings.js`: settings page and profiles.
+- `frame(t)` runs at `anim_fps`. With the pop-out open it draws only the pop-out and hologram; otherwise graphs, packets, LEDs, smoke, liquid and warp. Keep it free of allocation and DOM writes unless a value changed (`setText`/`setHTML`).
+
+## Gotchas
+
+- Demo mode still closes a real Sysmon on the same port and saves to the real `config.json`. Set `SYSMON_DATA` to a scratch folder when testing saves.
+- Demo data throttles CPU and GPU when `t % 40 < 12`; the TEMPERATURE label then blinks THROTTLING, so it can be missing from a screenshot.
+- `tests/themes.py` only catches two fixed `rgba` values in app, detail, fx and style.css. It misses hex colors and `holo.js`/`settings.js`, so check by eye.
+- The patch number counts commits over the `SHIPPED` paths, listed in both `parts/core.py` and `build.yml`. Keep them in step.
+
+## Known issues (Dec 2026 review)
+
+- No motion (`anim_fps` 0): liquid RAM, warp stars, smoke, packet dots and LEDs freeze on screen instead of clearing; fan spin and breathing borders keep animating; sparks queue up and fire together later (`fx.js` `updateJumps`/`burst`).
+- Raising `refresh_ms` never trims history (`push`/`pushLong` drop one item per push), so PEAK and the FPS scale cover more than 120 s.
+- Fixed colors the theme test misses: `app.js` (blue `--warn` in graphs), `fx.js` top, `detail.js` `MAP_COLORS`.
+- Breathing glow position is measured only when its level changes, so it is off after a resize or a `fill_window` change.
+- Main-screen effects keep drawing behind the opaque settings screen. `holoRgb` calls `getComputedStyle` twice a frame when `holo_heat` is off. `holoInit` re-adds its context listeners each run.
+- Parsec user and host names go into `innerHTML` unescaped (`app.js`, `detail.js`); use `esc()`.
+- No Host header check: `GET /api/config` returns the token, and `GET /api/next-monitor` moves the window with no token.
+- `lhm_url` changes reach readings at once but the LHM host keeps the old URL until restart; it is not in `RESTART_KEYS`.
+- An `installer.iss`-only push builds but reuses the last tag, since the file is not in `SHIPPED`.
+- Auto update skips the SHA-256 check when GitHub gives no digest, and swallows per-file install errors.
+- POST handlers catch only ValueError, TypeError and OSError, so a malformed JSON body drops the connection.
+- `cpu_limit` and `port` have no settings row.
 
 ## Testing
 
 - `python tools/check.py` runs every test that works off Windows, plus a syntax check of the UI scripts.
 - `python monitor.py --demo --server --no-admin` serves fake data at http://127.0.0.1:8790/ on any OS (add `?noboot`, `?theme=amber`).
 - CI (`.github/workflows/build.yml`) runs the Windows-only tests, builds the exe and installer, and on pull requests saves screenshots of demo mode as the `previews` artifact. Check those before merging a visual change.
-- `.github/workflows/shots.yml` runs on every app pull request: it shoots nine views of demo mode from `main` (before) and the branch (after) and pushes labelled before/after JPEGs to the `shots` branch under `pr-<number>/`. Read them with `git fetch origin shots:refs/remotes/origin/shots` and send the ones that changed with each tested change.
+- `.github/workflows/shots.yml` runs on every app pull request: it shoots 13 views (`tools/shots.py`) of demo mode from the pull request base (before; the latest release on manual runs) and the branch (after) and pushes labelled before/after JPEGs to the `shots` branch under `pr-<number>/`. Read them with `git fetch origin shots:refs/remotes/origin/shots` and send the ones that changed with each tested change.
 - Add each new test file to `build.yml` and to `TESTS` in `tools/check.py`.

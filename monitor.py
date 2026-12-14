@@ -1109,15 +1109,21 @@ def save_settings(data):
 
 # --== PROFILES ==--
 
-PROFILE_KEYS = ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "breathe", "grid_drift", "haze", "roll_numbers"]
+PROFILE_KEYS = ["refresh_ms", "anim_fps", "fps_ms",
+                "icons", "drive_leds", "fan_spin", "peak_ticks", "key_flash",
+                "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "dial_sweep", "power_on", "pop_open", "draw_in", "theme_fade", "hologram",
+                "neon_bloom", "holo_heat", "breathe", "grid_drift", "haze", "liquid_ram", "warp_stars",
+                "roll_numbers"]
 PROFILES = [
-    ["MINIMAL", "READINGS EVERY 2 S // NO MOTION // NO ICONS", [2000, 0, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
-    ["LOW", "READINGS EVERY 1 S // 10 FPS // DRIVE LIGHTS AND FAN ONLY", [1000, 10, 500, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
-    ["LIGHT", "READINGS EVERY 750 MS // 15 FPS // SMOKE, SPARKS, PACKETS, GAUGES", [750, 15, 250, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]],
-    ["BALANCED", "READINGS EVERY 500 MS // 25 FPS // ALL MOTION BUT ROLLING NUMBERS", [500, 25, 125, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0]],
-    ["HIGH", "READINGS EVERY 500 MS // 30 FPS // ALL MOTION", [500, 30, 100, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
-    ["MAXIMUM", "READINGS EVERY 250 MS // 60 FPS // ALL MOTION", [250, 60, 50, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
+    ["MINIMAL", "READINGS EVERY 2 S // NO MOTION // NO ICONS", [2000, 0, 1000] + [0] * 24],
+    ["LOW", "READINGS EVERY 1 S // 10 FPS // DRIVE LIGHTS, FAN AND PEAK MARKS", [1000, 10, 500] + [1] * 5 + [0] * 19],
+    ["LIGHT", "READINGS EVERY 750 MS // 15 FPS // SMOKE, SPARKS, PACKETS, GAUGES, HOLOGRAM", [750, 15, 250] + [1] * 16 + [0] * 8],
+    ["BALANCED", "READINGS EVERY 500 MS // 25 FPS // ALL MOTION BUT ROLLING NUMBERS", [500, 25, 125] + [1] * 23 + [0]],
+    ["HIGH", "READINGS EVERY 500 MS // 30 FPS // ALL MOTION", [500, 30, 100] + [1] * 24],
+    ["MAXIMUM", "READINGS EVERY 250 MS // 60 FPS // ALL MOTION", [250, 60, 50] + [1] * 24],
 ]
+PROFILE_REV = 2
+OLD_PROFILE_KEYS = ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "breathe", "grid_drift", "haze", "roll_numbers"]
 
 
 # -= Profile values as numbers, from a config =-
@@ -1129,6 +1135,25 @@ def profile_values(cfg):
 def profile_index(cfg):
     now = profile_values(cfg)
     return next((i for i, p in enumerate(PROFILES) if p[2] == now), -1)
+
+
+# -= A config from before every visual joined the profiles moves onto the same preset, once =-
+def upgrade_profiles(cfg, path):
+    if cfg.get("profile_rev", 0) >= PROFILE_REV:
+        return None
+    pick = [PROFILE_KEYS.index(k) for k in OLD_PROFILE_KEYS]
+    now = [int(cfg[k]) for k in OLD_PROFILE_KEYS]
+    hit = next((p for p in PROFILES if [p[2][i] for i in pick] == now), None)
+    change = {k: (v if i < 3 else bool(v)) for i, (k, v) in enumerate(zip(PROFILE_KEYS, hit[2]))} if hit else {}
+    change["profile_rev"] = PROFILE_REV
+    cfg.update(change)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        data.update(change)
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except (OSError, ValueError) as err:
+        log(f"COULD NOT SAVE PROFILE UPGRADE: {err}")
+    return hit[0] if hit else None
 
 
 # -= Tell the page its settings changed, with a line to show =-
@@ -1163,7 +1188,7 @@ class AutoProfile:
     @staticmethod
     def reason(snap):
         mode = CFG.get("auto_profile_on")
-        if mode != "throttle" and "game" in ((snap.get("procs") or {}).get("kinds") or {}).values():
+        if mode != "throttle" and "game" in (snap.get("kinds") or {}).values():
             return "GAME RUNNING"
         if mode != "game" and (snap.get("cpu") or {}).get("throttle"):
             return "CPU THROTTLING"
@@ -2545,6 +2570,8 @@ def main():
         print("> UNINSTALL IS FOR WINDOWS")
         return
     replace_running()
+    if not args.demo and (moved := upgrade_profiles(CFG, CONFIG_PATH)):
+        log(f"PROFILE {moved} NOW COVERS EVERY VISUAL")
     if not args.demo:
         STATE["lhm"] = LhmHost(CFG["lhm_url"])
         STATE["lhm"].start()
