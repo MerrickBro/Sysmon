@@ -1,0 +1,70 @@
+import copy
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from parts.core import IS_WIN
+from parts.specs import DEMO_RAW, Specs, as_list, cache, link, nvidia_driver, pick_gpu, ram_maker, shape, sold
+
+# --== HELPERS ==--
+
+assert sold(1000204886016) == "1 TB", sold(1000204886016)
+assert sold(500107862016) == "500 GB", sold(500107862016)
+assert sold(17179869184, binary=True) == "16 GB"
+assert sold(1.5 * 1024 ** 4, binary=True) == "1.5 TB"
+assert cache(65536) == "64 MB" and cache(512) == "512 KB" and cache(1536) == "1.5 MB" and cache(None) is None
+assert link(2500000000) == "2.5 Gbps" and link(100000000) == "100 Mbps" and link(9223372036854775807) is None and link(0) is None
+assert nvidia_driver("32.0.15.6094") == "560.94"
+assert ram_maker("04CD") == "G.SKILL" and ram_maker("Kingston") == "KINGSTON" and ram_maker("ABCD") is None and ram_maker("Unknown") is None
+assert as_list(None) == [] and as_list({"a": 1}) == [{"a": 1}]
+assert pick_gpu(DEMO_RAW["gpu"], "RX 6900 XT")["Name"] == "AMD Radeon RX 6900 XT"
+assert pick_gpu(DEMO_RAW["gpu"], None)["Name"] == "AMD Radeon RX 6900 XT", "virtual adapters are skipped"
+
+# --== SHAPE ==--
+
+rows = lambda list_: dict(list_)
+v = shape(DEMO_RAW, "RX 6900 XT", {"C": "NTFS"}, {"Ethernet": {"speed": 2500, "mtu": 1500}})
+assert rows(v["cpu"])["CORES"] == "12 CORES // 24 THREADS", v["cpu"]
+assert rows(v["cpu"])["MAKER"] == "AMD"
+assert rows(v["board"])["BOARD"].startswith("ASUS ROG STRIX"), v["board"]
+assert rows(v["ram"])["SLOTS"] == "2 OF 4 USED" and rows(v["ram"])["TYPE"] == "DDR4 DIMM", v["ram"]
+assert rows(v["ram"])["SPEED"] == "3800 MT/s // RATED 3200"
+assert v["sticks"][0] == ["DIMM A2", "16 GB // G.SKILL // F4-3800C14-16GTZN"], v["sticks"]
+assert rows(v["disk"]["C:"])["TYPE"] == "NVME SSD" and rows(v["disk"]["C:"])["FILE SYSTEM"] == "NTFS", v["disk"]
+assert rows(v["disk"]["D:"])["SPINDLE"] == "7200 RPM"
+assert rows(v["net"]["Ethernet"])["LINK SPEED"] == "2.5 Gbps", v["net"]
+assert rows(v["display"])["MAIN DISPLAY"] == "2560 x 1440 @ 240 Hz"
+assert "PARSEC" not in str(v["gpu"]), "virtual adapters stay out of the list"
+
+# --== ODD ANSWERS ==--
+
+one = copy.deepcopy(DEMO_RAW)
+one["ram"] = one["ram"][0]
+one["cpu"] = one["cpu"][0]
+one["part"] = [{"Letter": "C", "DiskNumber": 0}, {"Letter": "F", "DiskNumber": 0}, {"Letter": "\u0000", "DiskNumber": 1}]
+one["gpu"] = {"Name": "NVIDIA GeForce RTX 4070", "AdapterCompatibility": "NVIDIA", "DriverVersion": "32.0.15.6094"}
+w = shape(one, "RTX 4070")
+assert rows(w["ram"])["SLOTS"] == "1 OF 4 USED", w["ram"]
+assert rows(w["gpu"])["DRIVER"] == "560.94 (32.0.15.6094)", w["gpu"]
+assert rows(w["disk"]["C:"])["SAME DRIVE"] == "F:" and "\u0000:" not in w["disk"], w["disk"]
+assert shape({})["ready"] is True and shape({})["cpu"] == []
+
+demo = Specs(demo=True).view("RX 6900 XT")
+assert demo["ready"] and demo["disk"]["E:"] and demo["error"] is None
+
+# --== REAL WINDOWS ==--
+
+if IS_WIN:
+    real = Specs()
+    real.start()
+    end = time.time() + 60
+    while real.raw is None and time.time() < end:
+        time.sleep(0.25)
+    view = real.view()
+    print("REAL SPECS", {k: view[k] for k in ("cpu", "board", "ram", "disk")})
+    assert view["ready"] and not view["error"], view
+    assert view["cpu"] and any(k == "CORES" for k, _ in view["cpu"]), view["cpu"]
+    assert "C:" in view["disk"] and view["disk"]["C:"], view["disk"]
+
+print("SPECS OK")

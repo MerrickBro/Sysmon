@@ -45,6 +45,16 @@ print("OK", snap.get("ok"), "LHM", snap.get("lhm"), "FPS", (snap.get("fps") or {
 cfg = app / "tools" / "LibreHardwareMonitor" / "LibreHardwareMonitor.config"
 print("LHM CONFIG", cfg.read_text(encoding="utf-8", errors="replace")[:1500] if cfg.exists() else "MISSING")
 
+specs, end = {}, time.time() + 90
+while snap.get("ok") and time.time() < end and not specs.get("ready"):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:8790/api/specs", timeout=5) as res:
+            specs = json.loads(res.read())
+    except Exception:
+        pass
+    time.sleep(2)
+print("SPECS", {k: specs.get(k) for k in ("ready", "error", "cpu", "ram", "disk")})
+
 
 # -= The page itself, which the exe serves from its unpacked files =-
 def page():
@@ -93,6 +103,7 @@ assert snap.get("lhm"), "the bundled LibreHardwareMonitor never answered"
 assert (snap.get("fps") or {}).get("status") not in (None, "missing", "admin"), snap.get("fps")
 assert "LibreHardwareMonitor.exe" not in left and "PresentMon.exe" not in left, "helpers outlived Sysmon"
 assert restarted, "the exe did not come back after a restart from settings"
+assert specs.get("ready") and not specs.get("error") and specs.get("cpu"), f"the exe could not read part specs: {specs}"
 assert "Sysmon.exe" not in left, "Sysmon outlived its quit"
 
 

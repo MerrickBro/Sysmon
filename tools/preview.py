@@ -49,6 +49,17 @@ with sync_playwright() as pw:
     if not sizes or off:
         raise SystemExit(f"> GRAPHS STRETCHED ON FIRST OPEN {off or 'NO CANVASES'}")
     print(f"> CHECK {len(sizes)} GRAPHS MATCH THEIR BOXES")
+    for kind, arg, want in (("cpu", None, "CORES"), ("gpu", None, "VRAM"), ("ram", None, "SLOTS"), ("disk", "C:", "MODEL"), ("net", None, "LINK SPEED")):
+        page.evaluate(f"openDetail('{kind}', {repr(arg) if arg else 'null'})")
+        page.wait_for_timeout(2000)
+        page.screenshot(path=str(OUT / f"pop-{kind}-specs.png"))
+        labels = page.eval_on_selector_all("#d-spec div span:first-child", "ss => ss.map((s) => s.textContent)")
+        if want not in labels:
+            raise SystemExit(f"> {kind.upper()} POP-OUT HAS NO {want} SPEC {labels}")
+        sizes = page.eval_on_selector_all("#d-grid canvas", "cs => cs.map((c) => [c.width, c.height, c.clientWidth, c.clientHeight])")
+        if [x for x in sizes if abs(x[0] - x[2]) > 1 or abs(x[1] - x[3]) > 1]:
+            raise SystemExit(f"> {kind.upper()} GRAPHS STRETCHED UNDER THE SPECS")
+        print(f"> CHECK {kind.upper()} POP-OUT SHOWS {len(labels)} SPECS")
     page.keyboard.press("Escape")
     for n in range(5):
         page.keyboard.press("v")

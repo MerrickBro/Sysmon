@@ -61,6 +61,10 @@ jobs:
         run: node tests/custom_theme.js
       - name: Motion test
         run: node tests/motion.js
+      - name: Specs test
+        run: |
+          python tests/specs.py
+          node tests/specs.js
 
       - name: Stamp version
         shell: pwsh
