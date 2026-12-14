@@ -205,6 +205,11 @@ with sync_playwright() as pw:
     if not tank[0] or tank[1] < 100 or abs(tank[2] - tank[3]) > 0.08:
         raise SystemExit(f"> LIQUID RAM NOT FILLING TO THE LOAD {tank}")
     page.screenshot(path=str(OUT / "liquid-ram.png"), clip={"x": 0, "y": 700, "width": 960, "height": 380})
+    stars = page.evaluate("[!!warp.cv && !warp.cv.hidden, warp.stars.length, +warp.speed.toFixed(2), document.body.classList.contains('warp'), getComputedStyle(document.querySelector('#cpu')).backgroundColor]")
+    if not stars[0] or stars[1] < 100 or not stars[3] or "0.74" not in stars[4]:
+        raise SystemExit(f"> WARP STARS NOT RUNNING {stars}")
+    page.screenshot(path=str(OUT / "warp-stars.png"))
+    print(f"> CHECK WARP STARS {stars[1]} STARS AT SPEED {stars[2]}, PANELS {stars[4]}")
     print(f"> CHECK LIQUID RAM LEVEL {tank[2]} FOR LOAD {tank[3]:.2f}, {tank[4]} BUBBLES")
     if page.evaluate("typeof document.startViewTransition") != "function":
         raise SystemExit("> NO VIEW TRANSITIONS, THEME FADE WOULD NOT RUN")

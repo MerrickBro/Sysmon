@@ -251,3 +251,72 @@ function drawLiquid(t) {
     return true;
   });
 }
+
+
+// --== WARP STARS ==--
+
+const WARP_STYLES = {
+  soft: { n: 260, streak: 0.05, bright: 0.55, inner: 0, dot: false },
+  dust: { n: 520, streak: 0, bright: 0.6, inner: 0, dot: true },
+  edge: { n: 320, streak: 0.07, bright: 0.6, inner: 0.42, dot: false },
+};
+const warp = { cv: null, ctx: null, stars: [], speed: 0, last: 0, on: false, style: "" };
+
+// -= Canvas behind the whole screen =-
+function warpCanvas() {
+  if (warp.cv) return warp.cv;
+  const cv = document.createElement("canvas");
+  cv.id = "warp";
+  document.body.insertBefore(cv, $("#screen"));
+  warp.cv = cv;
+  warp.ctx = cv.getContext("2d");
+  return cv;
+}
+
+// -= A star somewhere in the tunnel, far away unless spread =-
+const warpStar = (spread) => ({ x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 2, z: spread ? 0.05 + Math.random() * 0.95 : 1 });
+
+// -= Stars streaming out from the middle, faster with higher FPS =-
+function drawWarp(t) {
+  const on = cfg.warp_stars !== false && !!cfg.anim_fps;
+  const cv = on ? warpCanvas() : warp.cv;
+  if (!cv) return;
+  if (!on) { if (warp.on) { warp.on = false; cv.hidden = true; warp.last = 0; document.body.classList.remove("warp"); } return; }
+  if (!warp.on) { warp.on = true; cv.hidden = false; document.body.classList.add("warp"); }
+  const st = WARP_STYLES[cfg.warp_style] || WARP_STYLES.soft;
+  if (warp.style !== cfg.warp_style) { warp.style = cfg.warp_style; warp.stars = Array.from({ length: st.n }, () => warpStar(true)); }
+  const w = innerWidth, h = innerHeight;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const dt = warp.last ? Math.min(0.1, (t - warp.last) / 1000) : 0;
+  warp.last = t;
+  const f = lastStats?.fps, pace = 0.12 + 0.88 * Math.min(1, (f?.fps || 0) / Math.max(60, f?.hz || 144));
+  warp.speed += (pace - warp.speed) * (1 - Math.exp(-dt / 1.2));
+  const ctx = warp.ctx, cx = w / 2, cy = h / 2, k = Math.min(w, h) * 0.5, rgb = color("--glow-rgb"), edge = st.inner * Math.hypot(cx, cy);
+  ctx.clearRect(0, 0, w, h);
+  ctx.lineCap = "round";
+  for (const s of warp.stars) {
+    const z0 = s.z;
+    s.z -= dt * 0.35 * warp.speed;
+    if (s.z <= 0.03) { Object.assign(s, warpStar(false)); continue; }
+    const px = cx + (s.x / s.z) * k, py = cy + (s.y / s.z) * k;
+    if (px < -20 || px > w + 20 || py < -20 || py > h + 20) { Object.assign(s, warpStar(false)); continue; }
+    const r = Math.hypot(px - cx, py - cy);
+    let a = st.bright * Math.min(1, (1 - s.z) * 1.6) * Math.min(1, r / (k * 0.6));
+    if (edge) a *= Math.max(0, Math.min(1, (r - edge) / (edge * 0.35)));
+    if (a < 0.02) continue;
+    if (st.dot) {
+      ctx.fillStyle = `rgba(${rgb}, ${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 0.8 + (1 - s.z) * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const tail = Math.min(1, z0 + st.streak * (0.4 + warp.speed));
+      ctx.strokeStyle = `rgba(${rgb}, ${a.toFixed(3)})`;
+      ctx.lineWidth = 1 + (1 - s.z) * 1.2;
+      ctx.beginPath();
+      ctx.moveTo(cx + (s.x / tail) * k, cy + (s.y / tail) * k);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+    }
+  }
+}

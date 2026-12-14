@@ -1043,6 +1043,7 @@ function frame(t) {
     blinkLeds();
     if (typeof drawSmoke === "function") drawSmoke(t);
     if (typeof drawLiquid === "function") drawLiquid(t);
+    if (typeof drawWarp === "function") drawWarp(t);
   }
 }
 

@@ -64,6 +64,8 @@ const SETTINGS = [
     ["holo_heat", "HOLOGRAM COLOR FOLLOWS TEMPERATURE", "bool"],
     ["neon_bloom", "NEON GLOW THAT GROWS WITH LOAD", "bool"],
     ["liquid_ram", "LIQUID RAM TANK", "bool"],
+    ["warp_stars", "WARP STARS BEHIND THE PANELS", "bool"],
+    ["warp_style", "WARP STARS STYLE", "choice", [["soft", "SOFT STREAKS"], ["dust", "DRIFTING DUST"], ["edge", "EDGE WARP"]]],
   ]],
   ["PROGRAMS", [
     ["icons", "PROGRAM ICONS", "bool"],

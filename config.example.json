@@ -88,5 +88,7 @@
   "holo_heat": true,
   "neon_bloom": true,
   "liquid_ram": true,
+  "warp_stars": true,
+  "warp_style": "soft",
   "show_frozen": true
 }

@@ -139,6 +139,8 @@ DEFAULT_CONFIG = {
     "holo_heat": True,
     "neon_bloom": True,
     "liquid_ram": True,
+    "warp_stars": True,
+    "warp_style": "soft",
     "show_frozen": True,
     "debug_log": False,
     "memory_trace": False,
