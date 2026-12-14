@@ -363,7 +363,7 @@ with sync_playwright() as pw:
         raise SystemExit(f"> HOT PANELS DO NOT MELT THEIR SNOW {melt}")
     page.screenshot(path=str(OUT / "snow.png"))
     print(f"> CHECK SNOW {fell[1]} FLAKES ON {fell[2]} PANELS, HOT GPU MELTS ITS PILE {gpu}")
-    page.evaluate("cfg.snow = false")
+    page.evaluate("cfg.snow = false; applyCfg()")
     page.wait_for_timeout(300)
     if not page.evaluate("snow.cv.hidden"):
         raise SystemExit("> SNOW STAYED AFTER SWITCHING IT OFF")
@@ -375,7 +375,7 @@ with sync_playwright() as pw:
     if not page.evaluate("document.body.classList.contains('tilt')") or max(abs(a) + abs(b) for a, b in leaned) < 1 or max(max(abs(a), abs(b)) for a, b in leaned) > 6.01:
         raise SystemExit(f"> PANELS DO NOT TILT TOWARD THE MOUSE {leaned}")
     page.screenshot(path=str(OUT / "tilt.png"))
-    page.evaluate("cfg.tilt = false")
+    page.evaluate("cfg.tilt = false; applyCfg()")
     page.wait_for_timeout(300)
     if page.evaluate("[...document.querySelectorAll('#screen .panel')].some((p) => p.style.transform) || document.querySelectorAll('.sheen').length"):
         raise SystemExit("> TILT STAYED AFTER SWITCHING IT OFF")
