@@ -56,6 +56,16 @@ with sync_playwright() as pw:
     if any(w > 60 for w in wide[:2]):
         raise SystemExit(f"> TITLE BAR SYMBOLS TOO WIDE {wide}")
     print(f"> CHECK TITLE BAR SYMBOLS ARE {wide} PX WIDE")
+    page.evaluate("openSettings()")
+    page.wait_for_timeout(1200)
+    marks = page.evaluate("[...document.querySelectorAll('#s-tabs .s-tab')].map((t) => { const u = t.querySelector('.s-ic use'); return [t.textContent.trim().split(/\\s+/)[0], u ? Math.round(u.getBBox().width) : 0]; })")
+    bare = [m for m in marks if m[1] < 8]
+    if not marks or bare:
+        raise SystemExit(f"> SETTINGS TABS WITHOUT A SYMBOL {bare or 'NO TABS'}")
+    page.screenshot(path=str(OUT / "settings-tabs.png"))
+    print(f"> CHECK {len(marks)} SETTINGS TABS EACH SHOW A SYMBOL")
+    page.evaluate("closeSettings()")
+    page.wait_for_timeout(600)
     page.click("#cpu")
     page.wait_for_timeout(2500)
     page.screenshot(path=str(OUT / "pop-cpu-first-open.png"))
