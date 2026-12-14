@@ -32,7 +32,7 @@ VIEWS = [
     ("boot-tube", "document.querySelector('#boot').classList.add('done'); document.body.classList.add('tube'); setTimeout(() => document.body.classList.add('tube-open'), 60)", 260),
     ("snow", "cfg.snow = true; cfg.snow_when = 'always'; setTimeout(() => snow.piles.forEach((p) => p.cols.forEach((_, i, c) => { c[i] = (9 + 5 * Math.sin(i / 4)) * snow.k; })), 400)"),
     ("tilt", "cfg.tilt = true; setInterval(() => dispatchEvent(new MouseEvent('mousemove', { clientX: 1560, clientY: 260 })), 300)"),
-    ("crt", "cfg.crt_tube = true; cfg.crt_strength = 70; applyCfg()"),
+    ("crt", "setInterval(() => { if (!cfg.crt_tube) { cfg.crt_tube = true; cfg.crt_strength = 70; applyCfg(); } }, 200)"),
     ("away", "cfg.away_min = 1; away.input = performance.now() - 61000; awayGame = () => false; awaySet(true)"),
 ]
 
