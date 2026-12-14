@@ -136,6 +136,8 @@ DEFAULT_CONFIG = {
     "show_throttle": True,
     "show_specs": True,
     "hologram": True,
+    "holo_heat": True,
+    "neon_bloom": True,
     "show_frozen": True,
     "debug_log": False,
     "memory_trace": False,

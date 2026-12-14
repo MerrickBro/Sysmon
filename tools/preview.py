@@ -99,6 +99,10 @@ with sync_playwright() as pw:
             raise SystemExit(f"> {kind.upper()} SIDE TILES MISSING {side}")
         print(f"> CHECK {kind.upper()} SIDE SHOWS {side[0]} WITH {' / '.join(side[1])}")
         print(f"> CHECK {kind.upper()} HOLOGRAM DRAWS {hs['points']} POINTS, {hs['frames']} FRAMES SO FAR")
+        if kind in ("gpu", "cpu"):
+            if not hs["tint"] or hs["warmth"] <= 0.01:
+                raise SystemExit(f"> {kind.upper()} HOLOGRAM COLOR DOES NOT FOLLOW TEMP {hs}")
+            print(f"> CHECK {kind.upper()} HOLOGRAM WARMTH {hs['warmth']:.2f} COLOR {[round(v, 2) for v in hs['tint']]}")
         heads = page.eval_on_selector_all("#sp-body h4", "hs => hs.map((h) => h.textContent)")
         if want not in heads:
             raise SystemExit(f"> {kind.upper()} SPECS HAVE NO {want} SECTION {heads}")
@@ -186,6 +190,17 @@ with sync_playwright() as pw:
     if after[0] or after[1] < 1 or after[2]:
         raise SystemExit(f"> START SEQUENCE DID NOT SETTLE {after}")
     print(f"> CHECK {started[0]} PANELS POWERED ON AND THE DIALS SWEPT")
+    page.wait_for_function("document.body.classList.contains('bloom') && +getComputedStyle(document.querySelector('#gpu')).getPropertyValue('--bloom') > 0.05", timeout=10000, polling=200)
+    glow = page.evaluate("['#cpu', '#gpu', '.p-ram', '.p-net'].map((s) => +(+getComputedStyle(document.querySelector(s)).getPropertyValue('--bloom')).toFixed(2))")
+    page.screenshot(path=str(OUT / "neon-bloom.png"))
+    print(f"> CHECK NEON BLOOM CPU / GPU / RAM / NET {glow}")
+    page.evaluate("cfg.neon_bloom = false; applyCfg()")
+    page.wait_for_timeout(300)
+    off = page.evaluate("[document.body.classList.contains('bloom'), getComputedStyle(document.querySelector('#gpu')).textShadow, document.querySelector('#gpu').style.getPropertyValue('--bloom')]")
+    if off[0] or off[2]:
+        raise SystemExit(f"> NEON BLOOM STAYED ON AFTER SWITCHING IT OFF {off}")
+    page.evaluate("cfg.neon_bloom = true; applyCfg()")
+    print("> CHECK NEON BLOOM SWITCHES OFF")
     if page.evaluate("typeof document.startViewTransition") != "function":
         raise SystemExit("> NO VIEW TRANSITIONS, THEME FADE WOULD NOT RUN")
     page.evaluate("setTheme('amber')")

@@ -977,6 +977,46 @@ async function poll() {
   setTimeout(poll, cfg.refresh_ms);
 }
 
+// --== NEON BLOOM ==--
+
+const BLOOM_PANELS = ["#cpu", "#gpu", ".p-ram", ".p-net", ".p-disk", ".p-fps", ".p-clock", ".p-proc"];
+const bloom = { cur: {}, last: 0, on: false };
+
+// -= How hard each panel glows, 0..1, from the newest reading =-
+function bloomTargets(s) {
+  const c = (v) => Math.max(0, Math.min(1, v || 0));
+  const cpu = c(s.cpu?.load / 100), gpu = c(s.gpu?.load / 100);
+  const mbps = ((s.net?.down || 0) + (s.net?.up || 0)) / 125000;
+  const fps = s.fps?.fps && s.fps?.hz ? c(s.fps.fps / s.fps.hz) : 0;
+  const disk = Math.max(0, ...(s.disks || []).map((d) => d.active || 0)) / 100;
+  return { "#cpu": cpu, "#gpu": gpu, ".p-ram": c(s.ram?.load / 100), ".p-net": c(Math.log10(1 + mbps) / 3), ".p-disk": c(disk), ".p-fps": fps, ".p-clock": (cpu + gpu) / 2, ".p-proc": (cpu + gpu) / 2 };
+}
+
+// -= Turn the glow on or off, clearing what was set =-
+function bloomSwitch(on) {
+  bloom.on = on;
+  bloom.last = 0;
+  document.body.classList.toggle("bloom", on);
+  if (!on) for (const sel of BLOOM_PANELS) { const el = $(sel); el?.style.removeProperty("--bloom"); if (el) el._bloom = undefined; delete bloom.cur[sel]; }
+}
+
+// -= Ease every panel's glow toward its load =-
+function animBloom(t) {
+  const on = cfg.neon_bloom !== false && !!cfg.anim_fps;
+  if (on !== bloom.on) bloomSwitch(on);
+  if (!on || !lastStats) return;
+  const dt = bloom.last ? Math.min(0.2, (t - bloom.last) / 1000) : 0;
+  bloom.last = t;
+  const k = 1 - Math.exp(-dt / 0.45), goal = bloomTargets(lastStats);
+  for (const sel of BLOOM_PANELS) {
+    const el = $(sel);
+    if (!el) continue;
+    const was = bloom.cur[sel] ?? 0, now = was + (goal[sel] - was) * k;
+    bloom.cur[sel] = now;
+    if (Math.abs(now - (el._bloom ?? -1)) > 0.004) { el._bloom = now; el.style.setProperty("--bloom", now.toFixed(3)); }
+  }
+}
+
 // -= 30 fps motion between readings =-
 function frame(t) {
   requestAnimationFrame(frame);
@@ -992,6 +1032,7 @@ function frame(t) {
   animRolls();
   animTyping();
   driftGrid();
+  animBloom(t);
   if (typeof detailOpen === "function" && detailOpen()) {
     drawDetailCards();
     if (typeof holoFrame === "function") holoFrame(t);
@@ -1096,6 +1137,7 @@ function onSetupClick() {
 function applyCfg() {
   document.body.classList.toggle("no-kinds", cfg.kind_symbols === false);
   document.body.classList.toggle("no-pop", cfg.pop_open === false || !cfg.anim_fps);
+  if (bloom.on && (cfg.neon_bloom === false || !cfg.anim_fps)) bloomSwitch(false);
   setTheme(new URLSearchParams(location.search).get("theme") || cfg.theme, cfg.theme_main, cfg.theme_accent);
   if (cfg.fill_window !== applyCfg.fill) { applyCfg.fill = cfg.fill_window; fit(); }
   if (cfg.detail_range && cfg.detail_range !== applyCfg.range) detailRange = applyCfg.range = cfg.detail_range;

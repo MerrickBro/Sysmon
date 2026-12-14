@@ -61,6 +61,8 @@ const SETTINGS = [
     ["fan_spin", "FAN SPIN", "bool"],
     ["grid_drift", "BACKGROUND GRID DRIFT", "bool"],
     ["hologram", "PART HOLOGRAM BESIDE SPECS", "bool"],
+    ["holo_heat", "HOLOGRAM COLOR FOLLOWS TEMPERATURE", "bool"],
+    ["neon_bloom", "NEON GLOW THAT GROWS WITH LOAD", "bool"],
   ]],
   ["PROGRAMS", [
     ["icons", "PROGRAM ICONS", "bool"],
