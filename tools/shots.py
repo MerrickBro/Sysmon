@@ -43,7 +43,7 @@ def open_app(page, tries=3):
     for _ in range(tries):
         page.goto(f"{URL}?noboot&theme=blue")
         page.wait_for_timeout(6000)
-        if page.evaluate("[...document.styleSheets].some((s) => s.cssRules.length > 0)"):
+        if page.evaluate("getComputedStyle(document.body).overflow") == "hidden":
             return True
     return False
 
