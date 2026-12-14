@@ -59,7 +59,7 @@ jobs:
           $root = (Get-Location).Path
           foreach ($side in @(@{ dir = "..\before"; out = "shots\before" }, @{ dir = "."; out = "shots\after" })) {
             $server = Start-Process python -ArgumentList "monitor.py", "--demo", "--server", "--no-admin" -WorkingDirectory $side.dir -PassThru
-            try { python tools/shots.py $side.out } finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+            try { python tools/shots.py $side.out; if ($LASTEXITCODE) { throw "shots failed in $($side.dir)" } } finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
             Start-Sleep -Seconds 2
           }
           python tools/compare.py shots\before shots\after shots\compare "${{ steps.refs.outputs.label }}" "AFTER ${{ github.head_ref || inputs.after || github.ref_name }}"

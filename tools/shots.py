@@ -43,7 +43,7 @@ def wait_server(limit=60):
 wait_server()
 OUT.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel="msedge", args=["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+    browser = pw.chromium.launch(channel="msedge", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     for name, js in VIEWS:
         page = browser.new_page(viewport={"width": 1920, "height": 1080})
         page.goto(f"{URL}?noboot&theme=blue")
