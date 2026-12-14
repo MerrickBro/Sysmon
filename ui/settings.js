@@ -10,6 +10,7 @@ const SLIDERS = [
   ["visuals", "VISUALS", 0, 12, 1, false, (v, mixed) => `${v} OF 12${mixed ? " // MIXED" : ""}`],
 ];
 let customValues = null;
+const TAB_ICONS = { PROFILE: "person", DISPLAY: "screen", SPEED: "gauge", MOTION: "wave", PROGRAMS: "window", TEMPERATURES: "thermo", ALERTS: "alert", SOURCES: "plug", LABELS: "tag" };
 const SETTINGS = [
   ["PROFILE", [
     ["auto_profile", "AUTO PROFILE", "bool"],
@@ -220,7 +221,7 @@ function renderSettings() {
   const c = settingsData.config, restart = new Set(settingsData.restart);
   PROFILE_KEYS = settingsData.profiles.keys;
   PROFILES = settingsData.profiles.list;
-  const tabs = SETTINGS.map(([title, rows], i) => `<button class="s-tab" data-tab="${i}"><span>${title}</span><span class="dim">${rows.length}</span></button>`).join("");
+  const tabs = SETTINGS.map(([title, rows], i) => `<button class="s-tab" data-tab="${i}"><span>${TAB_ICONS[title] ? `<svg class="s-ic" aria-hidden="true"><use href="#i-${TAB_ICONS[title]}"/></svg>` : ""}${title}</span><span class="dim">${rows.length}</span></button>`).join("");
   const groups = SETTINGS.map(([title, rows], i) => `<section class="s-group" data-group="${i}"><h3>&gt; ${title}</h3>${i ? "" : profileHtml()}<div class="s-rows">${rows.map((r) =>
     `<label class="s-row"><span class="s-k">${r[1]}${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`).join("")}</div></section>`).join("");
   $("#s-body").innerHTML = `<nav id="s-tabs">${tabs}<span class="hint dim">UP / DOWN TO SWITCH</span></nav>${groups}`;

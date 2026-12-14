@@ -499,7 +499,8 @@ let parsecSeen = null;
 function renderParsecTag(p) {
   const el = $("#parsec-btn"), up = (p?.up || []).map((u) => u.user);
   const lost = p?.status === "expired";
-  setText(el, up.length ? `[ P ] ${up.join(", ").toUpperCase()} ON` : lost ? "[ P ] PARSEC LOGIN" : "[ P ] PARSEC");
+  setText($(".tb-txt", el), up.length ? `${up.join(", ").toUpperCase()} ON` : lost ? "LOGIN" : "");
+  el.dataset.tip = up.length ? `PARSEC // ${up.length} ON (P)` : lost ? "PARSEC // LOG IN AGAIN (P)" : "PARSEC (P)";
   el.classList.toggle("on", up.length > 0);
   el.classList.toggle("warn", lost);
   el.classList.toggle("dim", !up.length && !lost);

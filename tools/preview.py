@@ -41,6 +41,31 @@ with sync_playwright() as pw:
     page = browser.new_page(viewport={"width": 1920, "height": 1080})
     page.goto(f"{URL}?noboot")
     page.wait_for_timeout(8000)
+    for sel, want in (("#set-btn", "SETTINGS (S)"), ("#alert-btn", "ALERTS (A)"), ("#parsec-btn", "PARSEC")):
+        page.hover(sel)
+        page.wait_for_timeout(600)
+        tip = page.evaluate(f"(() => {{ const st = getComputedStyle(document.querySelector('{sel}'), '::after'); return [st.content, st.opacity]; }})()")
+        if want not in tip[0] or float(tip[1]) < 0.9:
+            raise SystemExit(f"> {sel} HOVER NAME MISSING {tip}")
+        if sel == "#alert-btn":
+            page.screenshot(path=str(OUT / "titlebar-hover.png"), clip={"x": 0, "y": 0, "width": 1100, "height": 120})
+        print(f"> CHECK {sel} SHOWS {tip[0]} ON HOVER")
+    page.mouse.move(960, 600)
+    page.wait_for_timeout(300)
+    wide = page.evaluate("[...document.querySelectorAll('.tb-ic')].map((e) => Math.round(e.getBoundingClientRect().width))")
+    if any(w > 60 for w in wide[:2]):
+        raise SystemExit(f"> TITLE BAR SYMBOLS TOO WIDE {wide}")
+    print(f"> CHECK TITLE BAR SYMBOLS ARE {wide} PX WIDE")
+    page.evaluate("openSettings()")
+    page.wait_for_timeout(1200)
+    marks = page.evaluate("[...document.querySelectorAll('#s-tabs .s-tab')].map((t) => { const u = t.querySelector('.s-ic use'); return [t.textContent.trim().split(/\\s+/)[0], u ? Math.round(u.getBBox().width) : 0]; })")
+    bare = [m for m in marks if m[1] < 8]
+    if not marks or bare:
+        raise SystemExit(f"> SETTINGS TABS WITHOUT A SYMBOL {bare or 'NO TABS'}")
+    page.screenshot(path=str(OUT / "settings-tabs.png"))
+    print(f"> CHECK {len(marks)} SETTINGS TABS EACH SHOW A SYMBOL")
+    page.evaluate("closeSettings()")
+    page.wait_for_timeout(600)
     page.click("#cpu")
     page.wait_for_timeout(2500)
     page.screenshot(path=str(OUT / "pop-cpu-first-open.png"))
@@ -49,6 +74,7 @@ with sync_playwright() as pw:
     if not sizes or off:
         raise SystemExit(f"> GRAPHS STRETCHED ON FIRST OPEN {off or 'NO CANVASES'}")
     print(f"> CHECK {len(sizes)} GRAPHS MATCH THEIR BOXES")
+    scrolled = []
     for kind, arg, want in (("cpu", None, "PROCESSOR"), ("gpu", None, "CARD"), ("ram", None, "STICKS"), ("disk", "C:", "ALL DRIVES"), ("net", None, "ADAPTER")):
         page.evaluate(f"openDetail('{kind}', {repr(arg) if arg else 'null'})")
         page.wait_for_timeout(1200)
@@ -64,6 +90,17 @@ with sync_playwright() as pw:
         if want not in heads:
             raise SystemExit(f"> {kind.upper()} SPECS HAVE NO {want} SECTION {heads}")
         rows = page.eval_on_selector_all("#sp-body .sp-rows span, #sp-body td", "xs => xs.length")
+        box = page.evaluate("(() => { const b = document.querySelector('#sp-body'); return [b.scrollHeight, b.clientHeight, getComputedStyle(b).overflowY]; })()")
+        if box[2] != "auto":
+            raise SystemExit(f"> {kind.upper()} SPECS CANNOT SCROLL {box}")
+        if box[0] > box[1] + 4:
+            page.hover("#sp-body")
+            page.mouse.wheel(0, 600)
+            page.wait_for_timeout(400)
+            if page.evaluate("document.querySelector('#sp-body').scrollTop") <= 0:
+                raise SystemExit(f"> {kind.upper()} SPECS DID NOT SCROLL WITH THE WHEEL")
+            page.screenshot(path=str(OUT / f"pop-{kind}-specs-scrolled.png"))
+            scrolled.append(kind)
         page.keyboard.press("Escape")
         page.wait_for_timeout(500)
         still = page.evaluate("[detailOpen(), specsOpen(), document.querySelector('#detail').classList.contains('under')]")
@@ -73,6 +110,9 @@ with sync_playwright() as pw:
         if [x for x in sizes if abs(x[0] - x[2]) > 1 or abs(x[1] - x[3]) > 1]:
             raise SystemExit(f"> {kind.upper()} GRAPHS STRETCHED AFTER SPECS")
         print(f"> CHECK {kind.upper()} SPECS OPEN ON TOP WITH {len(heads)} SECTIONS AND {rows} CELLS, ESC GOES BACK")
+    if not scrolled:
+        raise SystemExit("> NO SPECS PAGE WAS LONG ENOUGH TO TEST SCROLLING")
+    print(f"> CHECK LONG SPECS SCROLL WITH THE WHEEL ON {' '.join(k.upper() for k in scrolled)}")
     page.evaluate("openDetail('ram')")
     page.wait_for_timeout(800)
     page.click("#d-info")
