@@ -61,10 +61,10 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - `Ctrl+Alt+P`: step to the next profile from anywhere (MINIMAL up to MAXIMUM, then your CUSTOM mix if you have one). The choice is saved. Change it with `profile_hotkey`.
 - `M`: same, while Sysmon is focused.
 - `move.bat`: same, from a script or a Stream Deck button.
-- `I`: show which display it is on.
+- `I`: show which display it is on. Inside a part pop-out it opens that part's specs instead.
 - `V`: versions pop-out (also a click on the version in the title bar). Lists every release with its changes. `[ SWITCH ]` installs that build and restarts; it shows for v2.11.0 and newer, since those can switch back. Switching to an older build pauses `auto_update` until you switch to the newest or press the update tag.
 - `S`: settings screen (also `[ S ] SETTINGS` in the title bar or Settings in the tray menu). Changes are saved to `config.json`; ones marked `*` apply after **SAVE + RESTART**.
-- `Esc`: close.
+- `Esc`: close (the specs pop-out first, then the part pop-out).
 
 ## --== Panels ==--
 
@@ -92,13 +92,13 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - Running start.bat (or Sysmon.exe) again closes the copy that is already running and starts fresh.
 - The window has no taskbar button. Its icon sits in the tray (hidden icons): double-click to show, right-click for Next monitor or Quit.
 - CPU shows a bar per thread and the top CPU user. NET pings your router (the `.1` of your subnet) and 1.1.1.1; the dashed amber line on its graph is ping. The NET popout lists programs by download and upload, read from the Windows kernel network trace (needs Sysmon running as admin, same as FPS).
-- Each part popout opens with a strip of specs that Windows reports, read when Sysmon starts and refreshed at most every 10 minutes:
-  - CPU: cores and threads, base clock, L2 and L3 cache, socket, maker, plus the board, BIOS version and Windows version.
-  - GPU: VRAM, maker, driver version and date (NVIDIA cards also show NVIDIA's own driver number), the main display's resolution and refresh rate, and any other real graphics chip.
-  - RAM: installed size, type (DDR4, DDR5), running speed next to its rated speed, slots used out of slots on the board, voltage, and one entry per stick with its slot, size, maker and part number.
-  - Drive: model, NVMe / SATA / USB and SSD / HDD, sold capacity, spindle speed for hard drives, firmware, file system and other letters on the same drive.
-  - NET: adapter, link speed, duplex, MTU, gateway, DNS and whether the address is automatic. MAC and IPv6 addresses stay off the screen.
-  - FPS: the main display's resolution and refresh rate.
+- Each part popout has a `[ I ] SPECS` button (or press `I`) that opens a specs popout on top of it, with what Windows reports, read when Sysmon starts and refreshed at most every 10 minutes. The part popout stays dimmed behind it; `Esc`, `[ ESC ]` or a click beside it goes back:
+  - CPU: name, cores and threads, base clock, L2 and L3 cache, socket, maker, plus the board, BIOS version and Windows version.
+  - GPU: name, VRAM, maker, driver version and date (NVIDIA cards also show NVIDIA's own driver number), the main display's resolution and refresh rate, and a table of every graphics adapter Windows lists with its driver.
+  - RAM: installed size, type (DDR4, DDR5), running speed next to its rated speed, slots used out of slots on the board, voltage, and a table of sticks with slot, size, maker, part number and speed.
+  - Drive: model, NVMe / SATA / USB and SSD / HDD, sold capacity, spindle speed for hard drives, firmware, file system, other letters on the same drive, and a table of every drive letter with the open one marked.
+  - NET: adapter, link speed, duplex, MTU, gateway, DNS and whether the address is automatic, and a table of every network connection with the live one marked. MAC and IPv6 addresses stay off the screen.
+  - FPS: the graphics card and the main display's resolution and refresh rate.
 - A drive popout shows that drive's health from LHM's SMART data: life left, temperature, power-on hours, power cycles and total data written / read. Drives are matched to letters by physical drive number.
 - Popout graphs can show the last 1, 10 or 30 minutes, 1, 6, 12 or 24 hours, or 7 days: press `R` or click the range in the header. They open on 1M, and a range you pick stays until Sysmon restarts. Sysmon keeps 5-second averages for an hour, 30-second averages for a day and 5-minute averages for a week in `history.json` (saved every 5 minutes and on exit). After a restart the 1M and 10M graphs fill in from that history, and time when Sysmon was closed shows as a faint dotted line.
 - Press `A` or click `[ A ] ALERTS` (or the red alert tag) for the alert log: every time CPU/GPU temp, RAM, a full drive or throttling crossed its limit, with the peak, how long it lasted and what was running. Kept in `history.json`, last 300 events.
@@ -150,7 +150,7 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `hover_card`, `hover_ms` | The details card when hovering a program, and how long to hover before it opens (default on, 250). |
 | `graph_scale` | How the "X of Y" popout graphs are drawn (RAM IN USE, PAGE FILE, COMMIT, drive USED SPACE). `full` (default) runs from 0 to the real maximum, so the height of the line matches the X/Y number. `zoom` shows a narrow window around the recent values so small changes stand out. |
 | `detail_range` | Graph range a popout starts on: `1m`, `10m`, `30m`, `1h`, `6h`, `12h`, `24h` or `7d` (default `1m`). |
-| `show_specs` | The part specs strip at the top of each popout (default on). |
+| `show_specs` | The `[ I ] SPECS` button and specs popout in each part popout (default on). |
 | `fps_source`, `fps_switch_s` | What the FPS counter follows on AUTO. `games` picks focused game, then any game, then the focused app, then OBS, and switches once a better pick has held for `fps_switch_s` seconds (default 2). `focus` follows the last focused window that is presenting frames and keeps it while focus sits on something that presents none. |
 | `parsec_s` | Seconds between Parsec friend checks (default 30, minimum 10). |
 | `show_throttle`, `show_frozen` | Show the THROTTLING label and the FROZEN tag in the top bar (default on). Throttling still goes to the alert log, and both still go to sysmon.log. |

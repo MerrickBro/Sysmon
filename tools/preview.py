@@ -49,17 +49,45 @@ with sync_playwright() as pw:
     if not sizes or off:
         raise SystemExit(f"> GRAPHS STRETCHED ON FIRST OPEN {off or 'NO CANVASES'}")
     print(f"> CHECK {len(sizes)} GRAPHS MATCH THEIR BOXES")
-    for kind, arg, want in (("cpu", None, "CORES"), ("gpu", None, "VRAM"), ("ram", None, "SLOTS"), ("disk", "C:", "MODEL"), ("net", None, "LINK SPEED")):
+    for kind, arg, want in (("cpu", None, "PROCESSOR"), ("gpu", None, "CARD"), ("ram", None, "STICKS"), ("disk", "C:", "ALL DRIVES"), ("net", None, "ADAPTER")):
         page.evaluate(f"openDetail('{kind}', {repr(arg) if arg else 'null'})")
-        page.wait_for_timeout(2000)
+        page.wait_for_timeout(1200)
+        if not page.is_visible("#d-info"):
+            raise SystemExit(f"> {kind.upper()} POP-OUT HAS NO SPECS BUTTON")
+        if kind == "ram":
+            page.keyboard.press("i")
+        else:
+            page.click("#d-info")
+        page.wait_for_timeout(1500)
         page.screenshot(path=str(OUT / f"pop-{kind}-specs.png"))
-        labels = page.eval_on_selector_all("#d-spec div span:first-child", "ss => ss.map((s) => s.textContent)")
-        if want not in labels:
-            raise SystemExit(f"> {kind.upper()} POP-OUT HAS NO {want} SPEC {labels}")
+        heads = page.eval_on_selector_all("#sp-body h4", "hs => hs.map((h) => h.textContent)")
+        if want not in heads:
+            raise SystemExit(f"> {kind.upper()} SPECS HAVE NO {want} SECTION {heads}")
+        rows = page.eval_on_selector_all("#sp-body .sp-rows span, #sp-body td", "xs => xs.length")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(500)
+        still = page.evaluate("[detailOpen(), specsOpen(), document.querySelector('#detail').classList.contains('under')]")
+        if still != [True, False, False]:
+            raise SystemExit(f"> ESC DID NOT GO BACK TO THE {kind.upper()} POP-OUT {still}")
         sizes = page.eval_on_selector_all("#d-grid canvas", "cs => cs.map((c) => [c.width, c.height, c.clientWidth, c.clientHeight])")
         if [x for x in sizes if abs(x[0] - x[2]) > 1 or abs(x[1] - x[3]) > 1]:
-            raise SystemExit(f"> {kind.upper()} GRAPHS STRETCHED UNDER THE SPECS")
-        print(f"> CHECK {kind.upper()} POP-OUT SHOWS {len(labels)} SPECS")
+            raise SystemExit(f"> {kind.upper()} GRAPHS STRETCHED AFTER SPECS")
+        print(f"> CHECK {kind.upper()} SPECS OPEN ON TOP WITH {len(heads)} SECTIONS AND {rows} CELLS, ESC GOES BACK")
+    page.evaluate("openDetail('ram')")
+    page.wait_for_timeout(800)
+    page.click("#d-info")
+    page.wait_for_timeout(600)
+    page.mouse.click(30, 540)
+    page.wait_for_timeout(500)
+    if page.evaluate("[detailOpen(), specsOpen()]") != [True, False]:
+        raise SystemExit("> CLICKING BESIDE THE SPECS DID NOT CLOSE ONLY THE SPECS")
+    print("> CHECK CLICKING BESIDE THE SPECS CLOSES ONLY THE SPECS")
+    page.keyboard.press("Escape")
+    page.keyboard.press("a")
+    page.wait_for_timeout(1200)
+    if page.is_visible("#d-info"):
+        raise SystemExit("> ALERT LOG SHOWS A SPECS BUTTON")
+    print("> CHECK ALERT LOG HAS NO SPECS BUTTON")
     page.keyboard.press("Escape")
     for n in range(5):
         page.keyboard.press("v")
