@@ -135,6 +135,7 @@ DEFAULT_CONFIG = {
     "fps_switch_s": 2,
     "show_throttle": True,
     "show_specs": True,
+    "hologram": True,
     "show_frozen": True,
     "debug_log": False,
     "memory_trace": False,

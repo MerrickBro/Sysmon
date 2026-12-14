@@ -531,6 +531,7 @@ function renderSpecsPop() {
   const body = $("#sp-body");
   const html = specPage(kind, arg, lastStats).map(specSection).join("");
   if (body._html !== html) { body.innerHTML = html; body._html = html; }
+  if (typeof holoShow === "function") holoShow($("#sp-holo"), kind, arg, holoInfo(kind, arg, specPage(kind, arg, lastStats)));
 }
 
 // -= Is the specs pop-out open =-
@@ -552,6 +553,7 @@ async function openSpecs() {
 function closeSpecs(now = false) {
   if (!specsUp) return;
   specsUp = false;
+  if (typeof holoShow === "function") holoShow(null);
   $("#detail").classList.remove("under");
   const box = $("#d-specs");
   if (now) { box.classList.remove("open", "closing"); return; }

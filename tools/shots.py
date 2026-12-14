@@ -17,6 +17,10 @@ VIEWS = [
     ("pop-disk", "openDetail('disk', 'C:')"),
     ("pop-net", "openDetail('net', null)"),
     ("specs-cpu", "openDetail('cpu', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),
+    ("specs-gpu", "openDetail('gpu', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),
+    ("specs-ram", "openDetail('ram', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),
+    ("specs-disk-d", "openDetail('disk', 'D:'); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),
+    ("specs-net", "openDetail('net', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),
     ("settings", "openSettings()"),
     ("alerts", "document.querySelector('#alert-btn').click()"),
 ]
@@ -39,7 +43,7 @@ def wait_server(limit=60):
 wait_server()
 OUT.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel="msedge")
+    browser = pw.chromium.launch(channel="msedge", args=["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
     for name, js in VIEWS:
         page = browser.new_page(viewport={"width": 1920, "height": 1080})
         page.goto(f"{URL}?noboot&theme=blue")

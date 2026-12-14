@@ -30,7 +30,7 @@ def wait_server(limit=60):
 wait_server()
 OUT.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel="msedge")
+    browser = pw.chromium.launch(channel="msedge", args=["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
     for name, w, h in SHOTS:
         page = browser.new_page(viewport={"width": w, "height": h})
         page.goto(f"{URL}?noboot&theme={name.split('-')[0]}")
@@ -86,6 +86,12 @@ with sync_playwright() as pw:
             page.click("#d-info")
         page.wait_for_timeout(1500)
         page.screenshot(path=str(OUT / f"pop-{kind}-specs.png"))
+        page.wait_for_timeout(800)
+        hs = page.evaluate("holoStats()")
+        if hs["failed"] or not hs["on"] or hs["points"] < 1500 or hs["frames"] < 3 or hs["kind"] != kind:
+            raise SystemExit(f"> {kind.upper()} HOLOGRAM NOT DRAWING {hs}")
+        page.screenshot(path=str(OUT / f"holo-{kind}.png"), clip={"x": 0, "y": 240, "width": 460, "height": 600})
+        print(f"> CHECK {kind.upper()} HOLOGRAM DRAWS {hs['points']} POINTS, {hs['frames']} FRAMES SO FAR")
         heads = page.eval_on_selector_all("#sp-body h4", "hs => hs.map((h) => h.textContent)")
         if want not in heads:
             raise SystemExit(f"> {kind.upper()} SPECS HAVE NO {want} SECTION {heads}")
