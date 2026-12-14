@@ -523,6 +523,34 @@ function renderSpecButton(kind) {
   if (btn) btn.hidden = cfg.show_specs === false || !SPEC_KINDS.includes(kind);
 }
 
+// -= Big value split from its unit for a tile =-
+const tileRate = (bps) => (bps == null ? ["--", ""] : rate(bps));
+const tileBytes = (b) => (b == null ? ["--", ""] : bytes(b).split(" "));
+
+// -= Name and four big numbers for the part beside its specs =-
+function specTiles(kind, arg, s) {
+  const c = s?.cpu || {}, g = s?.gpu || {}, r = s?.ram || {}, n = s?.net || {}, f = s?.fps || {};
+  const d = (s?.disks || []).find((x) => arg && x.mount.toUpperCase().startsWith(arg.toUpperCase())) || {};
+  const ping = (n.ping || []).find((p) => p.ms != null);
+  const parts = {
+    gpu: [g.name, [["VRAM", g.vram_total ? Math.round(g.vram_total / 1024) : "--", "GB"], ["TEMP", fix(g.temp), "°C"], ["CLOCK", fix(g.clock), "MHz"], ["FAN", fix(g.fan), "RPM"]]],
+    cpu: [c.name, [["THREADS", c.cores ?? "--", ""], ["TEMP", fix(c.temp), "°C"], ["CLOCK", fix(c.clock), "MHz"], ["POWER", fix(c.power), "W"]]],
+    ram: [r.label || "RAM", [["TOTAL", ...tileBytes(r.total)], ["USED", ...tileBytes(r.used)], ["FREE", ...tileBytes(r.free)], ["LOAD", fix(r.load), "%"]]],
+    disk: [`DRIVE ${arg || ""}`, [["SIZE", ...tileBytes(d.total)], ["USED", fix(d.pct), "%"], ["READ", ...tileRate(d.read)], ["WRITE", ...tileRate(d.write)]]],
+    fps: [f.app ? prog(f.app) : "DISPLAY", [["FPS", f.fps ?? "--", ""], ["REFRESH", f.hz ?? "--", "Hz"], ["FRAME", f.fps ? fix(1000 / f.fps, 1) : "--", "ms"], ["GPU LOAD", fix(g.load), "%"]]],
+    net: [n.name, [["DOWN", ...tileRate(n.down)], ["UP", ...tileRate(n.up)], ["PING", ping ? fix(ping.ms, ping.ms < 10 ? 1 : 0) : "--", "ms"], ["RECEIVED", ...tileBytes(n.down_total)]]],
+  };
+  const [name, tiles] = parts[kind] || [SPEC_NAMES[kind], []];
+  return { name: String(name || SPEC_NAMES[kind] || "").toUpperCase(), tiles };
+}
+
+// -= Fill the side column with the part name and its tiles =-
+function renderSpecTiles(kind, arg) {
+  const t = specTiles(kind, arg, lastStats);
+  setText($("#sp-part"), `> ${t.name}`);
+  setHTML($("#sp-tiles"), t.tiles.map(([k, v, u]) => `<div class="sp-tile"><span>${esc(k)}</span><b>${esc(String(v))}</b>${u ? `<i>${esc(u)}</i>` : ""}</div>`).join(""));
+}
+
 // -= Fill the specs pop-out =-
 function renderSpecsPop() {
   if (!specsUp || !detailKind) return;
@@ -531,6 +559,7 @@ function renderSpecsPop() {
   const body = $("#sp-body");
   const html = specPage(kind, arg, lastStats).map(specSection).join("");
   if (body._html !== html) { body.innerHTML = html; body._html = html; }
+  renderSpecTiles(kind, arg);
   if (typeof holoShow === "function") holoShow($("#sp-holo"), kind, arg, holoInfo(kind, arg, specPage(kind, arg, lastStats)));
 }
 
@@ -858,7 +887,7 @@ function onPanelClick(e) {
 $("#screen").addEventListener("click", onPanelClick);
 $("#detail").addEventListener("click", (e) => {
   if (e.target.closest("#d-specs")) {
-    if (e.target.closest("#sp-close") || !e.target.closest(".sp-panel")) closeSpecs();
+    if (e.target.closest("#sp-close") || !e.target.closest(".sp-panel, .sp-box")) closeSpecs();
     return;
   }
   if (e.target.closest("#d-info")) return openSpecs();

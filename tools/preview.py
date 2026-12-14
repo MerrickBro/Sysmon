@@ -93,7 +93,11 @@ with sync_playwright() as pw:
         hs = page.evaluate("holoStats()")
         if hs["failed"] or not hs["on"] or hs["points"] < 1500 or hs["frames"] < 3 or hs["kind"] != kind:
             raise SystemExit(f"> {kind.upper()} HOLOGRAM NOT DRAWING {hs}")
-        page.screenshot(path=str(OUT / f"holo-{kind}.png"), clip={"x": 0, "y": 240, "width": 460, "height": 600})
+        page.screenshot(path=str(OUT / f"holo-{kind}.png"), clip={"x": 0, "y": 60, "width": 640, "height": 960})
+        side = page.evaluate("[document.querySelector('#sp-part').textContent, [...document.querySelectorAll('#sp-tiles .sp-tile b')].map((b) => b.textContent)]")
+        if len(side[0]) < 4 or len(side[1]) != 4 or all(v == "--" for v in side[1]):
+            raise SystemExit(f"> {kind.upper()} SIDE TILES MISSING {side}")
+        print(f"> CHECK {kind.upper()} SIDE SHOWS {side[0]} WITH {' / '.join(side[1])}")
         print(f"> CHECK {kind.upper()} HOLOGRAM DRAWS {hs['points']} POINTS, {hs['frames']} FRAMES SO FAR")
         heads = page.eval_on_selector_all("#sp-body h4", "hs => hs.map((h) => h.textContent)")
         if want not in heads:
