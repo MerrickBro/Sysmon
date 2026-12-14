@@ -33,7 +33,7 @@ void main() {
   gl_Position = vec4(w.x * uScale * 4.2 / z / uAspect, w.y * uScale * 4.2 / z, 0.0, 1.0);
   float seed = fract(sin(dot(aPos, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
   vBand = exp(-pow((p.y - uScan) * 7.0, 2.0));
-  vAlpha = alpha * (0.7 + 0.3 * sin(uTime * 2.6 + seed * 6.2832)) * (4.6 / z);
+  vAlpha = alpha * 0.55 * (0.7 + 0.3 * sin(uTime * 2.6 + seed * 6.2832)) * (4.6 / z);
   vHot = aMeta.z;
   gl_PointSize = uPx * (4.6 / z) * (1.0 + vBand * 0.6);
 }`;
@@ -387,7 +387,7 @@ function holoFrame(t) {
   gl.uniform1f(L.uTilt, -0.42);
   gl.uniform1f(L.uAspect, w / h);
   gl.uniform1f(L.uScale, 0.48 * Math.min(1, w / h));
-  gl.uniform1f(L.uPx, Math.max(1.5, h / 260));
+  gl.uniform1f(L.uPx, Math.max(1.5, h / 300));
   gl.uniform1f(L.uScan, holo.scan);
   gl.uniform1fv(L.uSpin, holo.spin);
   gl.uniform1fv(L.uAxis, holo.axis);

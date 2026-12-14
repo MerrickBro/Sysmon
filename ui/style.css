@@ -406,7 +406,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-specs { position: absolute; inset: 0; z-index: 2; display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45); }
 #d-specs.open, #d-specs.closing { display: flex; }
 #d-specs.closing { pointer-events: none; }
-#sp-holo { position: absolute; left: 0; top: 50%; width: calc((100% - min(1320px, 78%)) / 2); aspect-ratio: 1; transform: translateY(-50%); pointer-events: none; }
+#sp-holo { position: absolute; left: 0; top: 50%; width: calc((100% - min(1320px, 78%)) / 2); aspect-ratio: 1; transform: translateY(-50%); pointer-events: none; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.6), transparent); }
 body:not(.no-pop) #d-specs.open #sp-holo { animation: holoIn 0.6s ease-out; }
 @keyframes holoIn { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
 .sp-panel {
