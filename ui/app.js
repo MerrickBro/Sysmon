@@ -1314,18 +1314,19 @@ async function boot() {
   }
   removeEventListener("keydown", skip);
   removeEventListener("mousedown", skip);
-  if (!boot0.skip && cfg.power_on !== false && cfg.anim_fps) await tubeOn();
-  else $("#boot").classList.add("done");
+  if (!boot0.skip && cfg.power_on !== false && cfg.anim_fps) return tubeOn();
+  $("#boot").classList.add("done");
   powerOn();
 }
 
-// -= The boot screen folds into a bright line that opens onto the panels =-
+// -= The boot screen folds into a bright line that opens onto the panels as they power on =-
 async function tubeOn() {
   document.body.classList.add("tube");
   $("#boot").classList.add("fold");
   await sleep(240);
   $("#boot").classList.add("done");
   document.body.classList.add("tube-open");
+  powerOn();
   await sleep(520);
   document.body.classList.remove("tube", "tube-open");
 }
