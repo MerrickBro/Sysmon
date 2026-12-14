@@ -90,6 +90,13 @@
   "liquid_ram": true,
   "warp_stars": true,
   "warp_style": "dust",
+  "snow": true,
+  "snow_when": "december",
+  "tilt": true,
+  "crt_tube": false,
+  "crt_strength": 60,
+  "away_mode": true,
+  "away_min": 10,
   "show_frozen": true,
   "alert_toasts": false
 }

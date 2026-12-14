@@ -77,6 +77,7 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - Scroll bars: thin square bars in the theme color, matching the Discord terminal theme; they brighten when you hover the list.
 - Fill the window: the panels stretch to fit wide and tall screens (up to 32:9 wide or 4:3 tall) instead of leaving black bars. Settings > Display > FILL THE WHOLE WINDOW turns it off for the fixed 16:9 layout.
 - Peak marks: the CPU and GPU dials keep one amber tick lit at the highest load of the last minute, so a short spike stays visible after it passes. Settings > Motion > PEAK MARK ON CPU / GPU DIALS turns it off.
+- Boot screen: a big SYSMON logo, a memory test counting up to the real RAM, then a line for each real part (CPU, GPU, RAM, drives, network, sensors, FPS counter, OBS) typed out with OK, or LATE / MISSING in amber for a source that has not answered. Any key or click skips it. It ends by folding into a bright line that opens onto the panels, like an old TV switching on.
 - Start-up show: after the boot screen the panels flicker on one by one, then the CPU and GPU dials sweep to full and settle on the real reading, like a car dashboard.
 - Pop-outs open from a thin bright line and fold back into one when closed; their graphs draw in from left to right behind a glowing scan line, also when you change the range.
 - Liquid RAM: the RAM panel fills like a tank to the memory load. The level springs to new readings, the surface sloshes and tilts when memory moves, and a few bubbles rise, more as it fills.
@@ -165,6 +166,10 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `liquid_ram` | The RAM panel fills like a sloshing tank to the memory load (default on). Off when animation FPS is 0. |
 | `warp_stars` | Stars streaming behind the panels, faster with higher FPS (default on). Off when animation FPS is 0. |
 | `warp_style` | `soft` (short dim streaks), `dust` (drifting dots) or `edge` (streaks only near the edges). Default `dust`. |
+| `snow`, `snow_when` | Snowflakes fall over the screen and pile up on the panel tops; panels over 50 °C melt their pile and drip, faster as they near the hot mark (default on). `snow_when` is `december` (default) or `always`. Off when animation FPS is 0. |
+| `tilt` | Panels lean up to 6° toward the mouse with a soft sheen where it points, and settle flat when the mouse rests (default on). Off when animation FPS is 0. |
+| `crt_tube`, `crt_strength` | An old CRT tube over the whole screen: rounded dark glass edges, a red and blue color fringe on text, deeper scanlines and a faint flicker. `crt_strength` is 10 to 100 (default 60). Off by default in every profile, as it costs some GPU. |
+| `away_mode`, `away_min` | When the PC has had no key or mouse input for `away_min` minutes (default 10), the panels fade into a big clock with a slowly turning graphics card hologram. Any mouse move or key wakes it. Never while a game is running (default on). |
 | `neon_bloom` | The leading lit segments of any bar or dial over 50% glow, more as it nears 100%. Off when animation FPS is 0 (default on). |
 | `fps_source`, `fps_switch_s` | What the FPS counter follows on AUTO. `games` picks focused game, then any game, then the focused app, then OBS, and switches once a better pick has held for `fps_switch_s` seconds (default 2). `focus` follows the last focused window that is presenting frames and keeps it while focus sits on something that presents none. |
 | `parsec_s` | Seconds between Parsec friend checks (default 30, minimum 10). |

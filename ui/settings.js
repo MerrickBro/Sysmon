@@ -7,7 +7,7 @@ const SLIDERS = [
   ["refresh_ms", "SCAN SPEED", 250, 5000, 250, true, (v) => `${v} MS`],
   ["anim_fps", "ANIMATION FPS", 0, 60, 5, false, (v) => (v ? `${v} FPS` : "OFF")],
   ["fps_ms", "FPS COUNTER SPEED", 50, 2000, 25, true, (v) => `${v} MS`],
-  ["visuals", "VISUALS", 0, 24, 1, false, (v, mixed) => `${v} OF ${SLIDERS[3][3]}${mixed ? " // MIXED" : ""}`],
+  ["visuals", "VISUALS", 0, 27, 1, false, (v, mixed) => `${v} OF ${SLIDERS[3][3]}${mixed ? " // MIXED" : ""}`],
 ];
 let customValues = null;
 const TAB_ICONS = { PROFILE: "person", DISPLAY: "screen", SPEED: "gauge", MOTION: "wave", PROGRAMS: "window", TEMPERATURES: "thermo", ALERTS: "alert", SOURCES: "plug", LABELS: "tag" };
@@ -28,6 +28,8 @@ const SETTINGS = [
     ["tray", "TRAY ICON ONLY", "bool"],
     ["hotkey", "MOVE HOTKEY", "text"],
     ["profile_hotkey", "PROFILE HOTKEY", "text"],
+    ["away_mode", "AWAY MODE: BIG CLOCK WHEN THE PC IS IDLE", "bool"],
+    ["away_min", "AWAY MODE AFTER (MIN)", "num", 1, 120, 1],
     ["update_check", "CHECK GITHUB FOR NEW VERSIONS", "bool"],
     ["auto_update", "AUTO UPDATE (SYSMON.EXE ONLY)", "bool"],
   ]],
@@ -66,6 +68,11 @@ const SETTINGS = [
     ["liquid_ram", "LIQUID RAM TANK", "bool"],
     ["warp_stars", "WARP STARS BEHIND THE PANELS", "bool"],
     ["warp_style", "WARP STARS STYLE", "choice", [["soft", "SOFT STREAKS"], ["dust", "DRIFTING DUST"], ["edge", "EDGE WARP"]]],
+    ["snow", "SNOW PILES ON THE PANELS, HOT ONES MELT IT", "bool"],
+    ["snow_when", "SNOW FALLS", "choice", [["december", "IN DECEMBER"], ["always", "ALL YEAR"]]],
+    ["tilt", "PANELS TILT TOWARD THE MOUSE", "bool"],
+    ["crt_tube", "CRT TUBE GLASS (GPU COST)", "bool"],
+    ["crt_strength", "CRT TUBE STRENGTH %", "num", 10, 100, 5],
   ]],
   ["PROGRAMS", [
     ["icons", "PROGRAM ICONS", "bool"],

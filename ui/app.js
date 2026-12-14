@@ -1050,6 +1050,7 @@ function frame(t) {
   animTyping();
   driftGrid();
   animBloom();
+  if (typeof awayFrame === "function" && awayFrame(t)) return;
   if (typeof detailOpen === "function" && detailOpen()) {
     drawDetailCards();
     if (typeof holoFrame === "function") holoFrame(t);
@@ -1061,6 +1062,8 @@ function frame(t) {
     if (typeof drawSmoke === "function") drawSmoke(t);
     if (typeof drawLiquid === "function") drawLiquid(t);
     if (typeof drawWarp === "function") drawWarp(t);
+    if (typeof drawSnow === "function") drawSnow(t);
+    if (typeof animTilt === "function") animTilt(t);
   }
 }
 
@@ -1160,6 +1163,7 @@ function applyCfg() {
   setTheme(new URLSearchParams(location.search).get("theme") || cfg.theme, cfg.theme_main, cfg.theme_accent);
   if (cfg.fill_window !== applyCfg.fill) { applyCfg.fill = cfg.fill_window; fit(); }
   if (cfg.detail_range && cfg.detail_range !== applyCfg.range) detailRange = applyCfg.range = cfg.detail_range;
+  if (typeof applyFun === "function") applyFun();
 }
 
 // -= Hex to hue, saturation, lightness and back =-
@@ -1234,7 +1238,7 @@ function stageSize(iw, ih, fill) {
 function fit() {
   const { w, h, k } = stageSize(innerWidth, innerHeight, cfg.fill_window !== false);
   const left = `${(innerWidth - w * k) / 2}px`, top = `${(innerHeight - h * k) / 2}px`;
-  for (const id of ["#screen", "#detail", "#settings", "#keys"]) {
+  for (const id of ["#screen", "#detail", "#settings", "#keys", "#away"]) {
     const el = $(id);
     el.style.width = `${w}px`;
     el.style.height = `${h}px`;
@@ -1250,24 +1254,80 @@ function fit() {
 
 // --== BOOT ==--
 
-// -= Boot screen =-
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const boot0 = { skip: false };
+
+// -= Wait for the first reading, up to a limit =-
+async function bootStats(limit) {
+  for (let t = 0; !lastStats && t < limit && !boot0.skip; t += 50) await sleep(50);
+  return lastStats;
+}
+
+// -= Lines naming the real parts, each with its state =-
+function bootParts(s) {
+  const late = (ok) => (ok ? ["OK", "ok"] : ["LATE", "warn"]);
+  const rows = [
+    ["CPU", s?.cpu?.name || "PROCESSOR", ...late(!!s?.cpu?.name)],
+    ["GPU", s?.gpu?.name || "GRAPHICS", ...late(!!s?.gpu?.name)],
+    ["RAM", [s?.ram?.label, s?.ram?.total ? `${Math.round(s.ram.total / 1073741824)} GB` : ""].filter(Boolean).join(" ") || "MEMORY", ...late(!!s?.ram?.total)],
+    ["DISK", s?.disks?.length ? `${s.disks.length} DRIVE${s.disks.length > 1 ? "S" : ""} // ${s.disks.map((d) => d.mount.replace(/\\$/, "")).join(" ")}` : "DRIVES", ...late(!!s?.disks?.length)],
+    ["NET", s?.net?.name || "NETWORK", ...late(!!s?.net?.name)],
+    ["LHM", "SENSOR LINK", ...(s?.lhm ? ["OK", "ok"] : ["MISSING", "warn"])],
+    ["FPS", "FRAME COUNTER", ...late(s?.fps?.status === "on")],
+  ];
+  if (s?.obs) rows.push(["OBS", "WEBSOCKET", ...late(s.obs.status === "on")]);
+  return rows.map(([k, name, st, cls]) => ({ k, name: String(name).toUpperCase(), st, cls }));
+}
+
+// -= Boot screen: SYSMON logo, memory test, real parts typed out, then the tube switches on =-
 async function boot() {
-  const steps = ["MOUNT 3270 FONT", "APPLY PALETTE", "LINK SENSOR BUS", "PROBE CPU / GPU",
-    "MAP MEMORY", "SNIFF NETWORK", "SCAN DRIVES", "DRAW PANELS"];
-  const lines = ["> BOOTING MERRICKBRO SYSMON", "",
-    ...steps.map((t) => `> ${t} `.padEnd(42, ".") + " "), "", "> ALL SYSTEMS NOMINAL"];
-  const pre = $("#boot-text"), bar = $("#boot-bar span");
-  let out = "";
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    out += l.endsWith(" ") ? `${l}<b>OK</b>\n` : `${l}\n`;
-    pre.innerHTML = out;
-    bar.style.width = `${((i + 1) / lines.length) * 100}%`;
-    await new Promise((r) => setTimeout(r, 130));
+  const pre = $("#boot-text"), bar = $("#boot-bar span"), mem = $("#boot-mem");
+  const skip = () => { boot0.skip = true; };
+  addEventListener("keydown", skip, { once: true });
+  addEventListener("mousedown", skip, { once: true });
+  const s = await bootStats(1500);
+  setText($("#boot-sub"), `${(s?.app?.version || "").toUpperCase()} // POWER ON SELF TEST`.replace(/^ \/\/ /, ""));
+  const total = Math.round((s?.ram?.total || 0) / 1048576);
+  for (let i = 1; i <= 24 && !boot0.skip; i++) {
+    mem.innerHTML = `MEMORY TEST <b>${String(Math.round((total * i) / 24)).padStart(String(total).length, " ")} / ${total || "----"} MB</b>`;
+    bar.style.width = `${(i / 24) * 25}%`;
+    await sleep(30);
   }
-  await new Promise((r) => setTimeout(r, 400));
-  $("#boot").classList.add("done");
+  mem.innerHTML = `MEMORY TEST <b>${total || "----"} MB</b> <i class="ok">OK</i>`;
+  const rows = bootParts(s), lines = [];
+  const line = (r, n) => `${r.k.padEnd(5, " ")} ${`${r.name} `.padEnd(44 - r.st.length, ".").slice(0, n)}`;
+  for (let i = 0; i < rows.length && !boot0.skip; i++) {
+    const r = rows[i], full = 44 - r.st.length;
+    for (let n = 0; n <= full && !boot0.skip; n += 4) {
+      pre.innerHTML = [...lines, `${line(r, n)}<u>_</u>`].join("\n");
+      await sleep(16);
+    }
+    lines.push(`${line(r, full)} <i class="${r.cls}">${r.st}</i>`);
+    pre.innerHTML = lines.join("\n");
+    bar.style.width = `${25 + ((i + 1) / rows.length) * 75}%`;
+    await sleep(60);
+  }
+  const late = rows.filter((r) => r.cls !== "ok").length;
+  if (!boot0.skip) {
+    pre.innerHTML = [...lines, "", late ? `&gt; READY // <i class="warn">${late} LATE</i>` : "&gt; ALL SYSTEMS NOMINAL"].join("\n");
+    await sleep(450);
+  }
+  removeEventListener("keydown", skip);
+  removeEventListener("mousedown", skip);
+  if (!boot0.skip && cfg.power_on !== false && cfg.anim_fps) await tubeOn();
+  else $("#boot").classList.add("done");
   powerOn();
+}
+
+// -= The boot screen folds into a bright line that opens onto the panels =-
+async function tubeOn() {
+  document.body.classList.add("tube");
+  $("#boot").classList.add("fold");
+  await sleep(240);
+  $("#boot").classList.add("done");
+  document.body.classList.add("tube-open");
+  await sleep(520);
+  document.body.classList.remove("tube", "tube-open");
 }
 
 // -= Panels flicker on one after another, then the dials sweep =-

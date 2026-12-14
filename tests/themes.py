@@ -39,7 +39,7 @@ for name in [t for t in THEMES[1:] if t != "custom"]:
 
 # --== NO FIXED BLUE LEFT ==--
 
-for f in ["app.js", "detail.js", "fx.js", "style.css"]:
+for f in ["app.js", "detail.js", "fx.js", "fun.js", "style.css"]:
     text = (ROOT / "ui" / f).read_text(encoding="utf-8")
     left = re.findall(r"rgba\(176, (?:224, 255|255, 224)", text)
     assert not left, f"{f} still has fixed theme colors"
