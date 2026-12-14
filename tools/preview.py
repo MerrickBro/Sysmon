@@ -105,7 +105,10 @@ with sync_playwright() as pw:
         if box[0] > box[1] + 4:
             page.hover("#sp-body")
             page.mouse.wheel(0, 600)
-            page.wait_for_timeout(400)
+            for _ in range(15):
+                page.wait_for_timeout(200)
+                if page.evaluate("document.querySelector('#sp-body').scrollTop") > 0:
+                    break
             if page.evaluate("document.querySelector('#sp-body').scrollTop") <= 0:
                 raise SystemExit(f"> {kind.upper()} SPECS DID NOT SCROLL WITH THE WHEEL")
             page.screenshot(path=str(OUT / f"pop-{kind}-specs-scrolled.png"))
