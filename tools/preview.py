@@ -233,6 +233,12 @@ with sync_playwright() as pw:
     page.keyboard.press("s")
     page.wait_for_timeout(60)
     page.screenshot(path=str(OUT / "key-flash.png"))
+    page.evaluate("cfg.anim_fps = 0")
+    page.wait_for_timeout(1500)
+    still = page.evaluate("['#cpu', '#gpu'].map((s) => { const p = document.querySelector(s); return [+p._gTarget.toFixed(1), document.querySelector(s + ' .g-val').textContent]; })")
+    if any(not v.replace('.', '').isdigit() or abs(t - float(v)) > 0.6 for t, v in still):
+        raise SystemExit(f"> DIALS STOP UPDATING WITH NO MOTION {still}")
+    print(f"> CHECK DIALS FOLLOW READINGS WITH NO MOTION {still}")
     page.close()
     print("> PREVIEW start and motion")
     browser.close()

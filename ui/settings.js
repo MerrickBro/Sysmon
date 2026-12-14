@@ -5,7 +5,7 @@ let settingsTab = 0;
 let PROFILE_KEYS = [], PROFILES = [];
 const SLIDERS = [
   ["refresh_ms", "SCAN SPEED", 250, 5000, 250, true, (v) => `${v} MS`],
-  ["anim_fps", "GRAPH FPS", 0, 60, 5, false, (v) => (v ? `${v} FPS` : "OFF")],
+  ["anim_fps", "ANIMATION FPS", 0, 60, 5, false, (v) => (v ? `${v} FPS` : "OFF")],
   ["fps_ms", "FPS COUNTER SPEED", 50, 2000, 25, true, (v) => `${v} MS`],
   ["visuals", "VISUALS", 0, 24, 1, false, (v, mixed) => `${v} OF ${SLIDERS[3][3]}${mixed ? " // MIXED" : ""}`],
 ];

@@ -1188,7 +1188,7 @@ class AutoProfile:
     @staticmethod
     def reason(snap):
         mode = CFG.get("auto_profile_on")
-        if mode != "throttle" and "game" in ((snap.get("procs") or {}).get("kinds") or {}).values():
+        if mode != "throttle" and "game" in (snap.get("kinds") or {}).values():
             return "GAME RUNNING"
         if mode != "game" and (snap.get("cpu") or {}).get("throttle"):
             return "CPU THROTTLING"

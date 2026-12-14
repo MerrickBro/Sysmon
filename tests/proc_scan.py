@@ -520,9 +520,9 @@ with tempfile.TemporaryDirectory() as tmp:
     view = monitor.settings_view()
     assert view["profiles"]["keys"] == monitor.PROFILE_KEYS and view["config"]["profile_hotkey"] == "ctrl+alt+p"
     auto = monitor.AUTO
-    game = {"ok": True, "procs": {"kinds": {"game.exe": "game", "chrome.exe": "app"}}, "cpu": {"throttle": False}}
-    hot = {"ok": True, "procs": {"kinds": {"chrome.exe": "app"}}, "cpu": {"throttle": True}}
-    idle = {"ok": True, "procs": {"kinds": {"chrome.exe": "app"}}, "cpu": {"throttle": False}}
+    game = {"ok": True, "kinds": {"game.exe": "game", "chrome.exe": "app"}, "cpu": {"throttle": False}}
+    hot = {"ok": True, "kinds": {"chrome.exe": "app"}, "cpu": {"throttle": True}}
+    idle = {"ok": True, "kinds": {"chrome.exe": "app"}, "cpu": {"throttle": False}}
     monitor.CFG.update(dict(zip(monitor.PROFILE_KEYS, monitor.PROFILES[5][2])), fps_ms=600)
     mine = monitor.profile_values(monitor.CFG)
     auto.tick(game, 100), auto.tick(game, 200)

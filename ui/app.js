@@ -146,6 +146,7 @@ function setGauge(panel, pct, watts) {
   panel._gTarget = pct || 0;
   if (panel._gCur == null) panel._gCur = 0;
   gauges.add(panel);
+  if (!cfg.anim_fps) { panel._sweepAt = 0; panel._gCur = panel._gTarget; animGauges(); }
   setText($(".g-watt", panel), watts == null ? "-- W" : `${fix(watts, 1)} W`);
 }
 
