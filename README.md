@@ -63,8 +63,10 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - `move.bat`: same, from a script or a Stream Deck button.
 - `I`: show which display it is on. Inside a part pop-out it opens that part's specs instead.
 - `V`: versions pop-out (also a click on the version in the title bar). Lists every release with its changes. `[ SWITCH ]` installs that build and restarts; it shows for v2.11.0 and newer, since those can switch back. Switching to an older build pauses `auto_update` until you switch to the newest or press the update tag.
-- `S`: settings screen (also the gear symbol in the title bar or Settings in the tray menu). Changes are saved to `config.json`; ones marked `*` apply after **SAVE + RESTART**.
-- `Esc`: close (the specs pop-out first, then the part pop-out).
+- `S`: settings screen (also the gear symbol in the title bar or Settings in the tray menu). Changes are saved to `config.json`; ones marked `*` apply after **SAVE + RESTART**. Press `/` (or click the find box above the tabs) and type to find a setting: tabs without a match dim, the rest show how many match, and every match shows in one list you can change right there. `Esc` clears the find first. Each tab has `[ RESET THIS TAB ]` at the bottom: the first click says what would change, a second click within 5 s puts the tab back to its defaults, and nothing is kept until **SAVE**. The monitor and the OBS password stay as they are.
+- `?`: the key list (also the question mark symbol in the title bar), with the hotkeys you set. `Esc` or `?` closes it.
+- `C`: in a specs pop-out, copy every part to the clipboard as plain text to paste in a chat or forum post (also `[ C ] COPY ALL SPECS`). It has the CPU, board and BIOS, graphics card with VRAM and driver, RAM, main display, every drive, every network adapter and Windows, with no MAC or IP addresses.
+- `Esc`: close (the key list, then the specs pop-out, then the part pop-out).
 
 ## --== Panels ==--
 
@@ -106,7 +108,8 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
   - FPS: the graphics card, the main display's resolution, refresh rate, max refresh and color depth, and the table of connected screens.
 - The specs popout sits on the right with a column on its left: a framed point cloud hologram of the part on top and four big live numbers under it (VRAM, temperature, clock and fan for the graphics card, for example). The hologram of the part turns slowly: a graphics card whose fans spin with the real fan speed, a processor with its pins, the memory sticks you have with a light bar that ripples with RAM load, an M.2, SATA SSD or hard drive (the platter spins), an ethernet jack or Wi-Fi antennas that blink and send out waves faster with traffic, or a monitor. With `holo_heat` on, its color glides from ice blue at idle through pale white to orange and red as the part nears its hot mark (load for memory and drives, traffic for the network); off, it keeps the theme color and only warms at the hot spots. It only draws while the specs popout is open. Turn it off with `hologram` and the numbers stay.
 - A drive popout shows that drive's health from LHM's SMART data: life left, temperature, power-on hours, power cycles and total data written / read. Drives are matched to letters by physical drive number.
-- Popout graphs can show the last 1, 10 or 30 minutes, 1, 6, 12 or 24 hours, or 7 days: press `R` or click the range in the header. They open on 1M, and a range you pick stays until Sysmon restarts. Sysmon keeps 5-second averages for an hour, 30-second averages for a day and 5-minute averages for a week in `history.json` (saved every 5 minutes and on exit). After a restart the 1M and 10M graphs fill in from that history, and time when Sysmon was closed shows as a faint dotted line.
+- Popout graphs can show the last 1, 10 or 30 minutes, 1, 6, 12 or 24 hours, or 7 days: press `R` or click the range in the header. They open on the range you picked last, and it is saved to `detail_range` so it stays after a restart. Sysmon keeps 5-second averages for an hour, 30-second averages for a day and 5-minute averages for a week in `history.json` (saved every 5 minutes and on exit). After a restart the 1M and 10M graphs fill in from that history, and time when Sysmon was closed shows as a faint dotted line.
+- Hover a popout graph to read every graph at that moment: a dashed line, a dot and the value on each graph, with the time and how long ago on the first one.
 - Press `A` or click the warning symbol in the title bar (or the red alert tag) for the alert log: every time CPU/GPU temp, RAM, a full drive or throttling crossed its limit, with the peak, how long it lasted and what was running. Kept in `history.json`, last 300 events.
 - OBS: turn on OBS's WebSocket server (Tools > WebSocket Server Settings), then put its password in Settings > Sources. While OBS is open, the clock panel swaps BOARD/TEMP for LIVE/REC time, frames LAGGED from rendering (R) and encoding (E), and network DROPPED frames. Counts are since going live or recording, otherwise since OBS started; they turn amber at 0.5% and pink at 2%. Click them for graphs, bitrate, congestion and OBS CPU.
 - Motion: drive R/W labels flicker like HDD lights with real reads and writes, fan icons spin in step with their RPM (scaled so it reads), a soft cursor sweeps the main graphs, and a faint grid over the screen drifts faster and brightens with CPU/GPU load.
@@ -155,8 +158,8 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `split_services`, `service_min_mb` | Split Host Process into its Windows services; a service gets its own row once it uses `service_min_mb` (default on, 8). Off shows one protected Host Process row. |
 | `hover_card`, `hover_ms` | The details card when hovering a program, and how long to hover before it opens (default on, 250). |
 | `graph_scale` | How the "X of Y" popout graphs are drawn (RAM IN USE, PAGE FILE, COMMIT, drive USED SPACE). `full` (default) runs from 0 to the real maximum, so the height of the line matches the X/Y number. `zoom` shows a narrow window around the recent values so small changes stand out. |
-| `detail_range` | Graph range a popout starts on: `1m`, `10m`, `30m`, `1h`, `6h`, `12h`, `24h` or `7d` (default `1m`). |
-| `show_specs` | The `[ I ] SPECS` button and specs popout in each part popout (default on). |
+| `detail_range` | Graph range a popout starts on: `1m`, `10m`, `30m`, `1h`, `6h`, `12h`, `24h` or `7d` (default `1m`). Picking a range with `R` saves it here. |
+| `show_specs` | The `[ I ] SPECS` button, `[ C ] COPY ALL SPECS` and specs popout in each part popout (default on). |
 | `hologram` | A rotating point cloud hologram of the part in a framed box left of the specs popout, drawn on the GPU (default on). |
 | `holo_heat` | The hologram's color follows the part's temperature, ice blue to orange, easing smoothly (default on). |
 | `liquid_ram` | The RAM panel fills like a sloshing tank to the memory load (default on). Off when animation FPS is 0. |
@@ -167,6 +170,7 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `parsec_s` | Seconds between Parsec friend checks (default 30, minimum 10). |
 | `show_throttle`, `show_frozen` | Show the THROTTLING label and the FROZEN tag in the top bar (default on). Throttling still goes to the alert log, and both still go to sysmon.log. |
 | `alerts.commit` | Committed memory as a % of the commit limit (RAM plus page files) that raises a COMMIT LIMIT alert (default 90, `0` = off). When the limit is reached Windows refuses new memory and programs crash, even if RAM is not full. The RAM popout shows it as COMMITTED. |
+| `alert_toasts` | Show a Windows notification when an alert starts: one per alert, and not again for the same alert for 10 minutes (default off). It comes from the tray icon, so it needs `tray` on. |
 | `alerts.ping_loss` | Packet loss % over the last minute that raises a PING LOSS alert for that target (default 25, `0` = off). |
 | `cpu_limit` | CPU temperature limit for the THROTTLING label (default 0 = auto: 95°C Tctl on AMD, 100°C on Intel). The GPU label uses nvidia-smi throttle reasons (thermal or hardware slowdown; power limit only shows in the GPU popout). |
 | `tray` | `true` = tray icon only, no taskbar button. |

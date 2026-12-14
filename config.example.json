@@ -90,5 +90,6 @@
   "liquid_ram": true,
   "warp_stars": true,
   "warp_style": "dust",
-  "show_frozen": true
+  "show_frozen": true,
+  "alert_toasts": false
 }

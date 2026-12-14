@@ -142,6 +142,7 @@ DEFAULT_CONFIG = {
     "warp_stars": True,
     "warp_style": "dust",
     "show_frozen": True,
+    "alert_toasts": False,
     "debug_log": False,
     "memory_trace": False,
     "auto_update": False,

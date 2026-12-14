@@ -94,6 +94,7 @@ const SETTINGS = [
     ["alerts.ping_loss", "PING LOSS % (0 = OFF)", "num", 0, 100, 1],
     ["show_throttle", "THROTTLING WARNING", "bool"],
     ["show_frozen", "FROZEN APP WARNING", "bool"],
+    ["alert_toasts", "WINDOWS NOTIFICATION WHEN AN ALERT STARTS (NEEDS THE TRAY ICON)", "bool"],
   ]],
   ["SOURCES", [
     ["lhm_url", "LHM URL", "text"],
@@ -230,8 +231,10 @@ function renderSettings() {
   SLIDERS[3][3] = PROFILE_KEYS.length - 3;
   const tabs = SETTINGS.map(([title, rows], i) => `<button class="s-tab" data-tab="${i}"><span>${TAB_ICONS[title] ? `<svg class="s-ic" aria-hidden="true"><use href="#i-${TAB_ICONS[title]}"/></svg>` : ""}${title}</span><span class="dim">${rows.length}</span></button>`).join("");
   const groups = SETTINGS.map(([title, rows], i) => `<section class="s-group" data-group="${i}"><h3>&gt; ${title}</h3>${i ? "" : profileHtml()}<div class="s-rows">${rows.map((r) =>
-    `<label class="s-row"><span class="s-k">${r[1]}${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`).join("")}</div></section>`).join("");
-  $("#s-body").innerHTML = `<nav id="s-tabs">${tabs}<span class="hint dim">UP / DOWN TO SWITCH</span></nav>${groups}`;
+    `<label class="s-row" data-row="${r[0]}"><span class="s-k"><span class="s-lab">${r[1]}</span>${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`).join("")}</div><button class="s-reset" data-reset="${i}">[ RESET THIS TAB ]</button></section>`).join("");
+  const find = `<label class="s-find"><span>&gt;</span><input id="s-find" type="text" spellcheck="false" autocomplete="off" placeholder="FIND A SETTING"></label>`;
+  $("#s-body").innerHTML = `<nav id="s-tabs">${find}${tabs}<span class="hint dim">/ TO FIND // UP / DOWN TO SWITCH</span></nav><div id="s-groups"><div id="s-found"></div>${groups}</div>`;
+  resetArm = null;
   showTab(settingsTab);
   customValues = null;
   markProfile();
@@ -241,9 +244,113 @@ function renderSettings() {
 
 // -= Show one section =-
 function showTab(i) {
+  if ($("#s-find")?.value) findSettings("");
   settingsTab = (i + SETTINGS.length) % SETTINGS.length;
   document.querySelectorAll("#s-body .s-tab").forEach((el) => el.classList.toggle("on", +el.dataset.tab === settingsTab));
   document.querySelectorAll("#s-body .s-group").forEach((el) => el.classList.toggle("on", +el.dataset.group === settingsTab));
+}
+
+
+// --== FIND / RESET ==--
+
+let resetArm = null, resetTimer;
+
+// -= Show every matching setting from all tabs, editable where it stands =-
+function findSettings(text) {
+  const q = text.trim().toUpperCase(), box = $("#s-groups"), input = $("#s-find");
+  if (input && input.value !== text) input.value = text;
+  box.classList.toggle("finding", !!q);
+  let hits = 0, tabs = 0;
+  SETTINGS.forEach(([, rows], i) => {
+    const group = $(`.s-group[data-group="${i}"]`, box), tab = $(`.s-tab[data-tab="${i}"]`);
+    let n = 0;
+    rows.forEach(([key, label]) => {
+      const row = $(`.s-row[data-row="${key}"]`, group), lab = $(".s-lab", row);
+      const at = q ? label.toUpperCase().indexOf(q) : -1;
+      const hit = !q || at >= 0 || key.toUpperCase().replace(/[._]/g, " ").includes(q);
+      row.hidden = !hit;
+      lab.innerHTML = at >= 0 ? `${esc(label.slice(0, at))}<mark>${esc(label.slice(at, at + q.length))}</mark>${esc(label.slice(at + q.length))}` : esc(label);
+      if (q && hit) n++;
+    });
+    hits += n;
+    if (n) tabs++;
+    group.classList.toggle("on", q ? n > 0 : i === settingsTab);
+    tab.classList.toggle("miss", !!q && !n);
+    tab.classList.toggle("hit", !!q && n > 0);
+    tab.classList.toggle("on", !q && i === settingsTab);
+    $(".dim", tab).textContent = q ? (n || "") : rows.length;
+  });
+  setHTML($("#s-found"), q ? `&gt; FIND: ${esc(q)} <span class="dim">// ${hits ? `${hits} SETTING${hits > 1 ? "S" : ""} IN ${tabs} TAB${tabs > 1 ? "S" : ""} // CHANGE THEM RIGHT HERE, THEN SAVE` : "NOTHING MATCHES // ESC CLEARS"}</span>` : "");
+  if (!q) markProfile();
+}
+
+// -= What a form control holds, in the shape of its setting =-
+function formValue(el) {
+  if (el.dataset.kind === "bool") return el.classList.contains("on");
+  if (el.dataset.kind === "num") return Number(el.value);
+  if (el.dataset.kind === "list") return el.value.split(",").map((x) => x.trim()).filter(Boolean).join(", ");
+  return el.value;
+}
+
+// -= Put a value into a form control =-
+function setControl(el, v) {
+  if (el.dataset.kind === "bool") {
+    el.classList.toggle("on", !!v);
+    el.textContent = v ? "[ ON  ]" : "[ OFF ]";
+  } else if (el.type === "color") {
+    el.value = v;
+    setText(el.nextElementSibling, String(v).toUpperCase());
+  } else el.value = Array.isArray(v) ? v.join(", ") : v;
+}
+
+// -= Profile values the defaults give =-
+const defaultProfile = () => PROFILE_KEYS.map((k, n) => profileValue(n, getKey(settingsData.defaults || {}, k)));
+
+// -= Settings in a tab that differ from the defaults; the monitor and passwords stay =-
+function tabChanges(i) {
+  const defs = settingsData.defaults || {};
+  const rows = SETTINGS[i][1].filter(([key, , kind]) => {
+    const el = $(`#s-body [data-key="${key}"]`), d = getKey(defs, key);
+    return el && kind !== "monitor" && kind !== "secret" && d !== undefined && formValue(el) !== (Array.isArray(d) ? d.join(", ") : d);
+  });
+  const want = defaultProfile(), prof = i === 0 && formProfile().some((v, n) => v !== want[n]);
+  return { rows, prof };
+}
+
+// -= First click arms, second click puts the tab back to its defaults; nothing saves until SAVE =-
+function resetTab(i, btn) {
+  const { rows, prof } = tabChanges(i), want = defaultProfile();
+  const base = PROFILES.findIndex(([, , vals]) => vals.every((v, n) => profileValue(n, v) === want[n]));
+  clearTimeout(resetTimer);
+  if (!rows.length && !prof) {
+    btn.textContent = "[ ALREADY ON DEFAULTS ]";
+    resetTimer = setTimeout(() => { btn.textContent = "[ RESET THIS TAB ]"; }, 2000);
+    return;
+  }
+  if (resetArm !== i) {
+    resetArm = i;
+    const said = [...(prof ? [`PROFILE BACK TO ${base >= 0 ? PROFILES[base][0] : "DEFAULT"}`] : []), ...rows.map(([key, label]) => {
+      const d = getKey(settingsData.defaults, key);
+      return `${label.replace(/ \(.*\)$/, "")} ${typeof d === "boolean" ? (d ? "ON" : "OFF") : Array.isArray(d) ? (d.length ? d.join(", ") : "EMPTY") : String(d).toUpperCase() || "EMPTY"}`;
+    })];
+    btn.classList.add("armed");
+    btn.textContent = `[ CLICK AGAIN: ${said.slice(0, 3).join(", ")}${said.length > 3 ? ` +${said.length - 3} MORE` : ""} ]`;
+    resetTimer = setTimeout(() => disarmReset(), 5000);
+    return;
+  }
+  for (const [key] of rows) setControl($(`#s-body [data-key="${key}"]`), getKey(settingsData.defaults, key));
+  if (prof) fillProfile(want);
+  disarmReset();
+  if (i === 1) previewTheme($('#s-body [data-key="theme"]'));
+  markProfile();
+  setText($("#s-status"), `${SETTINGS[i][0]} PUT BACK TO DEFAULTS // NOTHING IS SAVED UNTIL YOU PRESS SAVE`);
+}
+
+// -= Put an armed reset button back =-
+function disarmReset() {
+  resetArm = null;
+  clearTimeout(resetTimer);
+  document.querySelectorAll("#s-body .s-reset").forEach((b) => { b.classList.remove("armed"); b.textContent = "[ RESET THIS TAB ]"; });
 }
 
 
@@ -354,6 +461,9 @@ async function saveSettings(restart) {
 
 // -= Clicks inside the settings screen =-
 function onSettingsClick(e) {
+  const rs = e.target.closest(".s-reset");
+  if (rs) return resetTab(+rs.dataset.reset, rs);
+  if (resetArm != null) disarmReset();
   const tab = e.target.closest(".s-tab");
   if (tab) return showTab(+tab.dataset.tab);
   const prof = e.target.closest(".s-prof");
@@ -391,6 +501,7 @@ function onSettingsClick(e) {
 
 $("#settings").addEventListener("click", onSettingsClick);
 $("#settings").addEventListener("input", (e) => {
+  if (e.target.id === "s-find") return findSettings(e.target.value);
   if (/^theme/.test(e.target.dataset.key || "")) return previewTheme(e.target);
   return e.target.dataset.slide ? onSlide(e.target) : markProfile();
 });

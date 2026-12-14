@@ -290,15 +290,23 @@ function cycleRange(to) {
   const keys = Object.keys(RANGES);
   detailRange = to || keys[(keys.indexOf(detailRange) + 1) % keys.length];
   uiLog("event", `RANGE ${detailRange}`);
+  keepRange(detailRange);
   histAt = 0;
   drawInAt = performance.now();
   renderDetail();
+}
+
+// -= Save the picked range so pop-outs reopen on it after a restart =-
+function keepRange(r) {
+  cfg.detail_range = applyCfg.range = r;
+  fetch("/api/range", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify({ range: r }) }).catch(() => {});
 }
 
 // -= Close detail =-
 function closeDetail() {
   closeSpecs(true);
   detailKind = null;
+  graphHover = null;
   shut($("#detail"));
   sizeEpoch++;
   if (lastStats) drawGraphs(lastStats.fps?.hz);
@@ -563,6 +571,49 @@ function renderSpecsPop() {
   if (typeof holoShow === "function") holoShow($("#sp-holo"), kind, arg, holoInfo(kind, arg, specPage(kind, arg, lastStats)));
 }
 
+// -= Every part as plain text to paste, without addresses =-
+function specsText(sp = specCache || {}, s = lastStats || {}) {
+  const pg = sp.pages || {};
+  const rowsOf = (secs, title) => (secs || []).find((x) => x.title === title)?.rows || [];
+  const get = (rows, k) => rows.find((r) => r[0] === k)?.[1] || null;
+  const join = (...xs) => xs.filter(Boolean).join(" // ");
+  const proc = rowsOf(pg.cpu, "PROCESSOR"), card = rowsOf(pg.gpu, "CARD");
+  const vram = s.gpu?.vram_total ? `${Math.round(s.gpu.vram_total / 1024)} GB` : null;
+  const lines = [
+    ["CPU", join(get(proc, "NAME") || s.cpu?.name?.toUpperCase(), get(sp.cpu || [], "CORES"), get(sp.cpu || [], "BASE CLOCK"))],
+    ["BOARD", join(get(sp.board || [], "BOARD"), get(sp.board || [], "BIOS") && `BIOS ${get(sp.board, "BIOS")}`)],
+    ["GPU", join(get(card, "NAME") || s.gpu?.name?.toUpperCase(), vram, get(sp.gpu || [], "DRIVER") && `DRIVER ${get(sp.gpu, "DRIVER")}`)],
+    ["RAM", join(get(sp.ram || [], "INSTALLED"), get(sp.ram || [], "TYPE"), get(sp.ram || [], "SPEED"), get(sp.ram || [], "SLOTS"))],
+    ["DISPLAY", get(sp.display || [], "MAIN DISPLAY")],
+    ...Object.entries(sp.disk || {}).map(([l, rows], i) => [i ? "" : "DRIVES", join(l, get(rows, "MODEL"), get(rows, "TYPE"), get(rows, "CAPACITY"))]),
+    ...Object.entries(sp.net || {}).map(([c, rows], i) => [i ? "" : "NET", join(c.toUpperCase(), get(rows, "ADAPTER"), get(rows, "LINK SPEED"))]),
+    ["OS", get(sp.board || [], "WINDOWS")],
+  ].filter(([, v]) => v);
+  const ver = s.app?.version ? ` ${s.app.version.toUpperCase()}` : "";
+  return [`MY PC // FROM SYSMON${ver}`, ...lines.map(([k, v]) => k.padEnd(9) + v)].join("\n");
+}
+
+// -= Copy every spec, with a fallback when the clipboard API is refused =-
+async function copySpecs() {
+  if (!specsUp) return;
+  await loadSpecs();
+  const text = specsText();
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {}
+  if (!ok) {
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.style.cssText = "position:fixed;opacity:0";
+    document.body.append(box);
+    box.select();
+    try { ok = document.execCommand("copy"); } catch {}
+    box.remove();
+  }
+  if (typeof pressFlash === "function") pressFlash($("#sp-copy"));
+  if (typeof uiLog === "function") uiLog("event", "SPECS COPIED");
+  toast(ok ? "COPIED" : "COULD NOT COPY", ok ? "CPU, BOARD, GPU, RAM, DRIVES, NETWORK AND WINDOWS // NO ADDRESSES" : "WINDOWS REFUSED THE CLIPBOARD");
+}
+
 // -= Is the specs pop-out open =-
 const specsOpen = () => specsUp;
 
@@ -649,7 +700,7 @@ async function renderDetail() {
 
 // -= How far the graphs have drawn in since the cards were built, 0 to 1 =-
 const DRAW_IN_MS = 700;
-let drawInAt = 0;
+let drawInAt = 0, graphHover = null;
 function drawInAmount(ms) {
   if (cfg.draw_in === false || !cfg.anim_fps) return 1;
   const t = Math.max(0, ms) / DRAW_IN_MS;
@@ -685,8 +736,79 @@ function drawDetailCards() {
     series(ctx, cv.width, cv.height, shifted, top, color(card.c), tint("--glow-rgb", 0.06), span, live ? 1 : 2);
     if (reveal < 1) { ctx.restore(); scanHead(ctx, x, cv.height, color(card.c)); }
     axis(ctx, cv.width, cv.height, top, fmt, base > 0);
-    if (reveal >= 1) peakLabel(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), span, 20);
+    if (graphHover != null && reveal >= 1) hoverMark(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), span, live ? 1 : 2, i === 0);
+    else if (reveal >= 1) peakLabel(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), span, 20);
   });
+}
+
+// -= How long ago a hovered point was =-
+function agoText(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 1) return "NOW";
+  if (s < 60) return `${s} S AGO`;
+  if (s < 3600) return `${Math.round(s / 60)} MIN AGO`;
+  if (s < 86400) return `${Math.round(s / 3600)} H AGO`;
+  return `${Math.round(s / 86400)} D AGO`;
+}
+
+// -= Boxed label on a graph =-
+function tagBox(ctx, w, x, y, text, stroke, px, below) {
+  ctx.font = canvasFont(px);
+  const tw = ctx.measureText(text).width;
+  const tx = Math.min(Math.max(x - tw / 2, 2), w - tw - 4);
+  const ty = below ? y + 8 : y - px - 10;
+  ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+  ctx.fillRect(tx - 4, ty, tw + 8, px + 4);
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(tx - 4.5, ty - 0.5, tw + 9, px + 5);
+  ctx.fillStyle = stroke;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText(text, tx, ty + 3);
+}
+
+// -= Line, dot and value at the hovered moment, the same moment on every graph =-
+function hoverMark(ctx, w, h, data, max, fmt, stroke, span, mode, first) {
+  if (!data.length) return;
+  const dx = w / (span - 1);
+  const x0 = w - (data.length - 1) * dx - (mode < 2 ? scrollPhase : 0) * dx;
+  const n = Math.min(Math.max(Math.round((graphHover * w - x0) / dx), 0), data.length - 1);
+  const x = x0 + n * dx, v = data[n];
+  ctx.save();
+  ctx.strokeStyle = stroke;
+  ctx.globalAlpha = 0.6;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+  const step = mode === 2 && histData ? histData.step * 1000 : cfg.refresh_ms;
+  const ago = (data.length - 1 - n) * step;
+  let text = v == null ? "--" : fmt(v);
+  if (v != null) {
+    const y = h - 3 - (Math.min(v, max) / max) * (h - 8);
+    ctx.fillStyle = stroke;
+    ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = color("--bg");
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    if (first) {
+      const at = new Date(Date.now() - ago);
+      const clock = `${pad(at.getHours())}:${pad(at.getMinutes())}${step < 60000 ? ":" + pad(at.getSeconds()) : ""}`;
+      text += ` // ${ago > 86400000 ? DAYS[at.getDay()] + " " : ""}${clock}`;
+    }
+    tagBox(ctx, w, x, y, text, stroke, 20, y < 40);
+  }
+  if (first) tagBox(ctx, w, x, h - 40, agoText(ago), stroke, 16, true);
+  ctx.restore();
+}
+
+// -= Redraw graphs now when motion is off, since no frame loop runs =-
+function hoverAt(f) {
+  if (graphHover === f) return;
+  graphHover = f;
+  if (!cfg.anim_fps) drawDetailCards();
 }
 
 
@@ -887,6 +1009,7 @@ function onPanelClick(e) {
 $("#screen").addEventListener("click", onPanelClick);
 $("#detail").addEventListener("click", (e) => {
   if (e.target.closest("#d-specs")) {
+    if (e.target.closest("#sp-copy")) return copySpecs();
     if (e.target.closest("#sp-close") || !e.target.closest(".sp-panel, .sp-box")) closeSpecs();
     return;
   }
@@ -898,6 +1021,14 @@ $("#detail").addEventListener("click", (e) => {
 });
 $("#alert-btn").addEventListener("click", () => openDetail("alerts"));
 $("#parsec-btn").addEventListener("click", () => openDetail("parsec"));
+$("#d-grid").addEventListener("mousemove", (e) => {
+  const cv = e.target.closest?.("canvas");
+  const card = cv && detailSpec?.cards?.[[...$("#d-grid").children].indexOf(cv.parentElement.closest("#d-grid > *"))];
+  if (!card?.key || card.map) return hoverAt(null);
+  const r = cv.getBoundingClientRect();
+  hoverAt(Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1));
+});
+$("#d-grid").addEventListener("mouseleave", () => hoverAt(null));
 $("#d-grid").addEventListener("click", (e) => {
   const sw = e.target.closest("[data-switch]");
   if (sw) return versionAct(sw.dataset.switch);

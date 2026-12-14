@@ -11,6 +11,7 @@
 <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.6"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22M4.9 4.9l2.5 2.5M16.6 16.6l2.5 2.5M4.9 19.1l2.5-2.5M16.6 7.4l2.5-2.5" stroke-width="3" stroke-linecap="butt"/></symbol>
 <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3L2 20.5h20L12 3z"/><path d="M12 10v4.5M12 17.4v.2"/></symbol>
 <symbol id="i-remote" viewBox="0 0 24 24"><rect x="2" y="3.5" width="12.5" height="9.5" rx="1"/><rect x="9.5" y="11" width="12.5" height="9.5" rx="1"/></symbol>
+<symbol id="i-keys" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.3a2.9 2.9 0 1 1 3.9 2.7c-.7.3-1.1.9-1.1 1.6v.9M12 17.2v.2"/></symbol>
 <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20.5c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5"/></symbol>
 <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M9 20h6M12 16v4"/></symbol>
 <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/></symbol>
@@ -28,6 +29,7 @@
     <span id="ver" class="dim"></span>
     <span id="set-btn" class="tb-ic dim" data-tip="SETTINGS (S)" aria-label="Settings"><svg><use href="#i-gear"/></svg></span>
     <span id="alert-btn" class="tb-ic dim" data-tip="ALERTS (A)" aria-label="Alerts"><svg><use href="#i-alert"/></svg></span>
+    <span id="keys-btn" class="tb-ic dim" data-tip="KEYS (?)" aria-label="Keys"><svg><use href="#i-keys"/></svg></span>
     <span id="parsec-btn" class="tb-ic dim" data-tip="PARSEC (P)" aria-label="Parsec"><svg><use href="#i-remote"/></svg><b class="tb-txt"></b></span>
     <span class="spacer"></span>
     <span id="update" class="tag update"></span>
@@ -138,8 +140,9 @@
   <canvas id="fx" width="1920" height="1080"></canvas>
 </main>
 
-<div id="detail"><div class="d-head"><span id="d-title"></span><span class="spacer"></span><button id="d-info" hidden>[ I ] SPECS</button><span class="dim" id="d-range"></span></div><div class="d-body"><div class="d-main"><div id="d-grid"></div><div id="d-sens"></div></div><div id="d-procs"></div></div><div id="d-specs"><div class="sp-side"><div class="sp-box sp-holo-box"><div class="d-head"><span id="sp-part"></span></div><canvas id="sp-holo" hidden></canvas></div><div class="sp-box"><div class="d-head"><span>&gt; MAIN SPECS</span></div><div id="sp-tiles"></div></div></div><div class="sp-panel"><div class="d-head"><span id="sp-title"></span><span class="spacer"></span><button id="sp-close">[ ESC ]</button></div><div id="sp-body"></div></div></div></div>
+<div id="detail"><div class="d-head"><span id="d-title"></span><span class="spacer"></span><button id="d-info" hidden>[ I ] SPECS</button><span class="dim" id="d-range"></span></div><div class="d-body"><div class="d-main"><div id="d-grid"></div><div id="d-sens"></div></div><div id="d-procs"></div></div><div id="d-specs"><div class="sp-side"><div class="sp-box sp-holo-box"><div class="d-head"><span id="sp-part"></span></div><canvas id="sp-holo" hidden></canvas></div><div class="sp-box"><div class="d-head"><span>&gt; MAIN SPECS</span></div><div id="sp-tiles"></div></div></div><div class="sp-panel"><div class="d-head"><span id="sp-title"></span><span class="spacer"></span><button id="sp-copy">[ C ] COPY ALL SPECS</button><button id="sp-close">[ ESC ]</button></div><div id="sp-body"></div></div></div></div>
 <div id="settings"><div class="d-head"><span>&gt; SETTINGS</span><span class="spacer"></span><span class="dim">ESC TO CLOSE</span></div><div id="s-body"></div><div class="s-foot"><button id="s-update">[ CHECK FOR UPDATES ]</button><button id="s-uninstall">[ UNINSTALL ]</button><span id="s-status" class="dim"></span><span class="spacer"></span><button id="s-cancel">[ CANCEL ]</button><button id="s-save">[ SAVE ]</button><button id="s-restart">[ SAVE + RESTART ]</button></div></div>
+<div id="keys"><div class="k-panel"><div class="d-head"><span>&gt; KEYS</span><span class="spacer"></span><button id="keys-close">[ ESC ]</button></div><div id="keys-body"></div></div></div>
 <div id="toast"></div>
 <div id="ask"><p id="ask-text"></p><small id="ask-sub"></small><div><button id="ask-yes">[ INSTALL ]</button><button id="ask-no">[ NOT NOW ]</button></div></div>
 <div id="bg-grid"><i></i></div>

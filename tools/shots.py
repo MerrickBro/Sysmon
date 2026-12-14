@@ -23,6 +23,11 @@ VIEWS = [
     ("specs-net", "openDetail('net', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),
     ("settings", "openSettings()"),
     ("alerts", "document.querySelector('#alert-btn').click()"),
+    ("graph-hover", "openDetail('cpu', null); setTimeout(() => { graphHover = 0.62; }, 1500)"),
+    ("specs-copy", "openDetail('cpu', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200); setTimeout(() => document.querySelector('#sp-copy') && document.querySelector('#sp-copy').click(), 2400)"),
+    ("settings-find", "openSettings(); setTimeout(() => { if (typeof findSettings === 'function') findSettings('temp'); }, 900)"),
+    ("settings-reset", "openSettings(); setTimeout(() => { showTab(6); const i = document.querySelector('[data-key=\"alerts.cpu_temp\"]'); if (i) i.value = 80; const b = document.querySelector('.s-group.on .s-reset'); if (b) b.click(); }, 900)"),
+    ("keys", "if (typeof toggleKeys === 'function') toggleKeys(true)"),
 ]
 
 
@@ -59,7 +64,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="msedge", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     for name, js in VIEWS:
-        page = browser.new_page(viewport={"width": 1920, "height": 1080})
+        page = browser.new_page(viewport={"width": 1920, "height": 1080}, permissions=["clipboard-read", "clipboard-write"])
         if not open_app(page):
             raise SystemExit(f"> STYLESHEET NEVER LOADED FOR {name}")
         if js:

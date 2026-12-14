@@ -875,6 +875,7 @@ class History:
                     else:
                         ev = {"name": name, "start": now, "end": None, "peak": value, "unit": unit, "app": app}
                         log(f"ALERT START {name} {value}{unit} ({app or '-'})")
+                        alert_toast(name, value, limit, unit, app, now, cfg)
                         self.alerts.append(ev)
                         del self.alerts[:-300]
                     self.open[name] = ev
@@ -914,6 +915,48 @@ class History:
 
 
 HISTORY = History()
+
+
+# --== WINDOWS NOTIFICATIONS ==--
+
+TOAST = {"last": {}, "send": None}
+TOAST_GAP = 600
+
+
+# -= Title and line for an alert that just started =-
+def toast_text(name, value, limit, unit, app):
+    who = f" Top user: {re.sub(r'(?i)[.]exe$', '', app).upper()}." if app else ""
+    shown = f"{round(value)}{unit}"
+    if name.endswith("THROTTLE"):
+        return f"{name.split()[0]} THROTTLING", f"Windows is slowing it down to cool it ({shown}).{who}"
+    if name.startswith("DRIVE"):
+        return f"{name.replace(' FULL', '')} {shown} FULL", f"Over your {limit}{unit} alert."
+    title = re.sub(r" (TEMP|LOAD)$", "", name)
+    return f"{title} AT {shown}", f"Over your {limit}{unit} alert.{who}"
+
+
+# -= One Windows notification when an alert starts, never twice in ten minutes for the same alert =-
+def alert_toast(name, value, limit, unit, app, now, cfg):
+    last = TOAST["last"].get(name)
+    if not cfg.get("alert_toasts") or STATE.get("demo") or (last is not None and now - last < TOAST_GAP):
+        return None
+    TOAST["last"][name] = now
+    title, body = toast_text(name, value, limit, unit, app)
+    log(f"WINDOWS NOTIFICATION: {title}")
+    threading.Thread(target=TOAST["send"] or send_toast, args=(title, body), daemon=True).start()
+    return title, body
+
+
+# -= Show it through the tray icon, which Windows lists as Sysmon =-
+def send_toast(title, body):
+    icon = TRAY.get("icon")
+    if icon is None or not getattr(icon, "HAS_NOTIFICATION", False):
+        log("WINDOWS NOTIFICATION SKIPPED: TRAY ICON IS OFF")
+        return
+    try:
+        icon.notify(body, title)
+    except Exception as err:
+        log(f"WINDOWS NOTIFICATION FAILED: {err}")
 
 
 # --== MEMORY TRACE ==--
@@ -1035,7 +1078,7 @@ class MemTrace:
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "show_frozen",
+            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "show_frozen", "alert_toasts",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "presentmon", "ping_hosts", "port"}
@@ -1043,7 +1086,7 @@ LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), 
           "service_min_mb": (1, 500), "hover_ms": (0, 3000), "parsec_s": (10, 600), "fps_switch_s": (0, 30), "ping_loss": (0, 100)}
 CHOICES = {"theme": ("blue", "amber", "green", "white", "red", "purple", "pink", "cyan", "custom"), "detail_range": ("1m", "10m", "30m", "1h", "6h", "12h", "24h", "7d"), "fps_source": ("games", "focus"), "warp_style": ("soft", "dust", "edge"), "graph_scale": ("full", "zoom"),
            "auto_profile_to": ("minimal", "low", "light"), "auto_profile_on": ("both", "game", "throttle")}
-UI_KEYS = ("theme", "theme_main", "theme_accent", "fill_window", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "refresh_ms", "anim_fps", "fps_ms", "auto_update", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
+UI_KEYS = ("theme", "hotkey", "profile_hotkey", "theme_main", "theme_accent", "fill_window", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "refresh_ms", "anim_fps", "fps_ms", "auto_update", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
            "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "show_frozen")
 
 HEX_KEYS = ("theme_main", "theme_accent")
@@ -1075,6 +1118,7 @@ def clean_value(key, value, default):
 def settings_view():
     mons = list_monitors()
     return {"config": {k: AUTO.saved.get(k, CFG[k]) if AUTO.saved else CFG[k] for k in EDITABLE}, "restart": sorted(RESTART_KEYS), "profiles": {"keys": PROFILE_KEYS, "list": PROFILES}, "folder": str(DATA_DIR),
+            "defaults": {k: DEFAULT_CONFIG[k] for k in EDITABLE},
             "monitors": [{"num": m["num"], "label": f"DISPLAY {m['num']}  {m['w']}x{m['h']}" + ("  PRIMARY" if m["primary"] else "")} for m in mons]}
 
 
@@ -1726,7 +1770,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -1746,6 +1790,11 @@ class Handler(SimpleHTTPRequestHandler):
                         result = STATE["lhm"].install_pawnio() if STATE.get("lhm") else {"ok": False, "error": "DEMO MODE"}
                 elif self.path.startswith("/api/uninstall"):
                     result = start_uninstall()
+                elif self.path.startswith("/api/range"):
+                    pick = str(data.get("range", ""))
+                    result = {"ok": pick in CHOICES["detail_range"]}
+                    if result["ok"] and pick != CFG.get("detail_range"):
+                        save_key("detail_range", pick)
                 elif self.path.startswith("/api/elevate"):
                     log("ADMIN RIGHTS ASKED FOR FROM THE SCREEN")
                     result = {"ok": bool(IS_WIN and not is_admin() and elevate())}

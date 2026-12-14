@@ -46,4 +46,22 @@ check(html.includes('<tr class="on"><td title="C:">C:</td>'), "marked row gets i
 check(html.includes("WD &lt;HDD&gt;") && !html.includes("<HDD>"), "table text is escaped");
 check((html.match(/<th>/g) || []).length === 2, "table has a header row");
 
+
+// --== COPY ALL SPECS ==--
+
+const [specsText] = new Function("specCache", "lastStats", `${pick(/function specsText\([\s\S]*?\n}\n/)}; return [specsText];`)(null, null);
+const OUT = { ...SP, cpu: [["CORES", "12 CORES // 24 THREADS"], ["BASE CLOCK", "3.70 GHz"]], board: [["BOARD", "ASUS ROG STRIX B550"], ["BIOS", "3405 // 2024-05-01"], ["WINDOWS", "WINDOWS 11 PRO // 24H2 // BUILD 26100"]],
+  gpu: [["MAKER", "AMD"], ["DRIVER", "32.0.1"]], display: [["MAIN DISPLAY", "2560 x 1440 @ 165 Hz"]], ram: [["INSTALLED", "32 GB"], ["TYPE", "DDR4"], ["SPEED", "3800 MT/s"], ["SLOTS", "2 OF 4 USED"]],
+  disk: { "C:": [["MODEL", "SAMSUNG 980"], ["TYPE", "NVME SSD"], ["CAPACITY", "1 TB"]], "D:": [["MODEL", "WD BLUE"], ["CAPACITY", "2 TB"]] },
+  net: { Ethernet: [["ADAPTER", "REALTEK 2.5GBE"], ["LINK SPEED", "2.5 Gbps"], ["GATEWAY", "192.168.1.1"], ["DNS", "1.1.1.1"]] } };
+const text = specsText(OUT, { ...S, app: { version: "v2.23.0" }, cpu: { name: "AMD Ryzen 9 5900X" } });
+const tl = text.split("\n");
+check(tl[0] === "MY PC // FROM SYSMON V2.23.0", `copy header: ${tl[0]}`);
+check(tl.some((l) => l === "CPU      RYZEN // 12 CORES // 24 THREADS // 3.70 GHz"), `cpu line: ${text}`);
+check(tl.some((l) => l.startsWith("GPU      RX 6900 XT // 16 GB // DRIVER 32.0.1")), "gpu line has vram and driver");
+check(tl.filter((l) => /SAMSUNG 980|WD BLUE/.test(l)).length === 2 && tl.some((l) => l.startsWith("DRIVES   C:")), "every drive gets a line");
+check(!/192\.168|1\.1\.1\.1/.test(text), "no addresses in the copied specs");
+check(tl.at(-1).startsWith("OS       WINDOWS 11 PRO"), "windows goes last");
+check(specsText({}, {}).split("\n").length === 1, "empty specs copy just the header");
+
 console.log("SPECS UI OK");

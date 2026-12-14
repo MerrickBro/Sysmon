@@ -12,7 +12,7 @@ Windows system monitor: Python backend (`monitor.py` + `parts/`) serving a web U
 
 ## Before proposing a feature
 
-- Read the setting rows in `ui/settings.js` (MOTION and DISPLAY list every visual effect) and `README.md` first. Scanlines, glow, heat haze, packet flow, grid drift, fan spin, drive lights, smoke and sparks already exist.
+- Read the setting rows in `ui/settings.js` (MOTION and DISPLAY list every visual effect), `README.md`, `installer.iss` (start with Windows, shortcuts) and the `.bat` files first. Scanlines, glow, heat haze, packet flow, grid drift, fan spin, drive lights, smoke and sparks already exist.
 - Show visual ideas as mockups for the owner to pick before building.
 
 ## Code style
@@ -45,9 +45,11 @@ A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in
 - `parts/programs.py`: process table, CPU/IO/RAM users, program names, frozen apps, icons, kill.
 - `parts/network.py`: ping and per-program network (ETW, needs admin). `parts/fps.py`: PresentMon FPS (needs admin). `parts/apps.py`: OBS and Parsec. `parts/specs.py`: component specs via PowerShell.
 - `monitor.py`: `Collector.collect()` builds one snapshot (`cpu`, `gpu`, `ram`, `procs`, `net`, `disks`, `kinds`, `titles`, `fps`...) into `STATE["stats"]`; `DemoCollector` fakes it. Then settings, profiles, history and alert log, auto update, versions, the HTTP server and the window.
-- HTTP: `/api/live` is a WebSocket push (polling takes over after 5 s of silence). GETs: stats, fps, icon, info, history, alerts, specs, sensors, versions, settings, config. POSTs need the `X-Sysmon-Token` header.
+- HTTP: `/api/live` is a WebSocket push (polling takes over after 5 s of silence). GETs: stats, fps, icon, info, history, alerts, specs, sensors, versions, settings, config. POSTs need the `X-Sysmon-Token` header. `POST /api/range` saves only `detail_range`; the rest go through `/api/settings`, which also releases the auto profile.
 - `ui/index.html` loads classic scripts in order app, detail, holo, fx, settings; they share globals, and cross-file calls are guarded with `typeof fn === "function"`.
-- `ui/app.js`: config and colors (`color()`, `tint()`), gauges, graphs, `render(s)`, the socket, the `frame(t)` loop, themes, boot, keys. `ui/detail.js`: the pop-out and specs screen. `ui/fx.js`: smoke, sparks, haze, liquid RAM, warp stars. `ui/holo.js`: WebGL part hologram. `ui/settings.js`: settings page and profiles.
+- `ui/app.js`: config and colors (`color()`, `tint()`), gauges, graphs, `render(s)`, the socket, the `frame(t)` loop, themes, boot, keys. `ui/detail.js`: the pop-out and specs screen. `ui/fx.js`: smoke, sparks, haze, liquid RAM, warp stars. `ui/holo.js`: WebGL part hologram. `ui/settings.js`: settings page, profiles, the find box (`findSettings`) and reset a tab (`resetTab`, defaults from `settings_view()["defaults"]`).
+- A new key goes in `onKey` (`app.js`) and in `KEY_LIST` beside it, which fills the `?` key list.
+- Windows notifications (`alert_toast` in `monitor.py`) go out through the pystray tray icon, so they need `tray` on. Pop-out graph hover is `graphHover` and `hoverMark` in `detail.js`.
 - `frame(t)` runs at `anim_fps`. With the pop-out open it draws only the pop-out and hologram; otherwise graphs, packets, LEDs, smoke, liquid and warp. Keep it free of allocation and DOM writes unless a value changed (`setText`/`setHTML`).
 
 ## Gotchas
@@ -74,8 +76,8 @@ A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in
 
 ## Testing
 
-- `python tools/check.py` runs every test that works off Windows, plus a syntax check of the UI scripts.
+- `python tools/check.py` runs every test that works off Windows, plus a syntax check of the UI scripts. A new test file goes in its `TESTS` and in `build.yml`.
 - `python monitor.py --demo --server --no-admin` serves fake data at http://127.0.0.1:8790/ on any OS (add `?noboot`, `?theme=amber`).
 - CI (`.github/workflows/build.yml`) runs the Windows-only tests, builds the exe and installer, and on pull requests saves screenshots of demo mode as the `previews` artifact. Check those before merging a visual change.
-- `.github/workflows/shots.yml` runs on every app pull request: it shoots 13 views (`tools/shots.py`) of demo mode from the pull request base (before; the latest release on manual runs) and the branch (after) and pushes labelled before/after JPEGs to the `shots` branch under `pr-<number>/`. Read them with `git fetch origin shots:refs/remotes/origin/shots` and send the ones that changed with each tested change.
+- `.github/workflows/shots.yml` runs on every app pull request: it shoots 18 views (`tools/shots.py`) of demo mode from the pull request base (before; the latest release on manual runs) and the branch (after) and pushes labelled before/after JPEGs to the `shots` branch under `pr-<number>/`. Read them with `git fetch origin shots:refs/remotes/origin/shots` and send the ones that changed with each tested change.
 - Add each new test file to `build.yml` and to `TESTS` in `tools/check.py`.

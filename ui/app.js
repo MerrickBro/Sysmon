@@ -1234,7 +1234,7 @@ function stageSize(iw, ih, fill) {
 function fit() {
   const { w, h, k } = stageSize(innerWidth, innerHeight, cfg.fill_window !== false);
   const left = `${(innerWidth - w * k) / 2}px`, top = `${(innerHeight - h * k) / 2}px`;
-  for (const id of ["#screen", "#detail", "#settings"]) {
+  for (const id of ["#screen", "#detail", "#settings", "#keys"]) {
     const el = $(id);
     el.style.width = `${w}px`;
     el.style.height = `${h}px`;
@@ -1333,6 +1333,31 @@ function toast(text, sub = "") {
   toastTimer = setTimeout(() => el.classList.remove("show"), 2500);
 }
 
+// -= Every key Sysmon answers to, by where it works =-
+const KEY_LIST = [
+  ["ANYWHERE", [["hotkey", "MOVE SYSMON TO THE NEXT MONITOR"], ["profile_hotkey", "NEXT PROFILE"]]],
+  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["M", "NEXT MONITOR"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
+  ["IN A POP-OUT", [["R", "NEXT GRAPH RANGE"], ["/", "FIND A PROGRAM"], ["I", "SPECS"], ["C", "COPY ALL SPECS (IN SPECS)"], ["ESC", "BACK"]]],
+  ["IN SETTINGS", [["/", "FIND A SETTING"], ["UP / DOWN", "SWITCH TABS"], ["ENTER", "SAVE"], ["ESC", "CLEAR THE FIND, THEN CLOSE"]]],
+];
+
+// -= Key list as HTML, hotkeys from the config =-
+function keysHtml() {
+  return KEY_LIST.map(([title, rows]) => `<section><h4>${title}</h4>${rows.map(([k, what]) => `<div class="k-row"><kbd>${String(cfg[k] || k).toUpperCase()}</kbd><span>${what}</span></div>`).join("")}</section>`).join("");
+}
+
+// -= Is the key list open =-
+const keysOpen = () => $("#keys").classList.contains("open");
+
+// -= Show or hide the key list =-
+function toggleKeys(on = !keysOpen()) {
+  if (!on) return shut($("#keys"));
+  setHTML($("#keys-body"), keysHtml());
+  unshut($("#keys"));
+  pressFlash($("#keys-btn"));
+  if (typeof uiLog === "function") uiLog("event", "KEYS");
+}
+
 // -= Esc closes, M moves to the next monitor =-
 async function onKey(e) {
   if (e.target.id === "d-find") {
@@ -1348,19 +1373,31 @@ async function onKey(e) {
     if (e.key === "Escape") closeDetail();
     return;
   }
+  if (keysOpen()) {
+    if (e.key === "Escape" || e.key === "?") { e.preventDefault(); toggleKeys(false); }
+    return;
+  }
   if (typeof settingsOpen === "function" && settingsOpen()) {
+    if (e.target.id === "s-find") {
+      if (e.key === "Escape") { if (e.target.value) findSettings(""); else e.target.blur(); }
+      return;
+    }
+    if (e.key === "/" && !/INPUT|SELECT/.test(e.target.tagName)) { e.preventDefault(); return $("#s-find")?.focus(); }
+    if (e.key === "Escape" && $("#s-find")?.value) return findSettings("");
     if (e.key === "Escape") closeSettings();
     if (e.key === "Enter" && e.target.tagName === "INPUT") saveSettings(false);
     return;
   }
   const label = { s: "#set-btn", a: "#alert-btn", p: "#parsec-btn", v: "#ver", i: "#d-info" }[e.key.toLowerCase()];
   if (label) pressFlash($(label));
+  if (e.key === "?") return toggleKeys(true);
   if (e.key === "s" || e.key === "S") return openSettings();
   if ((e.key === "r" || e.key === "R") && typeof detailOpen === "function" && detailOpen()) return cycleRange();
   if (e.key === "a" || e.key === "A") return openDetail("alerts");
   if (e.key === "p" || e.key === "P") return openDetail("parsec");
   if (e.key === "v" || e.key === "V") return openDetail("versions");
   if ((e.key === "i" || e.key === "I") && typeof detailOpen === "function" && detailOpen()) return specsOpen() ? closeSpecs() : openSpecs();
+  if ((e.key === "c" || e.key === "C") && typeof specsOpen === "function" && specsOpen()) return copySpecs();
   if (e.key === "Escape" && typeof specsOpen === "function" && specsOpen()) return closeSpecs();
   if (e.key === "Escape" && typeof detailOpen === "function" && detailOpen()) return closeDetail();
   const api = window.pywebview?.api;
@@ -1387,6 +1424,8 @@ for (const el of document.querySelectorAll(".picon")) {
   el.addEventListener("error", () => el.classList.remove("on"));
 }
 $(".p-fps").addEventListener("click", onFpsPick);
+$("#keys-btn").addEventListener("click", () => toggleKeys(true));
+$("#keys").addEventListener("click", (e) => { if (e.target.closest("#keys-close") || !e.target.closest(".k-panel")) toggleKeys(false); });
 for (const id of ["#set-btn", "#alert-btn", "#parsec-btn", "#ver"]) $(id).addEventListener("click", (e) => pressFlash(e.currentTarget));
 $("#update").addEventListener("click", onUpdateClick);
 $("#setup").addEventListener("click", onSetupClick);

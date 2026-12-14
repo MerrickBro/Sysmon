@@ -398,8 +398,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-sens:empty { display: none; }
 
 /* --== SPECS ==-- */
-#d-info, #sp-close { font: inherit; font-size: 22px; color: var(--text); background: transparent; border: 2px solid var(--frame); padding: 2px 12px; cursor: pointer; flex: none; align-self: center; }
-#d-info:hover, #sp-close:hover { color: var(--bright); border-color: var(--frame-hi); text-shadow: 0 0 10px currentColor; }
+#d-info, #sp-close, #sp-copy { font: inherit; font-size: 22px; color: var(--text); background: transparent; border: 2px solid var(--frame); padding: 2px 12px; cursor: pointer; flex: none; align-self: center; }
+#d-info:hover, #sp-close:hover, #sp-copy:hover { color: var(--bright); border-color: var(--frame-hi); text-shadow: 0 0 10px currentColor; }
 #d-info[hidden] { display: none; }
 #detail > .d-head, #detail > .d-body { transition: opacity 0.2s, filter 0.2s; }
 #detail.under > .d-head, #detail.under > .d-body { opacity: 0.28; filter: saturate(0.5); }
@@ -426,6 +426,7 @@ body:not(.no-pop) #d-specs.open #sp-holo { animation: holoIn 0.6s ease-out; }
 @keyframes holoIn { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
 .sp-panel { flex: 1; min-width: 0; max-width: 1320px; height: 86%; gap: 18px; padding: 24px 34px 30px; }
 .sp-panel .d-head { font-size: 36px; }
+#sp-copy { margin-right: 12px; }
 #sp-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 #sp-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 24px; font-size: 22px; padding-right: 8px; }
 #sp-body h4 { font-weight: normal; font-size: 18px; color: var(--muted); margin: 0 0 10px; padding-bottom: 6px; border-bottom: 2px dashed var(--frame); }
@@ -563,6 +564,20 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-grid[data-layout="ram"] .d-top { font-size: 22px; flex-wrap: wrap; gap: 2px 10px; }
 #d-grid[data-layout="ram"] .d-mm { order: 3; flex-basis: 100%; }
 
+/* --== KEY LIST ==-- */
+#keys {
+  position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; z-index: 27;
+  background: rgba(0, 0, 0, 0.72); display: none; align-items: center; justify-content: center;
+}
+#keys.open { display: flex; }
+.k-panel { width: 1180px; background: #000; border: 2px solid var(--frame); padding: 26px 36px 30px; display: flex; flex-direction: column; gap: 18px; }
+#keys-close { font: inherit; font-size: 22px; color: var(--text); background: transparent; border: 2px solid var(--frame); padding: 2px 12px; cursor: pointer; align-self: center; }
+#keys-close:hover { color: var(--bright); border-color: var(--frame-hi); }
+#keys-body { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 40px; }
+#keys-body h4 { font-weight: normal; font-size: 24px; color: var(--ok); margin: 0 0 8px; }
+.k-row { display: flex; align-items: center; gap: 16px; min-height: 40px; font-size: 22px; color: var(--muted); border-bottom: 1px dashed var(--line); }
+.k-row kbd { font: inherit; min-width: 150px; color: var(--bright); }
+
 /* --== SETTINGS ==-- */
 #set-btn { margin-left: 18px; }
 #settings {
@@ -578,6 +593,24 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #settings .s-tab.on { color: var(--ok); border-color: var(--frame); background: var(--field); }
 #settings .s-tab.on span:first-child::before { content: "> "; }
 #settings .s-ic { width: 24px; height: 24px; margin-right: 12px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+#s-groups { display: flex; flex-direction: column; gap: 22px; min-height: 0; overflow: auto; }
+#s-groups > .s-group.on { flex: 1 1 auto; }
+#s-groups.finding > .s-group.on { flex: none; overflow: visible; }
+#s-groups.finding .s-profs, #s-groups.finding .s-slides, #s-groups.finding .s-note, #s-groups.finding .s-reset { display: none; }
+#s-found:empty { display: none; }
+#s-found { font-size: 26px; color: var(--ok); padding: 4px 2px; }
+#s-found .dim { font-size: 20px; }
+.s-row[hidden] { display: none; }
+.s-lab mark { background: transparent; color: var(--bright); border-bottom: 2px solid var(--ok); }
+.s-find { display: flex; align-items: center; gap: 8px; font-size: 24px; color: var(--ok); border: 2px solid var(--frame); background: var(--field); padding: 6px 12px; margin-bottom: 8px; }
+.s-find input { flex: 1; min-width: 0; font: inherit; color: var(--bright); background: transparent; border: 0; outline: none; text-transform: uppercase; }
+.s-find input::placeholder { color: var(--dim); }
+.s-find:focus-within { border-color: var(--frame-hi); }
+#settings .s-tab.miss { opacity: 0.35; }
+#settings .s-tab.hit .dim { color: var(--ok); }
+.s-reset { display: block; margin: 22px 0 0 auto; font: inherit; font-size: 20px; color: var(--muted); background: transparent; border: 2px dashed var(--frame); padding: 4px 14px; cursor: pointer; }
+.s-reset:hover { color: var(--bright); border-color: var(--frame-hi); }
+.s-reset.armed { color: var(--warn); border-style: solid; border-color: var(--warn); }
 .s-group { display: none; background: var(--panel); border: 2px solid var(--frame); padding: 22px 34px 26px; min-height: 0; overflow: auto; }
 .s-group.on { display: block; }
 .s-group h3 { font-weight: normal; font-size: 34px; color: var(--ok); margin: 0 0 18px; padding-bottom: 12px; border-bottom: 2px dashed var(--frame); }
@@ -748,9 +781,9 @@ body:not(.bloom) .gauge g.tips { display: none; }
   0% { color: var(--bg); background: var(--text); box-shadow: 0 0 20px rgba(var(--glow-rgb), 0.75); }
   100% { background: transparent; box-shadow: 0 0 0 transparent; }
 }
-#detail.closing, #settings.closing { display: flex; pointer-events: none; }
-body:not(.no-pop) #detail.open, body:not(.no-pop) #settings.open { animation: popOpen 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
-body:not(.no-pop) #detail.closing, body:not(.no-pop) #settings.closing { animation: popClose 0.2s ease-in both; }
+#detail.closing, #settings.closing, #keys.closing { display: flex; pointer-events: none; }
+body:not(.no-pop) #detail.open, body:not(.no-pop) #settings.open, body:not(.no-pop) #keys.open .k-panel { animation: popOpen 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+body:not(.no-pop) #detail.closing, body:not(.no-pop) #settings.closing, body:not(.no-pop) #keys.closing .k-panel { animation: popClose 0.2s ease-in both; }
 @keyframes popOpen {
   0% { clip-path: inset(49.6% 0 49.6% 0); filter: brightness(2.2); }
   45% { clip-path: inset(49.6% 0 49.6% 0); filter: brightness(1.6); }
