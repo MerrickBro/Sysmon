@@ -43,8 +43,11 @@ with sync_playwright() as pw:
     page.wait_for_timeout(8000)
     for sel, want in (("#set-btn", "SETTINGS (S)"), ("#alert-btn", "ALERTS (A)"), ("#parsec-btn", "PARSEC")):
         page.hover(sel)
-        page.wait_for_timeout(600)
-        tip = page.evaluate(f"(() => {{ const st = getComputedStyle(document.querySelector('{sel}'), '::after'); return [st.content, st.opacity]; }})()")
+        for _ in range(15):
+            page.wait_for_timeout(200)
+            tip = page.evaluate(f"(() => {{ const st = getComputedStyle(document.querySelector('{sel}'), '::after'); return [st.content, st.opacity]; }})()")
+            if float(tip[1]) >= 0.9:
+                break
         if want not in tip[0] or float(tip[1]) < 0.9:
             raise SystemExit(f"> {sel} HOVER NAME MISSING {tip}")
         if sel == "#alert-btn":
