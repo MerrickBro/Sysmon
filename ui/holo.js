@@ -33,7 +33,7 @@ void main() {
   gl_Position = vec4(w.x * uScale * 4.2 / z / uAspect, w.y * uScale * 4.2 / z, 0.0, 1.0);
   float seed = fract(sin(dot(aPos, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
   vBand = exp(-pow((p.y - uScan) * 7.0, 2.0));
-  vAlpha = alpha * 0.55 * (0.7 + 0.3 * sin(uTime * 2.6 + seed * 6.2832)) * (4.6 / z);
+  vAlpha = alpha * 0.8 * (0.7 + 0.3 * sin(uTime * 2.6 + seed * 6.2832)) * (4.6 / z);
   vHot = aMeta.z;
   gl_PointSize = uPx * (4.6 / z) * (1.0 + vBand * 0.6);
 }`;
@@ -315,6 +315,24 @@ function holoBuild(kind, info) {
   gl.bindBuffer(gl.ARRAY_BUFFER, holo.buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(c.pts), gl.STATIC_DRAW);
   holo.count = c.pts.length / 6;
+  holo.fit = holoReach(c.pts);
+}
+
+// -= Widest the cloud reaches on screen over a full turn =-
+function holoReach(pts) {
+  const ct = Math.cos(-0.42), st = Math.sin(-0.42);
+  let m = 1;
+  for (let a = 0; a < 24; a++) {
+    const cs = Math.cos(a * Math.PI / 12), sn = Math.sin(a * Math.PI / 12);
+    for (let i = 0; i < pts.length; i += 6) {
+      const x = cs * pts[i] - sn * pts[i + 2], z = sn * pts[i] + cs * pts[i + 2];
+      for (const t of [st, -st]) {
+        const y = ct * pts[i + 1] - t * z, zz = Math.max(0.5, t * pts[i + 1] + ct * z + 4.2);
+        m = Math.max(m, Math.abs(x) * 4.2 / zz, Math.abs(y) * 4.2 / zz);
+      }
+    }
+  }
+  return m;
 }
 
 // -= Theme color as 0..1 rgb =-
@@ -386,7 +404,7 @@ function holoFrame(t) {
   gl.uniform1f(L.uTurn, holo.turn);
   gl.uniform1f(L.uTilt, -0.42);
   gl.uniform1f(L.uAspect, w / h);
-  gl.uniform1f(L.uScale, 0.48 * Math.min(1, w / h));
+  gl.uniform1f(L.uScale, 0.92 * Math.min(1, w / h) / (holo.fit || 2));
   gl.uniform1f(L.uPx, Math.max(1.5, h / 300));
   gl.uniform1f(L.uScan, holo.scan);
   gl.uniform1fv(L.uSpin, holo.spin);
