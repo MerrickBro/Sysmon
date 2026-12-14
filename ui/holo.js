@@ -394,7 +394,7 @@ function holoShow(cv, kind, arg, info) {
     const fresh = cv.hidden || !holo.on;
     cv.hidden = false;
     holo.on = true;
-    if (fresh) requestAnimationFrame((t) => holoFrame(t));
+    if (fresh) { holo.snap = true; requestAnimationFrame((t) => holoFrame(t)); }
   } catch (err) {
     holo.failed = true;
     cv.hidden = true;
@@ -438,7 +438,9 @@ function holoFrame(t) {
   gl.uniform1fv(L.uAxis, holo.axis);
   gl.uniform3fv(L.uCenter, holo.center);
   if (cfg.holo_heat !== false) {
-    holo.temp += (holoWarmth(lastStats) - holo.temp) * (1 - Math.exp(-dt / 0.8));
+    const warm = holoWarmth(lastStats);
+    holo.temp = holo.snap ? warm : holo.temp + (warm - holo.temp) * (1 - Math.exp(-dt / 0.8));
+    holo.snap = false;
     holo.tint = holoRamp(holo.temp);
     gl.uniform3fv(L.uColor, holo.tint);
     gl.uniform3fv(L.uHotColor, holoRamp(holo.temp + 0.25));
