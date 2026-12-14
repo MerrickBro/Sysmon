@@ -64,6 +64,7 @@ with sync_playwright() as pw:
     if not sizes or off:
         raise SystemExit(f"> GRAPHS STRETCHED ON FIRST OPEN {off or 'NO CANVASES'}")
     print(f"> CHECK {len(sizes)} GRAPHS MATCH THEIR BOXES")
+    scrolled = []
     for kind, arg, want in (("cpu", None, "PROCESSOR"), ("gpu", None, "CARD"), ("ram", None, "STICKS"), ("disk", "C:", "ALL DRIVES"), ("net", None, "ADAPTER")):
         page.evaluate(f"openDetail('{kind}', {repr(arg) if arg else 'null'})")
         page.wait_for_timeout(1200)
@@ -79,6 +80,17 @@ with sync_playwright() as pw:
         if want not in heads:
             raise SystemExit(f"> {kind.upper()} SPECS HAVE NO {want} SECTION {heads}")
         rows = page.eval_on_selector_all("#sp-body .sp-rows span, #sp-body td", "xs => xs.length")
+        box = page.evaluate("(() => { const b = document.querySelector('#sp-body'); return [b.scrollHeight, b.clientHeight, getComputedStyle(b).overflowY]; })()")
+        if box[2] != "auto":
+            raise SystemExit(f"> {kind.upper()} SPECS CANNOT SCROLL {box}")
+        if box[0] > box[1] + 4:
+            page.hover("#sp-body")
+            page.mouse.wheel(0, 600)
+            page.wait_for_timeout(400)
+            if page.evaluate("document.querySelector('#sp-body').scrollTop") <= 0:
+                raise SystemExit(f"> {kind.upper()} SPECS DID NOT SCROLL WITH THE WHEEL")
+            page.screenshot(path=str(OUT / f"pop-{kind}-specs-scrolled.png"))
+            scrolled.append(kind)
         page.keyboard.press("Escape")
         page.wait_for_timeout(500)
         still = page.evaluate("[detailOpen(), specsOpen(), document.querySelector('#detail').classList.contains('under')]")
@@ -88,6 +100,9 @@ with sync_playwright() as pw:
         if [x for x in sizes if abs(x[0] - x[2]) > 1 or abs(x[1] - x[3]) > 1]:
             raise SystemExit(f"> {kind.upper()} GRAPHS STRETCHED AFTER SPECS")
         print(f"> CHECK {kind.upper()} SPECS OPEN ON TOP WITH {len(heads)} SECTIONS AND {rows} CELLS, ESC GOES BACK")
+    if not scrolled:
+        raise SystemExit("> NO SPECS PAGE WAS LONG ENOUGH TO TEST SCROLLING")
+    print(f"> CHECK LONG SPECS SCROLL WITH THE WHEEL ON {' '.join(k.upper() for k in scrolled)}")
     page.evaluate("openDetail('ram')")
     page.wait_for_timeout(800)
     page.click("#d-info")
