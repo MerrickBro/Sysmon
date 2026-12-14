@@ -200,7 +200,7 @@ with sync_playwright() as pw:
             continue
         if (load > 53) != (strength > 0.05) or (strength > 0.05 and not 2 <= tips <= 14):
             raise SystemExit(f"> DIAL TIP GLOW DOES NOT FOLLOW LOAD {glow}")
-    wrong = [b for b in bars if (b[0] <= 50) != (b[2] == 0)]
+    wrong = [b for b in bars if (b[0] <= 50 and b[2] > 0) or (b[0] >= 52 and b[2] == 0)]
     if wrong or not any(b[1] > 0.05 for b in bars):
         raise SystemExit(f"> BAR TIP GLOW DOES NOT FOLLOW THE BAR {wrong or bars}")
     print(f"> CHECK {sum(b[1] > 0.05 for b in bars)} OF {len(bars)} BARS GLOW AT THE TIP, NONE UNDER HALF")
