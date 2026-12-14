@@ -80,10 +80,15 @@ function level(v, warn, hot) {
 
 // -= Set a segmented bar =-
 function setBar(bar, pct, cls = "") {
-  const i = bar.querySelector("i");
-  i.style.width = `${Math.max(0, Math.min(100, pct || 0))}%`;
+  const i = bar.querySelector("i"), v = Math.max(0, Math.min(100, pct || 0));
+  i.style.width = `${v}%`;
   i.className = cls;
+  const tip = tipStrength(v).toFixed(2);
+  if (bar._tip !== tip) { bar._tip = tip; bar.style.setProperty("--tip", tip); }
 }
+
+// -= How hard the lit tip glows: nothing up to half, full at 100 =-
+const tipStrength = (pct) => Math.max(0, Math.min(1, (pct - 50) / 50));
 
 
 // --== GAUGE ==--
@@ -101,6 +106,39 @@ function buildGauge(svg) {
     line.setAttribute("stroke", color("--track"));
     svg.appendChild(line);
   }
+  tipFilter();
+  const tips = document.createElementNS(SVG_NS, "g");
+  tips.setAttribute("class", "tips");
+  tips.setAttribute("filter", "url(#tipblur)");
+  svg.querySelectorAll("line").forEach((l) => { const c = l.cloneNode(); c.setAttribute("stroke", "none"); tips.appendChild(c); });
+  svg.appendChild(tips);
+}
+
+// -= Shared blur that makes the lit tip of a dial glow =-
+function tipFilter() {
+  if (document.getElementById("tipblur")) return;
+  const host = document.createElementNS(SVG_NS, "svg");
+  host.setAttribute("width", "0");
+  host.setAttribute("height", "0");
+  host.style.position = "absolute";
+  host.innerHTML = '<filter id="tipblur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
+  document.body.appendChild(host);
+}
+
+// -= Light the leading lit ticks of a busy dial =-
+function drawTips(panel, lit) {
+  const g = $(".gauge g.tips", panel);
+  if (!g) return;
+  const tip = bloom.on ? tipStrength(panel._gCur) : 0;
+  const k = tip ? Math.max(2, Math.round(lit * 0.22)) : 0;
+  if (k !== panel._tipK || lit !== panel._tipLit) {
+    const on = color("--text"), end = color("--ok");
+    g.querySelectorAll("line").forEach((l, n) => l.setAttribute("stroke", n >= lit - k && n < lit ? (n === lit - 1 ? end : on) : "none"));
+    panel._tipK = k;
+    panel._tipLit = lit;
+  }
+  const o = tip.toFixed(2);
+  if (g._o !== o) { g._o = o; g.style.opacity = o; }
 }
 
 // -= Light ticks for a value =-
@@ -170,6 +208,7 @@ function animGauges() {
       panel._gLit = lit;
       panel._gPk = pk;
     }
+    drawTips(panel, lit);
     setText($(".g-val", panel), fix(panel._gCur));
   }
 }
@@ -979,42 +1018,19 @@ async function poll() {
 
 // --== NEON BLOOM ==--
 
-const BLOOM_PANELS = ["#cpu", "#gpu", ".p-ram", ".p-net", ".p-disk", ".p-fps", ".p-clock", ".p-proc"];
-const bloom = { cur: {}, last: 0, on: false };
+const bloom = { on: false };
 
-// -= How hard each panel glows, 0..1, from the newest reading =-
-function bloomTargets(s) {
-  const c = (v) => Math.max(0, Math.min(1, v || 0));
-  const cpu = c(s.cpu?.load / 100), gpu = c(s.gpu?.load / 100);
-  const mbps = ((s.net?.down || 0) + (s.net?.up || 0)) / 125000;
-  const fps = s.fps?.fps && s.fps?.hz ? c(s.fps.fps / s.fps.hz) : 0;
-  const disk = Math.max(0, ...(s.disks || []).map((d) => d.active || 0)) / 100;
-  return { "#cpu": cpu, "#gpu": gpu, ".p-ram": c(s.ram?.load / 100), ".p-net": c(Math.log10(1 + mbps) / 3), ".p-disk": c(disk), ".p-fps": fps, ".p-clock": (cpu + gpu) / 2, ".p-proc": (cpu + gpu) / 2 };
-}
-
-// -= Turn the glow on or off, clearing what was set =-
+// -= Turn the tip glow on or off =-
 function bloomSwitch(on) {
   bloom.on = on;
-  bloom.last = 0;
   document.body.classList.toggle("bloom", on);
-  if (!on) for (const sel of BLOOM_PANELS) { const el = $(sel); el?.style.removeProperty("--bloom"); if (el) el._bloom = undefined; delete bloom.cur[sel]; }
+  for (const panel of gauges) panel._tipK = -1;
 }
 
-// -= Ease every panel's glow toward its load =-
-function animBloom(t) {
+// -= Keep the tip glow in step with its setting =-
+function animBloom() {
   const on = cfg.neon_bloom !== false && !!cfg.anim_fps;
   if (on !== bloom.on) bloomSwitch(on);
-  if (!on || !lastStats) return;
-  const dt = bloom.last ? Math.min(0.2, (t - bloom.last) / 1000) : 0;
-  bloom.last = t;
-  const k = 1 - Math.exp(-dt / 0.45), goal = bloomTargets(lastStats);
-  for (const sel of BLOOM_PANELS) {
-    const el = $(sel);
-    if (!el) continue;
-    const was = bloom.cur[sel] ?? 0, now = was + (goal[sel] - was) * k;
-    bloom.cur[sel] = now;
-    if (Math.abs(now - (el._bloom ?? -1)) > 0.004) { el._bloom = now; el.style.setProperty("--bloom", now.toFixed(3)); }
-  }
 }
 
 // -= 30 fps motion between readings =-
@@ -1032,7 +1048,7 @@ function frame(t) {
   animRolls();
   animTyping();
   driftGrid();
-  animBloom(t);
+  animBloom();
   if (typeof detailOpen === "function" && detailOpen()) {
     drawDetailCards();
     if (typeof holoFrame === "function") holoFrame(t);

@@ -62,7 +62,7 @@ const SETTINGS = [
     ["grid_drift", "BACKGROUND GRID DRIFT", "bool"],
     ["hologram", "PART HOLOGRAM BESIDE SPECS", "bool"],
     ["holo_heat", "HOLOGRAM COLOR FOLLOWS TEMPERATURE", "bool"],
-    ["neon_bloom", "NEON GLOW THAT GROWS WITH LOAD", "bool"],
+    ["neon_bloom", "GLOW ON THE TIPS OF BUSY BARS AND DIALS", "bool"],
     ["liquid_ram", "LIQUID RAM TANK", "bool"],
     ["warp_stars", "WARP STARS BEHIND THE PANELS", "bool"],
     ["warp_style", "WARP STARS STYLE", "choice", [["soft", "SOFT STREAKS"], ["dust", "DRIFTING DUST"], ["edge", "EDGE WARP"]]],

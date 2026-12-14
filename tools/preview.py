@@ -190,14 +190,24 @@ with sync_playwright() as pw:
     if after[0] or after[1] < 1 or after[2]:
         raise SystemExit(f"> START SEQUENCE DID NOT SETTLE {after}")
     print(f"> CHECK {started[0]} PANELS POWERED ON AND THE DIALS SWEPT")
-    page.wait_for_function("document.body.classList.contains('bloom') && +getComputedStyle(document.querySelector('#gpu')).getPropertyValue('--bloom') > 0.05", timeout=10000, polling=200)
-    glow = page.evaluate("['#cpu', '#gpu', '.p-ram', '.p-net'].map((s) => +(+getComputedStyle(document.querySelector(s)).getPropertyValue('--bloom')).toFixed(2))")
+    page.wait_for_function("document.body.classList.contains('bloom') && +document.querySelector('#gpu .gauge g.tips').style.opacity > 0.05", timeout=10000, polling=200)
+    glow = page.evaluate("['#cpu', '#gpu'].map((s) => { const p = document.querySelector(s), g = p.querySelector('.gauge g.tips'); return [Math.round(p._gCur), +g.style.opacity, [...g.querySelectorAll('line')].filter((l) => l.getAttribute('stroke') !== 'none').length]; })")
+    bars = page.evaluate("[...document.querySelectorAll('.bar')].filter((b) => b.offsetParent).map((b) => [parseFloat(b.querySelector('i').style.width) || 0, +getComputedStyle(b).getPropertyValue('--tip'), +(b._tip || 0)])")
     page.screenshot(path=str(OUT / "neon-bloom.png"))
-    print(f"> CHECK NEON BLOOM CPU / GPU / RAM / NET {glow}")
+    print(f"> CHECK TIP GLOW DIALS [LOAD, GLOW, LIT TIPS] {glow}")
+    for load, strength, tips in glow:
+        if 50 < load < 56:
+            continue
+        if (load > 53) != (strength > 0.05) or (strength > 0.05 and not 2 <= tips <= 14):
+            raise SystemExit(f"> DIAL TIP GLOW DOES NOT FOLLOW LOAD {glow}")
+    wrong = [b for b in bars if (b[0] <= 50) != (b[2] == 0)]
+    if wrong or not any(b[1] > 0.05 for b in bars):
+        raise SystemExit(f"> BAR TIP GLOW DOES NOT FOLLOW THE BAR {wrong or bars}")
+    print(f"> CHECK {sum(b[1] > 0.05 for b in bars)} OF {len(bars)} BARS GLOW AT THE TIP, NONE UNDER HALF")
     page.evaluate("cfg.neon_bloom = false; applyCfg()")
     page.wait_for_timeout(300)
-    off = page.evaluate("[document.body.classList.contains('bloom'), getComputedStyle(document.querySelector('#gpu')).textShadow, document.querySelector('#gpu').style.getPropertyValue('--bloom')]")
-    if off[0] or off[2]:
+    off = page.evaluate("[document.body.classList.contains('bloom'), getComputedStyle(document.querySelector('#gpu .gauge g.tips')).display, getComputedStyle(document.querySelector('.bar i'), '::after').content]")
+    if off[0] or off[1] != "none" or off[2] not in ("none", "normal"):
         raise SystemExit(f"> NEON BLOOM STAYED ON AFTER SWITCHING IT OFF {off}")
     page.evaluate("cfg.neon_bloom = true; applyCfg()")
     print("> CHECK NEON BLOOM SWITCHES OFF")

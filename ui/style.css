@@ -530,11 +530,15 @@ body:not(.no-pop) #d-specs.closing :is(.sp-panel, .sp-box) { animation: popClose
 body.warp .panel { background: rgba(var(--panel-rgb), 0.74); }
 
 /* --== NEON BLOOM ==-- */
-body.bloom .panel { --bloom: 0; box-shadow: 0 0 calc(36px * var(--bloom)) calc(-16px + 6px * var(--bloom)) rgba(var(--glow-rgb), calc(0.6 * var(--bloom))); }
-body.bloom :is(.big, .big2, .g-val, .clock, .pbig) { text-shadow: 0 0 calc(6px + 22px * var(--bloom)) rgba(var(--glow-rgb), calc(0.25 + 0.55 * var(--bloom))); }
-body.bloom .panel .v { text-shadow: 0 0 calc(2px + 9px * var(--bloom)) rgba(var(--glow-rgb), calc(0.1 + 0.45 * var(--bloom))); }
-body.bloom .bar i { box-shadow: 0 0 calc(10px + 18px * var(--bloom)) calc(-4px + 3px * var(--bloom)) var(--c); }
-body.bloom .gauge svg { filter: drop-shadow(0 0 calc(3px + 12px * var(--bloom)) rgba(var(--glow-rgb), calc(0.2 + 0.55 * var(--bloom)))); }
+@property --tip { syntax: "<number>"; inherits: true; initial-value: 0; }
+body.bloom .bar { transition: --tip 0.6s ease; }
+body.bloom .bar i::after {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 22%;
+  background: inherit; background-size: calc(100% / 0.22) 100%; background-position: right;
+  opacity: var(--tip); filter: brightness(1.35) drop-shadow(0 0 5px var(--c)) drop-shadow(0 0 11px var(--c));
+}
+.gauge g.tips { pointer-events: none; transition: opacity 0.4s; }
+body:not(.bloom) .gauge g.tips { display: none; }
 
 /* --== SCANLINES ==-- */
 #scan {

@@ -79,7 +79,7 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - Pop-outs open from a thin bright line and fold back into one when closed; their graphs draw in from left to right behind a glowing scan line, also when you change the range.
 - Liquid RAM: the RAM panel fills like a tank to the memory load. The level springs to new readings, the surface sloshes and tilts when memory moves, and a few bubbles rise, more as it fills.
 - Warp stars: stars stream out from the middle of the screen behind the panels, which turn slightly see-through, faster as your FPS climbs. Three styles: soft streaks, drifting dust, or streaks only near the edges.
-- Neon bloom: the big numbers, bars, dials and panel edges glow, and each panel's glow rises and falls smoothly with its own load (CPU, GPU, RAM, traffic, drive activity, FPS against refresh rate).
+- Neon bloom: once a bar or dial passes half, the front of its lit part starts to glow, growing smoothly to full glow at 100%. Panels, frames and numbers never glow.
 - Key flash: pressing S, A, P or V (or clicking the label) flashes that label in the title bar.
 - Theme fade: switching color themes crossfades over half a second instead of snapping.
 - Each of these has its own switch under Settings > Motion, and all of them stay off when animation is set to 0 FPS.
@@ -162,7 +162,7 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `liquid_ram` | The RAM panel fills like a sloshing tank to the memory load (default on). Off when animation FPS is 0. |
 | `warp_stars` | Stars streaming behind the panels, faster with higher FPS (default on). Off when animation FPS is 0. |
 | `warp_style` | `soft` (short dim streaks), `dust` (drifting dots) or `edge` (streaks only near the edges). Default `dust`. |
-| `neon_bloom` | Numbers, bars, dials and panel edges glow, and each panel's glow eases up and down with its own load. Off when animation FPS is 0 (default on). |
+| `neon_bloom` | The leading lit segments of any bar or dial over 50% glow, more as it nears 100%. Off when animation FPS is 0 (default on). |
 | `fps_source`, `fps_switch_s` | What the FPS counter follows on AUTO. `games` picks focused game, then any game, then the focused app, then OBS, and switches once a better pick has held for `fps_switch_s` seconds (default 2). `focus` follows the last focused window that is presenting frames and keeps it while focus sits on something that presents none. |
 | `parsec_s` | Seconds between Parsec friend checks (default 30, minimum 10). |
 | `show_throttle`, `show_frozen` | Show the THROTTLING label and the FROZEN tag in the top bar (default on). Throttling still goes to the alert log, and both still go to sysmon.log. |
