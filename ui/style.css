@@ -382,6 +382,13 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 #d-sens span:last-child { color: var(--bright); }
 #d-sens:empty { display: none; }
 
+/* --== SPECS ==-- */
+#d-spec { display: flex; flex-wrap: wrap; gap: 8px 10px; font-size: 18px; }
+#d-spec:empty { display: none; }
+#d-spec div { display: flex; gap: 10px; min-width: 0; max-width: 100%; padding: 4px 12px; border: 1px solid var(--frame); background: rgba(var(--panel-rgb), 0.6); }
+#d-spec span:first-child { flex: none; color: var(--dim); }
+#d-spec span:last-child { overflow: hidden; color: var(--bright); text-overflow: ellipsis; white-space: nowrap; }
+
 /* --== RAM ==-- */
 .row.wide { display: flex; align-items: center; gap: 22px; font-size: 34px; }
 .row.wide .bar { flex: 1; margin: 0; }

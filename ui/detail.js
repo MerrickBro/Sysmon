@@ -470,6 +470,45 @@ function range(list) {
   return vals.length ? [Math.min(...vals), Math.max(...vals)] : [null, null];
 }
 
+// --== SPECS ==--
+
+let specCache = null, specAt = 0;
+const SPEC_KINDS = ["cpu", "gpu", "ram", "disk", "net", "fps"];
+
+// -= Part specs from Windows, read once and kept =-
+async function loadSpecs() {
+  if (Date.now() - specAt < (specCache?.ready ? 60000 : 2000)) return;
+  specAt = Date.now();
+  try {
+    specCache = await (await fetch("/api/specs", { cache: "no-store" })).json();
+  } catch {}
+}
+
+// -= Label and value pairs for one pop-out =-
+function specRows(kind, arg, s, sp = specCache || {}) {
+  const vram = s.gpu?.vram_total ? [["VRAM", `${Math.round(s.gpu.vram_total / 1024) || fix(s.gpu.vram_total / 1024, 1)} GB`]] : [];
+  const rows = {
+    cpu: () => [...(sp.cpu || []), ...(sp.board || [])],
+    gpu: () => [...vram, ...(sp.gpu || []), ...(sp.display || [])],
+    ram: () => [...(sp.ram || []), ...(sp.sticks || [])],
+    disk: () => sp.disk?.[arg] || [],
+    net: () => sp.net?.[s.net?.name] || [],
+    fps: () => sp.display || [],
+  }[kind]?.() || [];
+  if (rows.length > (kind === "gpu" ? vram.length : 0) || !SPEC_KINDS.includes(kind)) return rows;
+  if (sp.error) return [...rows, ["SPECS", sp.error]];
+  return sp.ready ? rows : [...rows, ["SPECS", "READING FROM WINDOWS..."]];
+}
+
+// -= Spec strip across the top of a pop-out =-
+function renderSpecs(kind, arg, s) {
+  const box = $("#d-spec");
+  if (!box) return;
+  const rows = cfg.show_specs === false || !s ? [] : specRows(kind, arg, s);
+  const html = rows.map(([k, v]) => `<div title="${esc(v)}"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("");
+  if (box._html !== html) { box.innerHTML = html; box._html = html; sizeEpoch++; }
+}
+
 // -= Draw the open detail view =-
 async function renderDetail() {
   if (!detailKind || !lastStats) return;
@@ -481,11 +520,13 @@ async function renderDetail() {
     detailSpec = spec;
     renderDetailProcs(null);
     $("#d-sens").innerHTML = ""; $("#d-sens")._html = "";
+    renderSpecs(kind, arg, null);
     return spec.custom ? spec.custom() : renderLog();
   }
   const want = detailKind;
-  await loadHistory();
+  await Promise.all([loadHistory(), cfg.show_specs === false ? null : loadSpecs()]);
   if (detailKind !== want) return;
+  renderSpecs(kind, arg, lastStats);
 
   const box = $("#d-grid");
   box.dataset.layout = spec.layout || "";

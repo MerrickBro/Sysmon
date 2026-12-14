@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = [["python", "tests/versions.py"], ["python", "tests/drive_fill.py"], ["python", "tests/fps_reader.py"],
-         ["python", "tests/lhm_watch.py"], ["python", "tests/themes.py"], ["node", "tests/stage_size.js"], ["node", "tests/peak_tick.js"], ["node", "tests/custom_theme.js"], ["node", "tests/motion.js"]]
+         ["python", "tests/lhm_watch.py"], ["python", "tests/themes.py"], ["node", "tests/stage_size.js"], ["node", "tests/peak_tick.js"], ["node", "tests/custom_theme.js"], ["node", "tests/motion.js"], ["python", "tests/specs.py"], ["node", "tests/specs.js"]]
 JS = ["ui/app.js", "ui/detail.js", "ui/fx.js", "ui/settings.js"]
 
 
