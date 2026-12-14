@@ -89,6 +89,6 @@
   "neon_bloom": true,
   "liquid_ram": true,
   "warp_stars": true,
-  "warp_style": "soft",
+  "warp_style": "dust",
   "show_frozen": true
 }

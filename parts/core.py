@@ -140,7 +140,7 @@ DEFAULT_CONFIG = {
     "neon_bloom": True,
     "liquid_ram": True,
     "warp_stars": True,
-    "warp_style": "soft",
+    "warp_style": "dust",
     "show_frozen": True,
     "debug_log": False,
     "memory_trace": False,

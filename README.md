@@ -161,7 +161,7 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `holo_heat` | The hologram's color follows the part's temperature, ice blue to orange, easing smoothly (default on). |
 | `liquid_ram` | The RAM panel fills like a sloshing tank to the memory load (default on). Off when animation FPS is 0. |
 | `warp_stars` | Stars streaming behind the panels, faster with higher FPS (default on). Off when animation FPS is 0. |
-| `warp_style` | `soft` (short dim streaks), `dust` (drifting dots) or `edge` (streaks only near the edges). Default `soft`. |
+| `warp_style` | `soft` (short dim streaks), `dust` (drifting dots) or `edge` (streaks only near the edges). Default `dust`. |
 | `neon_bloom` | Numbers, bars, dials and panel edges glow, and each panel's glow eases up and down with its own load. Off when animation FPS is 0 (default on). |
 | `fps_source`, `fps_switch_s` | What the FPS counter follows on AUTO. `games` picks focused game, then any game, then the focused app, then OBS, and switches once a better pick has held for `fps_switch_s` seconds (default 2). `focus` follows the last focused window that is presenting frames and keeps it while focus sits on something that presents none. |
 | `parsec_s` | Seconds between Parsec friend checks (default 30, minimum 10). |

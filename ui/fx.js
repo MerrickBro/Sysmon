@@ -283,7 +283,7 @@ function drawWarp(t) {
   if (!cv) return;
   if (!on) { if (warp.on) { warp.on = false; cv.hidden = true; warp.last = 0; document.body.classList.remove("warp"); } return; }
   if (!warp.on) { warp.on = true; cv.hidden = false; document.body.classList.add("warp"); }
-  const st = WARP_STYLES[cfg.warp_style] || WARP_STYLES.soft;
+  const st = WARP_STYLES[cfg.warp_style] || WARP_STYLES.dust;
   if (warp.style !== cfg.warp_style) { warp.style = cfg.warp_style; warp.stars = Array.from({ length: st.n }, () => warpStar(true)); }
   const w = innerWidth, h = innerHeight;
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
