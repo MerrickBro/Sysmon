@@ -17,6 +17,10 @@ VIEWS = [
     ("pop-disk", "openDetail('disk', 'C:')"),
     ("pop-net", "openDetail('net', null)"),
     ("specs-cpu", "openDetail('cpu', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),
+    ("specs-gpu", "openDetail('gpu', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),
+    ("specs-ram", "openDetail('ram', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),
+    ("specs-disk-d", "openDetail('disk', 'D:'); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),
+    ("specs-net", "openDetail('net', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),
     ("settings", "openSettings()"),
     ("alerts", "document.querySelector('#alert-btn').click()"),
 ]
@@ -34,16 +38,30 @@ def wait_server(limit=60):
     raise SystemExit("> DEMO SERVER NEVER ANSWERED")
 
 
+# -= Open the app, reloading until stats and the stylesheet arrive =-
+def open_app(page, tries=3):
+    for _ in range(tries):
+        page.goto(f"{URL}?noboot&theme=blue")
+        try:
+            page.wait_for_function("typeof lastStats !== 'undefined' && lastStats", timeout=20000, polling=200)
+        except Exception:
+            continue
+        page.wait_for_timeout(6000)
+        if page.evaluate("getComputedStyle(document.body).overflow") == "hidden":
+            return True
+    return False
+
+
 # --== SHOTS ==--
 
 wait_server()
 OUT.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel="msedge")
+    browser = pw.chromium.launch(channel="msedge", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     for name, js in VIEWS:
         page = browser.new_page(viewport={"width": 1920, "height": 1080})
-        page.goto(f"{URL}?noboot&theme=blue")
-        page.wait_for_timeout(6000)
+        if not open_app(page):
+            raise SystemExit(f"> STYLESHEET NEVER LOADED FOR {name}")
         if js:
             try:
                 page.evaluate(js)

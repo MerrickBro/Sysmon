@@ -30,7 +30,7 @@ def wait_server(limit=60):
 wait_server()
 OUT.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel="msedge")
+    browser = pw.chromium.launch(channel="msedge", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     for name, w, h in SHOTS:
         page = browser.new_page(viewport={"width": w, "height": h})
         page.goto(f"{URL}?noboot&theme={name.split('-')[0]}")
@@ -43,8 +43,11 @@ with sync_playwright() as pw:
     page.wait_for_timeout(8000)
     for sel, want in (("#set-btn", "SETTINGS (S)"), ("#alert-btn", "ALERTS (A)"), ("#parsec-btn", "PARSEC")):
         page.hover(sel)
-        page.wait_for_timeout(600)
-        tip = page.evaluate(f"(() => {{ const st = getComputedStyle(document.querySelector('{sel}'), '::after'); return [st.content, st.opacity]; }})()")
+        for _ in range(15):
+            page.wait_for_timeout(200)
+            tip = page.evaluate(f"(() => {{ const st = getComputedStyle(document.querySelector('{sel}'), '::after'); return [st.content, st.opacity]; }})()")
+            if float(tip[1]) >= 0.9:
+                break
         if want not in tip[0] or float(tip[1]) < 0.9:
             raise SystemExit(f"> {sel} HOVER NAME MISSING {tip}")
         if sel == "#alert-btn":
@@ -86,6 +89,16 @@ with sync_playwright() as pw:
             page.click("#d-info")
         page.wait_for_timeout(1500)
         page.screenshot(path=str(OUT / f"pop-{kind}-specs.png"))
+        page.wait_for_timeout(800)
+        hs = page.evaluate("holoStats()")
+        if hs["failed"] or not hs["on"] or hs["points"] < 1500 or hs["frames"] < 3 or hs["kind"] != kind:
+            raise SystemExit(f"> {kind.upper()} HOLOGRAM NOT DRAWING {hs}")
+        page.screenshot(path=str(OUT / f"holo-{kind}.png"), clip={"x": 0, "y": 60, "width": 640, "height": 960})
+        side = page.evaluate("[document.querySelector('#sp-part').textContent, [...document.querySelectorAll('#sp-tiles .sp-tile b')].map((b) => b.textContent)]")
+        if len(side[0]) < 4 or len(side[1]) != 4 or all(v == "--" for v in side[1]):
+            raise SystemExit(f"> {kind.upper()} SIDE TILES MISSING {side}")
+        print(f"> CHECK {kind.upper()} SIDE SHOWS {side[0]} WITH {' / '.join(side[1])}")
+        print(f"> CHECK {kind.upper()} HOLOGRAM DRAWS {hs['points']} POINTS, {hs['frames']} FRAMES SO FAR")
         heads = page.eval_on_selector_all("#sp-body h4", "hs => hs.map((h) => h.textContent)")
         if want not in heads:
             raise SystemExit(f"> {kind.upper()} SPECS HAVE NO {want} SECTION {heads}")
@@ -96,7 +109,10 @@ with sync_playwright() as pw:
         if box[0] > box[1] + 4:
             page.hover("#sp-body")
             page.mouse.wheel(0, 600)
-            page.wait_for_timeout(400)
+            for _ in range(15):
+                page.wait_for_timeout(200)
+                if page.evaluate("document.querySelector('#sp-body').scrollTop") > 0:
+                    break
             if page.evaluate("document.querySelector('#sp-body').scrollTop") <= 0:
                 raise SystemExit(f"> {kind.upper()} SPECS DID NOT SCROLL WITH THE WHEEL")
             page.screenshot(path=str(OUT / f"pop-{kind}-specs-scrolled.png"))
@@ -159,12 +175,11 @@ with sync_playwright() as pw:
     print("> PREVIEW pop-outs")
     page = browser.new_page(viewport={"width": 1920, "height": 1080})
     page.goto(URL)
-    page.wait_for_function("document.querySelector('#boot').classList.contains('done')", timeout=20000)
-    page.wait_for_timeout(450)
-    page.screenshot(path=str(OUT / "start-power-on.png"))
+    page.wait_for_function("document.querySelector('#boot').classList.contains('done')", timeout=20000, polling=50)
     started = page.evaluate("[document.querySelectorAll('.panel.power-on').length, document.querySelector('#cpu')._sweepAt > 0]")
     if not started[0] or not started[1]:
         raise SystemExit(f"> START SEQUENCE DID NOT RUN {started}")
+    page.screenshot(path=str(OUT / "start-power-on.png"))
     page.wait_for_timeout(3000)
     page.screenshot(path=str(OUT / "start-settled.png"))
     after = page.evaluate("[document.querySelectorAll('.panel.power-on').length, Math.min(...[...document.querySelectorAll('#screen .panel')].map((p) => +getComputedStyle(p).opacity)), document.querySelector('#cpu')._sweepAt]")

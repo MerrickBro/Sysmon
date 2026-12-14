@@ -992,7 +992,10 @@ function frame(t) {
   animRolls();
   animTyping();
   driftGrid();
-  if (typeof detailOpen === "function" && detailOpen()) drawDetailCards();
+  if (typeof detailOpen === "function" && detailOpen()) {
+    drawDetailCards();
+    if (typeof holoFrame === "function") holoFrame(t);
+  }
   else {
     drawGraphs(lastStats.fps?.hz);
     drawFlow(t);

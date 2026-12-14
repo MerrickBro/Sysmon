@@ -84,5 +84,6 @@
   "fps_switch_s": 2,
   "show_throttle": true,
   "show_specs": true,
+  "hologram": true,
   "show_frozen": true
 }

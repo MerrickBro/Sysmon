@@ -60,6 +60,7 @@ const SETTINGS = [
     ["drive_leds", "DRIVE LIGHTS", "bool"],
     ["fan_spin", "FAN SPIN", "bool"],
     ["grid_drift", "BACKGROUND GRID DRIFT", "bool"],
+    ["hologram", "PART HOLOGRAM BESIDE SPECS", "bool"],
   ]],
   ["PROGRAMS", [
     ["icons", "PROGRAM ICONS", "bool"],
