@@ -573,7 +573,8 @@ body:not(.bloom) .gauge g.tips { display: none; }
 .k-panel { width: 1180px; background: #000; border: 2px solid var(--frame); padding: 26px 36px 30px; display: flex; flex-direction: column; gap: 18px; }
 #keys-close { font: inherit; font-size: 22px; color: var(--text); background: transparent; border: 2px solid var(--frame); padding: 2px 12px; cursor: pointer; align-self: center; }
 #keys-close:hover { color: var(--bright); border-color: var(--frame-hi); }
-#keys-body { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 40px; }
+#keys-body { columns: 2; column-gap: 40px; }
+#keys-body section { break-inside: avoid; margin-bottom: 18px; }
 #keys-body h4 { font-weight: normal; font-size: 24px; color: var(--ok); margin: 0 0 8px; }
 .k-row { display: flex; align-items: center; gap: 16px; min-height: 40px; font-size: 22px; color: var(--muted); border-bottom: 1px dashed var(--line); }
 .k-row kbd { font: inherit; min-width: 150px; color: var(--bright); }

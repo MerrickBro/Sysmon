@@ -94,7 +94,7 @@ const SETTINGS = [
     ["alerts.ping_loss", "PING LOSS % (0 = OFF)", "num", 0, 100, 1],
     ["show_throttle", "THROTTLING WARNING", "bool"],
     ["show_frozen", "FROZEN APP WARNING", "bool"],
-    ["alert_toasts", "WINDOWS NOTIFICATION WHEN AN ALERT STARTS (NEEDS THE TRAY ICON)", "bool"],
+    ["alert_toasts", "WINDOWS NOTIFICATION ON ALERT (NEEDS TRAY ICON)", "bool"],
   ]],
   ["SOURCES", [
     ["lhm_url", "LHM URL", "text"],
