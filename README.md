@@ -68,7 +68,7 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 
 ## --== Panels ==--
 
-- Title bar: settings, alerts and Parsec are symbols (gear, warning sign, two screens). Hover one for its name and key.
+- Title bar: settings, alerts and Parsec are symbols (a cog, warning sign, two screens). Hover one for its name and key.
 - Settings tabs each have a small symbol beside the name: a person for PROFILE, a screen for DISPLAY, a gauge for SPEED, a wave for MOTION, a window for PROGRAMS, a thermometer for TEMPERATURES, a warning sign for ALERTS, a plug for SOURCES and a tag for LABELS.
 - Color themes: Settings > Display > COLOR THEME picks BLUE (the default), AMBER, GREEN, WHITE, RED, PURPLE, PINK, CYAN or CUSTOM. The screen changes as you pick, and CANCEL puts it back. Saving keeps it, graphs and pop-outs included, without a restart.
 - Custom theme: pick a MAIN COLOR and an ACCENT COLOR under the theme row and Sysmon builds the rest of the palette (panels, frames, dim text, glow) from them. Very dark picks are lifted so text stays readable, and warning colors move away from your main color so they still stand out.
