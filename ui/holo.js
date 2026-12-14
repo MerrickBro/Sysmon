@@ -1,7 +1,7 @@
 // --== VARIABLES ==--
 
 const HOLO_GROUPS = 8;
-const holo = { cv: null, gl: null, prog: null, buf: null, loc: {}, count: 0, key: "", kind: null, arg: null, info: {}, spin: new Float32Array(HOLO_GROUPS), axis: new Float32Array(HOLO_GROUPS), center: new Float32Array(HOLO_GROUPS * 3), rate: new Float32Array(HOLO_GROUPS), last: 0, turn: 0, scan: 0, frames: 0, on: false, failed: false };
+const holo = { cv: null, gl: null, prog: null, buf: null, loc: {}, count: 0, key: "", kind: null, arg: null, info: {}, spin: new Float32Array(HOLO_GROUPS), axis: new Float32Array(HOLO_GROUPS), center: new Float32Array(HOLO_GROUPS * 3), rate: new Float32Array(HOLO_GROUPS), last: 0, turn: 0, scan: 0, frames: 0, temp: 0, tint: null, on: false, failed: false };
 
 const HOLO_VS = `
 attribute vec3 aPos;
@@ -246,6 +246,33 @@ holo.setGroup = (g, x, y, z, mode) => {
 // -= Heat 0..1 between warn and hot =-
 const holoHeat = (v, warn, hot) => (v == null ? 0 : Math.max(0, Math.min(1, (v - warn) / Math.max(1, hot - warn))));
 
+// -= Ice to pale to orange to red, by a 0..1 warmth =-
+const HOLO_RAMP = [[0, [0.42, 0.74, 1]], [0.45, [0.8, 0.9, 1]], [0.75, [1, 0.62, 0.25]], [1, [1, 0.32, 0.25]]];
+function holoRamp(t) {
+  t = Math.max(0, Math.min(1, t));
+  for (let i = 1; i < HOLO_RAMP.length; i++) {
+    const [b, cb] = HOLO_RAMP[i], [a, ca] = HOLO_RAMP[i - 1];
+    if (t > b) continue;
+    let f = (t - a) / (b - a);
+    f = f * f * (3 - 2 * f);
+    return ca.map((v, j) => v + (cb[j] - v) * f);
+  }
+  return HOLO_RAMP[HOLO_RAMP.length - 1][1];
+}
+
+// -= How warm the part runs, 0 at idle to 1 at its hot mark =-
+function holoWarmth(s) {
+  if (!s) return 0;
+  const th = cfg.temp_hot || {}, span = (v, lo, hi) => (v == null ? 0 : Math.max(0, Math.min(1, (v - lo) / Math.max(1, hi - lo))));
+  const k = holo.kind;
+  if (k === "gpu" || k === "fps") return span(s.gpu?.temp, 35, th.gpu ?? 85);
+  if (k === "cpu") return span(s.cpu?.temp, 35, th.cpu ?? 85);
+  if (k === "ram") return span(s.ram?.load, 0, 100);
+  if (k === "disk") { const d = (s.disks || []).find((x) => x.mount?.startsWith(holo.arg || "C:")) || s.disks?.[0]; return span(d?.active, 0, 100); }
+  if (k === "net") return span(Math.log10(1 + ((s.net?.down || 0) + (s.net?.up || 0)) / 125000), 0, 3);
+  return 0;
+}
+
 // -= Turns per second for each group, and the heat, from the newest reading =-
 function holoLive(s) {
   const r = holo.rate, k = holo.kind, tw = cfg.temp_warn || {}, th = cfg.temp_hot || {};
@@ -367,7 +394,7 @@ function holoShow(cv, kind, arg, info) {
     const fresh = cv.hidden || !holo.on;
     cv.hidden = false;
     holo.on = true;
-    if (fresh) requestAnimationFrame((t) => holoFrame(t));
+    if (fresh) { holo.snap = true; requestAnimationFrame((t) => holoFrame(t)); }
   } catch (err) {
     holo.failed = true;
     cv.hidden = true;
@@ -410,12 +437,23 @@ function holoFrame(t) {
   gl.uniform1fv(L.uSpin, holo.spin);
   gl.uniform1fv(L.uAxis, holo.axis);
   gl.uniform3fv(L.uCenter, holo.center);
-  gl.uniform3fv(L.uColor, holoRgb("--text"));
-  gl.uniform3fv(L.uHotColor, holoRgb("--hot"));
-  gl.uniform1f(L.uHeat, heat);
+  if (cfg.holo_heat !== false) {
+    const warm = holoWarmth(lastStats);
+    holo.temp = holo.snap ? warm : holo.temp + (warm - holo.temp) * (1 - Math.exp(-dt / 0.8));
+    holo.snap = false;
+    holo.tint = holoRamp(holo.temp);
+    gl.uniform3fv(L.uColor, holo.tint);
+    gl.uniform3fv(L.uHotColor, holoRamp(holo.temp + 0.25));
+    gl.uniform1f(L.uHeat, 1);
+  } else {
+    holo.tint = null;
+    gl.uniform3fv(L.uColor, holoRgb("--text"));
+    gl.uniform3fv(L.uHotColor, holoRgb("--hot"));
+    gl.uniform1f(L.uHeat, heat);
+  }
   gl.drawArrays(gl.POINTS, 0, holo.count);
   holo.frames++;
 }
 
 // -= Numbers for the screenshot check =-
-const holoStats = () => ({ on: holo.on, failed: holo.failed, points: holo.count, frames: holo.frames, kind: holo.kind });
+const holoStats = () => ({ on: holo.on, failed: holo.failed, points: holo.count, frames: holo.frames, kind: holo.kind, warmth: holo.temp, tint: holo.tint });

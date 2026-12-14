@@ -170,3 +170,153 @@ function drawSmoke(t) {
   ctx.globalCompositeOperation = "source-over";
   fx.drawn = true;
 }
+
+
+// --== LIQUID RAM ==--
+
+const liquid = { cv: null, ctx: null, level: 0, vel: 0, goal: -1, tilt: 0, swing: 0, bubbles: [], last: 0, on: false };
+
+// -= Canvas behind the RAM panel's text =-
+function liquidCanvas() {
+  if (liquid.cv) return liquid.cv;
+  const panel = $(".p-ram");
+  if (!panel) return null;
+  const cv = document.createElement("canvas");
+  cv.className = "liquid";
+  panel.prepend(cv);
+  liquid.cv = cv;
+  liquid.ctx = cv.getContext("2d");
+  return cv;
+}
+
+// -= Hex color as an rgba string =-
+const liquidRgba = (hex, a) => `rgba(${hexRgb(hex)}, ${a})`;
+
+// -= Fill the RAM panel like a tank: the level springs to the load and sloshes when it moves =-
+function drawLiquid(t) {
+  const on = cfg.liquid_ram !== false && !!cfg.anim_fps;
+  const cv = on ? liquidCanvas() : liquid.cv;
+  if (!cv) return;
+  if (!on) { if (liquid.on) { liquid.on = false; cv.hidden = true; liquid.last = 0; } return; }
+  if (!liquid.on) { liquid.on = true; cv.hidden = false; }
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const dt = liquid.last ? Math.min(0.1, (t - liquid.last) / 1000) : 0;
+  liquid.last = t;
+  const goal = Math.max(0, Math.min(1, (lastStats?.ram?.load || 0) / 100));
+  if (liquid.goal < 0) liquid.level = goal;
+  else if (Math.abs(goal - liquid.goal) > 0.001) liquid.swing += (goal - liquid.goal) * 9;
+  liquid.goal = goal;
+  liquid.vel += (goal - liquid.level) * 14 * dt;
+  liquid.vel *= Math.exp(-dt * 5);
+  liquid.level += liquid.vel * dt;
+  liquid.swing += (-liquid.tilt * 30 - liquid.swing * 1.6) * dt;
+  liquid.tilt += liquid.swing * dt;
+  liquid.tilt = Math.max(-0.12, Math.min(0.12, liquid.tilt));
+  const s = t / 1000, top = h - h * liquid.level, amp = 3 + Math.min(10, Math.abs(liquid.swing) * 40 + Math.abs(liquid.vel) * 60);
+  const surf = (x) => top + amp * Math.sin(x / 38 + s * 1.6) + amp * 0.45 * Math.sin(x / 13 - s * 2.3) + liquid.tilt * (x - w / 2);
+  const ctx = liquid.ctx, ok = color("--ok");
+  ctx.clearRect(0, 0, w, h);
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  for (let x = 0; x <= w; x += 6) ctx.lineTo(x, surf(x));
+  ctx.lineTo(w, h);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, top - 20, 0, h);
+  g.addColorStop(0, liquidRgba(ok, 0.13));
+  g.addColorStop(1, liquidRgba(ok, 0.26));
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.beginPath();
+  for (let x = 0; x <= w; x += 6) x ? ctx.lineTo(x, surf(x)) : ctx.moveTo(x, surf(x));
+  ctx.strokeStyle = liquidRgba(ok, 0.8);
+  ctx.lineWidth = 2.5;
+  ctx.shadowColor = liquidRgba(ok, 0.9);
+  ctx.shadowBlur = 10;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  const want = Math.round(4 + liquid.level * 14);
+  if (liquid.bubbles.length < want && Math.random() < dt * 6) liquid.bubbles.push({ x: Math.random() * w, y: h + 6, r: 2 + Math.random() * 4, v: 30 + Math.random() * 50, p: Math.random() * 6.3 });
+  ctx.strokeStyle = liquidRgba(ok, 0.45);
+  ctx.lineWidth = 1.5;
+  liquid.bubbles = liquid.bubbles.filter((b) => {
+    b.y -= b.v * dt;
+    b.p += dt * 3;
+    const x = b.x + Math.sin(b.p) * 4;
+    if (b.y < surf(x) + b.r) return false;
+    ctx.beginPath();
+    ctx.arc(x, b.y, b.r, 0, Math.PI * 2);
+    ctx.stroke();
+    return true;
+  });
+}
+
+
+// --== WARP STARS ==--
+
+const WARP_STYLES = {
+  soft: { n: 260, streak: 0.05, bright: 0.55, inner: 0, dot: false },
+  dust: { n: 520, streak: 0, bright: 0.6, inner: 0, dot: true },
+  edge: { n: 320, streak: 0.07, bright: 0.6, inner: 0.42, dot: false },
+};
+const warp = { cv: null, ctx: null, stars: [], speed: 0, last: 0, on: false, style: "" };
+
+// -= Canvas behind the whole screen =-
+function warpCanvas() {
+  if (warp.cv) return warp.cv;
+  const cv = document.createElement("canvas");
+  cv.id = "warp";
+  document.body.insertBefore(cv, $("#screen"));
+  warp.cv = cv;
+  warp.ctx = cv.getContext("2d");
+  return cv;
+}
+
+// -= A star somewhere in the tunnel, far away unless spread =-
+const warpStar = (spread) => ({ x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 2, z: spread ? 0.05 + Math.random() * 0.95 : 1 });
+
+// -= Stars streaming out from the middle, faster with higher FPS =-
+function drawWarp(t) {
+  const on = cfg.warp_stars !== false && !!cfg.anim_fps;
+  const cv = on ? warpCanvas() : warp.cv;
+  if (!cv) return;
+  if (!on) { if (warp.on) { warp.on = false; cv.hidden = true; warp.last = 0; document.body.classList.remove("warp"); } return; }
+  if (!warp.on) { warp.on = true; cv.hidden = false; document.body.classList.add("warp"); }
+  const st = WARP_STYLES[cfg.warp_style] || WARP_STYLES.dust;
+  if (warp.style !== cfg.warp_style) { warp.style = cfg.warp_style; warp.stars = Array.from({ length: st.n }, () => warpStar(true)); }
+  const w = innerWidth, h = innerHeight;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const dt = warp.last ? Math.min(0.1, (t - warp.last) / 1000) : 0;
+  warp.last = t;
+  const f = lastStats?.fps, pace = 0.12 + 0.88 * Math.min(1, (f?.fps || 0) / Math.max(60, f?.hz || 144));
+  warp.speed += (pace - warp.speed) * (1 - Math.exp(-dt / 1.2));
+  const ctx = warp.ctx, cx = w / 2, cy = h / 2, k = Math.min(w, h) * 0.5, rgb = color("--glow-rgb"), edge = st.inner * Math.hypot(cx, cy);
+  ctx.clearRect(0, 0, w, h);
+  ctx.lineCap = "round";
+  for (const s of warp.stars) {
+    const z0 = s.z;
+    s.z -= dt * 0.35 * warp.speed;
+    if (s.z <= 0.03) { Object.assign(s, warpStar(false)); continue; }
+    const px = cx + (s.x / s.z) * k, py = cy + (s.y / s.z) * k;
+    if (px < -20 || px > w + 20 || py < -20 || py > h + 20) { Object.assign(s, warpStar(false)); continue; }
+    const r = Math.hypot(px - cx, py - cy);
+    let a = st.bright * Math.min(1, (1 - s.z) * 1.6) * Math.min(1, r / (k * 0.6));
+    if (edge) a *= Math.max(0, Math.min(1, (r - edge) / (edge * 0.35)));
+    if (a < 0.02) continue;
+    if (st.dot) {
+      ctx.fillStyle = `rgba(${rgb}, ${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 0.8 + (1 - s.z) * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const tail = Math.min(1, z0 + st.streak * (0.4 + warp.speed));
+      ctx.strokeStyle = `rgba(${rgb}, ${a.toFixed(3)})`;
+      ctx.lineWidth = 1 + (1 - s.z) * 1.2;
+      ctx.beginPath();
+      ctx.moveTo(cx + (s.x / tail) * k, cy + (s.y / tail) * k);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+    }
+  }
+}

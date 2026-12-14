@@ -80,10 +80,15 @@ function level(v, warn, hot) {
 
 // -= Set a segmented bar =-
 function setBar(bar, pct, cls = "") {
-  const i = bar.querySelector("i");
-  i.style.width = `${Math.max(0, Math.min(100, pct || 0))}%`;
+  const i = bar.querySelector("i"), v = Math.max(0, Math.min(100, pct || 0));
+  i.style.width = `${v}%`;
   i.className = cls;
+  const tip = tipStrength(v).toFixed(2);
+  if (bar._tip !== tip) { bar._tip = tip; bar.style.setProperty("--tip", tip); }
 }
+
+// -= How hard the lit tip glows: nothing up to half, full at 100 =-
+const tipStrength = (pct) => Math.max(0, Math.min(1, (pct - 50) / 50));
 
 
 // --== GAUGE ==--
@@ -101,6 +106,39 @@ function buildGauge(svg) {
     line.setAttribute("stroke", color("--track"));
     svg.appendChild(line);
   }
+  tipFilter();
+  const tips = document.createElementNS(SVG_NS, "g");
+  tips.setAttribute("class", "tips");
+  tips.setAttribute("filter", "url(#tipblur)");
+  svg.querySelectorAll("line").forEach((l) => { const c = l.cloneNode(); c.setAttribute("stroke", "none"); tips.appendChild(c); });
+  svg.appendChild(tips);
+}
+
+// -= Shared blur that makes the lit tip of a dial glow =-
+function tipFilter() {
+  if (document.getElementById("tipblur")) return;
+  const host = document.createElementNS(SVG_NS, "svg");
+  host.setAttribute("width", "0");
+  host.setAttribute("height", "0");
+  host.style.position = "absolute";
+  host.innerHTML = '<filter id="tipblur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
+  document.body.appendChild(host);
+}
+
+// -= Light the leading lit ticks of a busy dial =-
+function drawTips(panel, lit) {
+  const g = $(".gauge g.tips", panel);
+  if (!g) return;
+  const tip = bloom.on ? tipStrength(panel._gCur) : 0;
+  const k = tip ? Math.max(2, Math.round(lit * 0.22)) : 0;
+  if (k !== panel._tipK || lit !== panel._tipLit) {
+    const on = color("--text"), end = color("--ok");
+    g.querySelectorAll("line").forEach((l, n) => l.setAttribute("stroke", n >= lit - k && n < lit ? (n === lit - 1 ? end : on) : "none"));
+    panel._tipK = k;
+    panel._tipLit = lit;
+  }
+  const o = tip.toFixed(2);
+  if (g._o !== o) { g._o = o; g.style.opacity = o; }
 }
 
 // -= Light ticks for a value =-
@@ -170,6 +208,7 @@ function animGauges() {
       panel._gLit = lit;
       panel._gPk = pk;
     }
+    drawTips(panel, lit);
     setText($(".g-val", panel), fix(panel._gCur));
   }
 }
@@ -977,6 +1016,23 @@ async function poll() {
   setTimeout(poll, cfg.refresh_ms);
 }
 
+// --== NEON BLOOM ==--
+
+const bloom = { on: false };
+
+// -= Turn the tip glow on or off =-
+function bloomSwitch(on) {
+  bloom.on = on;
+  document.body.classList.toggle("bloom", on);
+  for (const panel of gauges) panel._tipK = -1;
+}
+
+// -= Keep the tip glow in step with its setting =-
+function animBloom() {
+  const on = cfg.neon_bloom !== false && !!cfg.anim_fps;
+  if (on !== bloom.on) bloomSwitch(on);
+}
+
 // -= 30 fps motion between readings =-
 function frame(t) {
   requestAnimationFrame(frame);
@@ -992,6 +1048,7 @@ function frame(t) {
   animRolls();
   animTyping();
   driftGrid();
+  animBloom();
   if (typeof detailOpen === "function" && detailOpen()) {
     drawDetailCards();
     if (typeof holoFrame === "function") holoFrame(t);
@@ -1001,6 +1058,8 @@ function frame(t) {
     drawFlow(t);
     blinkLeds();
     if (typeof drawSmoke === "function") drawSmoke(t);
+    if (typeof drawLiquid === "function") drawLiquid(t);
+    if (typeof drawWarp === "function") drawWarp(t);
   }
 }
 
@@ -1096,6 +1155,7 @@ function onSetupClick() {
 function applyCfg() {
   document.body.classList.toggle("no-kinds", cfg.kind_symbols === false);
   document.body.classList.toggle("no-pop", cfg.pop_open === false || !cfg.anim_fps);
+  if (bloom.on && (cfg.neon_bloom === false || !cfg.anim_fps)) bloomSwitch(false);
   setTheme(new URLSearchParams(location.search).get("theme") || cfg.theme, cfg.theme_main, cfg.theme_accent);
   if (cfg.fill_window !== applyCfg.fill) { applyCfg.fill = cfg.fill_window; fit(); }
   if (cfg.detail_range && cfg.detail_range !== applyCfg.range) detailRange = applyCfg.range = cfg.detail_range;

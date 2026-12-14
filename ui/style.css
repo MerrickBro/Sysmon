@@ -521,6 +521,25 @@ body:not(.no-pop) #d-specs.closing :is(.sp-panel, .sp-box) { animation: popClose
 .disk-sub .lbl.led.on { color: var(--ok); text-shadow: 0 0 8px var(--ok); }
 .typing::after { content: "_"; color: var(--ok); }
 
+/* --== LIQUID RAM ==-- */
+.p-ram canvas.liquid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.p-ram > :not(canvas) { position: relative; z-index: 1; }
+
+/* --== WARP STARS ==-- */
+#warp { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 0; }
+body.warp .panel { background: rgba(var(--panel-rgb), 0.74); }
+
+/* --== NEON BLOOM ==-- */
+@property --tip { syntax: "<number>"; inherits: true; initial-value: 0; }
+body.bloom .bar { transition: --tip 0.6s ease; }
+body.bloom .bar i::after {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 22%;
+  background: inherit; background-size: calc(100% / 0.22) 100%; background-position: right;
+  opacity: var(--tip); filter: brightness(1.35) drop-shadow(0 0 5px var(--c)) drop-shadow(0 0 11px var(--c));
+}
+.gauge g.tips { pointer-events: none; transition: opacity 0.4s; }
+body:not(.bloom) .gauge g.tips { display: none; }
+
 /* --== SCANLINES ==-- */
 #scan {
   position: fixed; inset: 0; pointer-events: none; z-index: 20;

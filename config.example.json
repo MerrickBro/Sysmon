@@ -85,5 +85,10 @@
   "show_throttle": true,
   "show_specs": true,
   "hologram": true,
+  "holo_heat": true,
+  "neon_bloom": true,
+  "liquid_ram": true,
+  "warp_stars": true,
+  "warp_style": "dust",
   "show_frozen": true
 }

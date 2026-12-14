@@ -99,6 +99,10 @@ with sync_playwright() as pw:
             raise SystemExit(f"> {kind.upper()} SIDE TILES MISSING {side}")
         print(f"> CHECK {kind.upper()} SIDE SHOWS {side[0]} WITH {' / '.join(side[1])}")
         print(f"> CHECK {kind.upper()} HOLOGRAM DRAWS {hs['points']} POINTS, {hs['frames']} FRAMES SO FAR")
+        if kind in ("gpu", "cpu"):
+            if not hs["tint"] or hs["warmth"] <= 0.01:
+                raise SystemExit(f"> {kind.upper()} HOLOGRAM COLOR DOES NOT FOLLOW TEMP {hs}")
+            print(f"> CHECK {kind.upper()} HOLOGRAM WARMTH {hs['warmth']:.2f} COLOR {[round(v, 2) for v in hs['tint']]}")
         heads = page.eval_on_selector_all("#sp-body h4", "hs => hs.map((h) => h.textContent)")
         if want not in heads:
             raise SystemExit(f"> {kind.upper()} SPECS HAVE NO {want} SECTION {heads}")
@@ -186,6 +190,37 @@ with sync_playwright() as pw:
     if after[0] or after[1] < 1 or after[2]:
         raise SystemExit(f"> START SEQUENCE DID NOT SETTLE {after}")
     print(f"> CHECK {started[0]} PANELS POWERED ON AND THE DIALS SWEPT")
+    page.wait_for_function("document.body.classList.contains('bloom') && +document.querySelector('#gpu .gauge g.tips').style.opacity > 0.05", timeout=10000, polling=200)
+    glow = page.evaluate("['#cpu', '#gpu'].map((s) => { const p = document.querySelector(s), g = p.querySelector('.gauge g.tips'); return [Math.round(p._gCur), +g.style.opacity, [...g.querySelectorAll('line')].filter((l) => l.getAttribute('stroke') !== 'none').length]; })")
+    bars = page.evaluate("[...document.querySelectorAll('.bar')].filter((b) => b.offsetParent).map((b) => [parseFloat(b.querySelector('i').style.width) || 0, +getComputedStyle(b).getPropertyValue('--tip'), +(b._tip || 0)])")
+    page.screenshot(path=str(OUT / "neon-bloom.png"))
+    print(f"> CHECK TIP GLOW DIALS [LOAD, GLOW, LIT TIPS] {glow}")
+    for load, strength, tips in glow:
+        if 50 < load < 56:
+            continue
+        if (load > 53) != (strength > 0.05) or (strength > 0.05 and not 2 <= tips <= 14):
+            raise SystemExit(f"> DIAL TIP GLOW DOES NOT FOLLOW LOAD {glow}")
+    wrong = [b for b in bars if (b[0] <= 50 and b[2] > 0) or (b[0] >= 52 and b[2] == 0)]
+    if wrong or not any(b[1] > 0.05 for b in bars):
+        raise SystemExit(f"> BAR TIP GLOW DOES NOT FOLLOW THE BAR {wrong or bars}")
+    print(f"> CHECK {sum(b[1] > 0.05 for b in bars)} OF {len(bars)} BARS GLOW AT THE TIP, NONE UNDER HALF")
+    page.evaluate("cfg.neon_bloom = false; applyCfg()")
+    page.wait_for_timeout(300)
+    off = page.evaluate("[document.body.classList.contains('bloom'), getComputedStyle(document.querySelector('#gpu .gauge g.tips')).display, getComputedStyle(document.querySelector('.bar i'), '::after').content]")
+    if off[0] or off[1] != "none" or off[2] not in ("none", "normal"):
+        raise SystemExit(f"> NEON BLOOM STAYED ON AFTER SWITCHING IT OFF {off}")
+    page.evaluate("cfg.neon_bloom = true; applyCfg()")
+    print("> CHECK NEON BLOOM SWITCHES OFF")
+    tank = page.evaluate("[!!liquid.cv && !liquid.cv.hidden, liquid.cv?.width || 0, +liquid.level.toFixed(3), lastStats.ram.load / 100, liquid.bubbles.length]")
+    if not tank[0] or tank[1] < 100 or abs(tank[2] - tank[3]) > 0.08:
+        raise SystemExit(f"> LIQUID RAM NOT FILLING TO THE LOAD {tank}")
+    page.screenshot(path=str(OUT / "liquid-ram.png"), clip={"x": 0, "y": 700, "width": 960, "height": 380})
+    stars = page.evaluate("[!!warp.cv && !warp.cv.hidden, warp.stars.length, +warp.speed.toFixed(2), document.body.classList.contains('warp'), getComputedStyle(document.querySelector('#cpu')).backgroundColor]")
+    if not stars[0] or stars[1] < 100 or not stars[3] or "0.74" not in stars[4]:
+        raise SystemExit(f"> WARP STARS NOT RUNNING {stars}")
+    page.screenshot(path=str(OUT / "warp-stars.png"))
+    print(f"> CHECK WARP STARS {stars[1]} STARS AT SPEED {stars[2]}, PANELS {stars[4]}")
+    print(f"> CHECK LIQUID RAM LEVEL {tank[2]} FOR LOAD {tank[3]:.2f}, {tank[4]} BUBBLES")
     if page.evaluate("typeof document.startViewTransition") != "function":
         raise SystemExit("> NO VIEW TRANSITIONS, THEME FADE WOULD NOT RUN")
     page.evaluate("setTheme('amber')")
