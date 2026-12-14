@@ -1,0 +1,85 @@
+name: Before and after shots
+
+on:
+  pull_request:
+    paths: ["monitor.py", "parts/**", "ui/**", "tools/shots.py", "tools/compare.py", ".github/workflows/shots.yml"]
+  workflow_dispatch:
+    inputs:
+      before:
+        description: "Ref for the before shots (blank = latest release)"
+        required: false
+      after:
+        description: "Ref for the after shots (blank = this branch)"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shots-branch
+  cancel-in-progress: false
+
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.after || github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install
+        run: python -m pip install -r requirements.txt playwright pillow
+
+      - name: Pick refs
+        id: refs
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $before = "${{ inputs.before || github.event.pull_request.base.sha }}"
+          if (-not $before) { $before = gh release view --repo ${{ github.repository }} --json tagName -q .tagName }
+          $label = gh release view --repo ${{ github.repository }} --json tagName -q .tagName
+          if ("${{ github.event_name }}" -eq "pull_request") { $folder = "pr-${{ github.event.pull_request.number }}" } else { $folder = "run-${{ github.run_number }}" }
+          "before=$before" >> $env:GITHUB_OUTPUT
+          "label=BEFORE $label" >> $env:GITHUB_OUTPUT
+          "folder=$folder" >> $env:GITHUB_OUTPUT
+          git worktree add ../before $before
+
+      - name: Shots
+        shell: pwsh
+        run: |
+          $root = (Get-Location).Path
+          foreach ($side in @(@{ dir = "..\before"; out = "shots\before" }, @{ dir = "."; out = "shots\after" })) {
+            $server = Start-Process python -ArgumentList "monitor.py", "--demo", "--server", "--no-admin" -WorkingDirectory $side.dir -PassThru
+            try { python tools/shots.py $side.out } finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+            Start-Sleep -Seconds 2
+          }
+          python tools/compare.py shots\before shots\after shots\compare "${{ steps.refs.outputs.label }}" "AFTER ${{ github.head_ref || inputs.after || github.ref_name }}"
+
+      - name: Push to the shots branch
+        shell: pwsh
+        run: |
+          $folder = "${{ steps.refs.outputs.folder }}"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          $url = "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git clone --depth 1 --branch shots $url ..\shotsrepo 2>$null
+          if ($LASTEXITCODE -ne 0) { git init ..\shotsrepo; git -C ..\shotsrepo checkout -b shots }
+          Remove-Item -Recurse -Force "..\shotsrepo\$folder" -ErrorAction SilentlyContinue
+          Copy-Item -Recurse shots\compare "..\shotsrepo\$folder"
+          $keep = Get-ChildItem ..\shotsrepo -Directory | Where-Object { $_.Name -ne ".git" } | Sort-Object { [int]($_.Name -replace '\D', '') } -Descending | Select-Object -Skip 12
+          $keep | ForEach-Object { Remove-Item -Recurse -Force $_.FullName }
+          Push-Location ..\shotsrepo
+          git checkout --orphan fresh
+          git add -A
+          git commit -q -m "Shots for $folder"
+          git push -f $url fresh:shots
+          Pop-Location
