@@ -10,6 +10,11 @@ Windows system monitor: Python backend (`monitor.py` + `parts/`) serving a web U
 - Two feature PRs at once conflict on `VERSION`. Merge one, then rebase the next onto `main` and keep the higher number.
 - Changes outside the build paths (`tools/`, `tests/`, `CLAUDE.md`, `previews/`) do not trigger a release.
 
+## Before proposing a feature
+
+- Read the setting rows in `ui/settings.js` (MOTION and DISPLAY list every visual effect) and `README.md` first. Scanlines, glow, heat haze, packet flow, grid drift, fan spin, drive lights, smoke and sparks already exist.
+- Show visual ideas as mockups for the owner to pick before building.
+
 ## Code style
 
 - Section headers `# --== NAME ==--` (JS/CSS `// --== NAME ==--`, `/* --== NAME ==-- */`), and one-line `# -= What it does =-` above each function.
@@ -26,4 +31,5 @@ A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in
 - `python tools/check.py` runs every test that works off Windows, plus a syntax check of the UI scripts.
 - `python monitor.py --demo --server --no-admin` serves fake data at http://127.0.0.1:8790/ on any OS (add `?noboot`, `?theme=amber`).
 - CI (`.github/workflows/build.yml`) runs the Windows-only tests, builds the exe and installer, and on pull requests saves screenshots of demo mode as the `previews` artifact. Check those before merging a visual change.
+- `.github/workflows/shots.yml` runs on every app pull request: it shoots nine views of demo mode from `main` (before) and the branch (after) and pushes labelled before/after JPEGs to the `shots` branch under `pr-<number>/`. Read them with `git fetch origin shots:refs/remotes/origin/shots` and send the ones that changed with each tested change.
 - Add each new test file to `build.yml` and to `TESTS` in `tools/check.py`.
