@@ -38,10 +38,14 @@ def wait_server(limit=60):
     raise SystemExit("> DEMO SERVER NEVER ANSWERED")
 
 
-# -= Open the app, reloading if the stylesheet came back empty =-
+# -= Open the app, reloading until stats and the stylesheet arrive =-
 def open_app(page, tries=3):
     for _ in range(tries):
         page.goto(f"{URL}?noboot&theme=blue")
+        try:
+            page.wait_for_function("typeof lastStats !== 'undefined' && lastStats", timeout=20000, polling=200)
+        except Exception:
+            continue
         page.wait_for_timeout(6000)
         if page.evaluate("getComputedStyle(document.body).overflow") == "hidden":
             return True
