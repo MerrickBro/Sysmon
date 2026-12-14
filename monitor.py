@@ -2662,6 +2662,7 @@ def main():
     STATE["specs"].start()
     threading.Thread(target=collector.loop, daemon=True).start()
 
+    ThreadingHTTPServer.request_queue_size = 64
     server = ThreadingHTTPServer(("127.0.0.1", CFG["port"]), Handler)
     server.handle_error = lambda req, addr: None if isinstance(sys.exc_info()[1], ConnectionError) else log(f"HTTP ERROR: {traceback.format_exc().rstrip()}")
     threading.Thread(target=server.serve_forever, daemon=True).start()
