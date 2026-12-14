@@ -63,11 +63,12 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - `move.bat`: same, from a script or a Stream Deck button.
 - `I`: show which display it is on. Inside a part pop-out it opens that part's specs instead.
 - `V`: versions pop-out (also a click on the version in the title bar). Lists every release with its changes. `[ SWITCH ]` installs that build and restarts; it shows for v2.11.0 and newer, since those can switch back. Switching to an older build pauses `auto_update` until you switch to the newest or press the update tag.
-- `S`: settings screen (also `[ S ] SETTINGS` in the title bar or Settings in the tray menu). Changes are saved to `config.json`; ones marked `*` apply after **SAVE + RESTART**.
+- `S`: settings screen (also the gear symbol in the title bar or Settings in the tray menu). Changes are saved to `config.json`; ones marked `*` apply after **SAVE + RESTART**.
 - `Esc`: close (the specs pop-out first, then the part pop-out).
 
 ## --== Panels ==--
 
+- Title bar: settings, alerts and Parsec are symbols (gear, warning sign, two screens). Hover one for its name and key.
 - Color themes: Settings > Display > COLOR THEME picks BLUE (the default), AMBER, GREEN, WHITE, RED, PURPLE, PINK, CYAN or CUSTOM. The screen changes as you pick, and CANCEL puts it back. Saving keeps it, graphs and pop-outs included, without a restart.
 - Custom theme: pick a MAIN COLOR and an ACCENT COLOR under the theme row and Sysmon builds the rest of the palette (panels, frames, dim text, glow) from them. Very dark picks are lifted so text stays readable, and warning colors move away from your main color so they still stand out.
 - Scroll bars: thin square bars in the theme color, matching the Discord terminal theme; they brighten when you hover the list.
@@ -101,10 +102,10 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
   - FPS: the graphics card and the main display's resolution and refresh rate.
 - A drive popout shows that drive's health from LHM's SMART data: life left, temperature, power-on hours, power cycles and total data written / read. Drives are matched to letters by physical drive number.
 - Popout graphs can show the last 1, 10 or 30 minutes, 1, 6, 12 or 24 hours, or 7 days: press `R` or click the range in the header. They open on 1M, and a range you pick stays until Sysmon restarts. Sysmon keeps 5-second averages for an hour, 30-second averages for a day and 5-minute averages for a week in `history.json` (saved every 5 minutes and on exit). After a restart the 1M and 10M graphs fill in from that history, and time when Sysmon was closed shows as a faint dotted line.
-- Press `A` or click `[ A ] ALERTS` (or the red alert tag) for the alert log: every time CPU/GPU temp, RAM, a full drive or throttling crossed its limit, with the peak, how long it lasted and what was running. Kept in `history.json`, last 300 events.
+- Press `A` or click the warning symbol in the title bar (or the red alert tag) for the alert log: every time CPU/GPU temp, RAM, a full drive or throttling crossed its limit, with the peak, how long it lasted and what was running. Kept in `history.json`, last 300 events.
 - OBS: turn on OBS's WebSocket server (Tools > WebSocket Server Settings), then put its password in Settings > Sources. While OBS is open, the clock panel swaps BOARD/TEMP for LIVE/REC time, frames LAGGED from rendering (R) and encoding (E), and network DROPPED frames. Counts are since going live or recording, otherwise since OBS started; they turn amber at 0.5% and pink at 2%. Click them for graphs, bitrate, congestion and OBS CPU.
 - Motion: drive R/W labels flicker like HDD lights with real reads and writes, fan icons spin in step with their RPM (scaled so it reads), a soft cursor sweeps the main graphs, and a faint grid over the screen drifts faster and brightens with CPU/GPU load.
-- Parsec: press `P` or click `[ P ] PARSEC`, log in once (the password goes straight to Parsec and is not saved; only the session is kept in `parsec_session.json`, which is gitignored). Put the names to watch in Settings > Sources > PARSEC WATCH (`name` or `name#id`; saved only in your local `config.json`). Every 30 s Sysmon reads the computers shared with you; when a watched person's computer is online the header shows `[ P ] NAME ON` and a toast pops up. This uses Parsec's unofficial API, so it may break if Parsec changes it.
+- Parsec: press `P` or click the two-screens symbol in the title bar, log in once (the password goes straight to Parsec and is not saved; only the session is kept in `parsec_session.json`, which is gitignored). Put the names to watch in Settings > Sources > PARSEC WATCH (`name` or `name#id`; saved only in your local `config.json`). Every 30 s Sysmon reads the computers shared with you; when a watched person's computer is online the symbol lights up with `NAME ON` beside it and a toast pops up. This uses Parsec's unofficial API, so it may break if Parsec changes it.
 - A panel pulses red and the title bar shows `[ ALERT ]` when it passes a limit in `alerts`: CPU 90°C, GPU 85°C, RAM 90%, a drive 97% full.
 
 ## --== PROCS ==--

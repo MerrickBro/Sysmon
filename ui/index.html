@@ -7,15 +7,20 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg id="icons" width="0" height="0" aria-hidden="true"><defs>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3L2 20.5h20L12 3z"/><path d="M12 10v4.5M12 17.4v.2"/></symbol>
+<symbol id="i-remote" viewBox="0 0 24 24"><rect x="2" y="3.5" width="12.5" height="9.5" rx="1"/><rect x="9.5" y="11" width="12.5" height="9.5" rx="1"/></symbol>
+</defs></svg>
 <div id="boot"><pre id="boot-text"></pre><div id="boot-bar"><span></span></div></div>
 
 <main id="screen">
   <header class="titlebar">
     <span class="prompt">&gt; MERRICKBRO</span><span class="dim">//</span><span>SYSMON</span>
     <span id="ver" class="dim"></span>
-    <span id="set-btn" class="dim">[ S ] SETTINGS</span>
-    <span id="alert-btn" class="dim">[ A ] ALERTS</span>
-    <span id="parsec-btn" class="dim">[ P ] PARSEC</span>
+    <span id="set-btn" class="tb-ic dim" data-tip="SETTINGS (S)" aria-label="Settings"><svg><use href="#i-gear"/></svg></span>
+    <span id="alert-btn" class="tb-ic dim" data-tip="ALERTS (A)" aria-label="Alerts"><svg><use href="#i-alert"/></svg></span>
+    <span id="parsec-btn" class="tb-ic dim" data-tip="PARSEC (P)" aria-label="Parsec"><svg><use href="#i-remote"/></svg><b class="tb-txt"></b></span>
     <span class="spacer"></span>
     <span id="update" class="tag update"></span>
     <span id="setup" class="tag setup"></span>

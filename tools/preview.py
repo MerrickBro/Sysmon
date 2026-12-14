@@ -41,6 +41,21 @@ with sync_playwright() as pw:
     page = browser.new_page(viewport={"width": 1920, "height": 1080})
     page.goto(f"{URL}?noboot")
     page.wait_for_timeout(8000)
+    for sel, want in (("#set-btn", "SETTINGS (S)"), ("#alert-btn", "ALERTS (A)"), ("#parsec-btn", "PARSEC")):
+        page.hover(sel)
+        page.wait_for_timeout(600)
+        tip = page.evaluate(f"(() => {{ const st = getComputedStyle(document.querySelector('{sel}'), '::after'); return [st.content, st.opacity]; }})()")
+        if want not in tip[0] or float(tip[1]) < 0.9:
+            raise SystemExit(f"> {sel} HOVER NAME MISSING {tip}")
+        if sel == "#alert-btn":
+            page.screenshot(path=str(OUT / "titlebar-hover.png"), clip={"x": 0, "y": 0, "width": 1100, "height": 120})
+        print(f"> CHECK {sel} SHOWS {tip[0]} ON HOVER")
+    page.mouse.move(960, 600)
+    page.wait_for_timeout(300)
+    wide = page.evaluate("[...document.querySelectorAll('.tb-ic')].map((e) => Math.round(e.getBoundingClientRect().width))")
+    if any(w > 60 for w in wide[:2]):
+        raise SystemExit(f"> TITLE BAR SYMBOLS TOO WIDE {wide}")
+    print(f"> CHECK TITLE BAR SYMBOLS ARE {wide} PX WIDE")
     page.click("#cpu")
     page.wait_for_timeout(2500)
     page.screenshot(path=str(OUT / "pop-cpu-first-open.png"))
