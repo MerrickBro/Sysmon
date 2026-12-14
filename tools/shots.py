@@ -38,6 +38,16 @@ def wait_server(limit=60):
     raise SystemExit("> DEMO SERVER NEVER ANSWERED")
 
 
+# -= Open the app, reloading if the stylesheet came back empty =-
+def open_app(page, tries=3):
+    for _ in range(tries):
+        page.goto(f"{URL}?noboot&theme=blue")
+        page.wait_for_timeout(6000)
+        if page.evaluate("[...document.styleSheets].some((s) => s.cssRules.length > 0)"):
+            return True
+    return False
+
+
 # --== SHOTS ==--
 
 wait_server()
@@ -46,8 +56,8 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="msedge", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     for name, js in VIEWS:
         page = browser.new_page(viewport={"width": 1920, "height": 1080})
-        page.goto(f"{URL}?noboot&theme=blue")
-        page.wait_for_timeout(6000)
+        if not open_app(page):
+            raise SystemExit(f"> STYLESHEET NEVER LOADED FOR {name}")
         if js:
             try:
                 page.evaluate(js)
