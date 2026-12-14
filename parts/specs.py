@@ -147,12 +147,24 @@ def pick_gpu(cards, live):
     return (match or real or [None])[0]
 
 
+# -= A titled block of label/value rows, empty rows dropped =-
+def block(title, rows):
+    rows = [r for r in rows if r and r[1]]
+    return {"title": title, "rows": rows} if rows else None
+
+
+# -= A titled table, empty when it has no rows =-
+def grid(title, head, rows):
+    return {"title": title, "head": head, "table": [[c or "-" for c in r] for r in rows]} if rows else None
+
+
 # --== SHAPE ==--
 
 # -= Turn the raw CIM answers into label/value rows for each pop-out =-
 def shape(raw, gpu_name=None, fs=None, nic_stats=None):
     fs, nic_stats = fs or {}, nic_stats or {}
     out = {"ready": True, "cpu": [], "board": [], "gpu": [], "display": [], "ram": [], "sticks": [], "disk": {}, "net": {}}
+    pages = {"cpu": [], "gpu": [], "ram": [], "fps": [], "disk": {}, "net": {}}
 
     cpu = (as_list(raw.get("cpu")) or [{}])[0]
     cores, threads = whole(cpu.get("NumberOfCores")), whole(cpu.get("NumberOfLogicalProcessors"))
@@ -215,13 +227,17 @@ def shape(raw, gpu_name=None, fs=None, nic_stats=None):
         mv = whole(first.get("ConfiguredVoltage"))
         if mv:
             out["ram"].append(["VOLTAGE", f"{mv / 1000:.2f} V"])
+    stick_rows = []
     for x in sticks:
         slot = clean(x.get("DeviceLocator")) or clean(x.get("BankLabel")) or "SLOT"
         bits = [sold(whole(x.get("Capacity")), binary=True), ram_maker(x.get("Manufacturer")), clean(x.get("PartNumber"))]
         out["sticks"].append([slot.upper().replace("_", " "), " // ".join(b for b in bits if b)])
+        now, rated = whole(x.get("ConfiguredClockSpeed")), whole(x.get("Speed"))
+        stick_rows.append([slot.upper().replace("_", " "), bits[0], bits[1], (bits[2] or "").upper() or None, f"{now or rated} MT/s" if now or rated else None])
 
     disks = {str(d.get("DeviceId")): d for d in as_list(raw.get("disk"))}
     parts = [(str(p.get("Letter") or "").upper()[:1], str(p.get("DiskNumber"))) for p in as_list(raw.get("part"))]
+    drive_rows = []
     for letter, num in parts:
         d = disks.get(num)
         if not re.fullmatch(r"[A-Z]", letter) or not d:
@@ -246,8 +262,10 @@ def shape(raw, gpu_name=None, fs=None, nic_stats=None):
         if mates:
             rows.append(["SAME DRIVE", " ".join(mates)])
         out["disk"][f"{letter}:"] = rows
+        drive_rows.append([f"{letter}:", clean(d.get("FriendlyName")) and clean(d["FriendlyName"]).upper(), " ".join(x for x in (bus, media) if x) or None, sold(whole(d.get("Size")))])
 
     cfgs = {whole(c.get("Index")): c for c in as_list(raw.get("ipcfg"))}
+    nic_rows = []
     for n in as_list(raw.get("nic")):
         conn = clean(n.get("NetConnectionID"))
         if not conn:
@@ -272,6 +290,27 @@ def shape(raw, gpu_name=None, fs=None, nic_stats=None):
         if c.get("DHCPEnabled") is not None:
             rows.append(["ADDRESS", "AUTOMATIC (DHCP)" if c["DHCPEnabled"] else "FIXED"])
         out["net"][conn] = rows
+        nic_rows.append([conn.upper(), clean(n.get("Name")) and clean(n["Name"]).upper(), speed])
+
+    cpu_name = clean(cpu.get("Name"))
+    pages["cpu"] = [block("PROCESSOR", [["NAME", cpu_name and cpu_name.upper()], *out["cpu"]]),
+                    block("BOARD AND SYSTEM", out["board"])]
+    gpu_name_row = ["NAME", clean(card.get("Name")).upper() if card and clean(card.get("Name")) else None]
+    pages["gpu"] = [block("CARD", [gpu_name_row, *[r for r in out["gpu"] if r[0] != "ALSO FOUND"]]),
+                    block("DISPLAY", out["display"]),
+                    grid("ALL GRAPHICS ADAPTERS", ["NAME", "DRIVER", "DATE"],
+                         [[clean(g.get("Name")) and clean(g["Name"]).upper(), clean(g.get("DriverVersion")), clean(g.get("DriverDate"))] for g in as_list(raw.get("gpu")) if clean(g.get("Name"))])]
+    pages["ram"] = [block("SUMMARY", out["ram"]), grid("STICKS", ["SLOT", "SIZE", "MAKER", "PART", "SPEED"], stick_rows)]
+    pages["fps"] = [block("DISPLAY", [["GRAPHICS", gpu_name_row[1]], *out["display"]])]
+    every_drive = grid("ALL DRIVES", ["LETTER", "MODEL", "TYPE", "SIZE"], drive_rows)
+    for letter, rows in out["disk"].items():
+        pages["disk"][letter] = [block("DRIVE", rows), every_drive]
+    every_nic = grid("ALL ADAPTERS", ["CONNECTION", "ADAPTER", "LINK"], nic_rows)
+    for conn, rows in out["net"].items():
+        link_rows = [r for r in rows if r[0] in ("ADAPTER", "LINK SPEED", "DUPLEX", "MTU")]
+        pages["net"][conn] = [block("ADAPTER", link_rows), block("ADDRESSING", [r for r in rows if r not in link_rows]), every_nic]
+    drop = lambda secs: [x for x in secs if x]
+    out["pages"] = {k: ({n: drop(v) for n, v in p.items()} if isinstance(p, dict) else drop(p)) for k, p in pages.items()}
     return out
 
 

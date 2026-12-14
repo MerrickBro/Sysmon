@@ -269,6 +269,7 @@ const detailOpen = () => !!detailKind;
 
 // -= Open detail for a panel =-
 function openDetail(kind, arg = null) {
+  closeSpecs(true);
   detailKind = [kind, arg];
   verAsk = null;
   procsOrder = [];
@@ -296,6 +297,7 @@ function cycleRange(to) {
 
 // -= Close detail =-
 function closeDetail() {
+  closeSpecs(true);
   detailKind = null;
   shut($("#detail"));
   sizeEpoch++;
@@ -472,8 +474,9 @@ function range(list) {
 
 // --== SPECS ==--
 
-let specCache = null, specAt = 0;
+let specCache = null, specAt = 0, specsUp = false;
 const SPEC_KINDS = ["cpu", "gpu", "ram", "disk", "net", "fps"];
+const SPEC_NAMES = { cpu: "CPU", gpu: "GPU", ram: "RAM", disk: "DRIVE", net: "NETWORK", fps: "DISPLAY" };
 
 // -= Part specs from Windows, read once and kept =-
 async function loadSpecs() {
@@ -484,29 +487,75 @@ async function loadSpecs() {
   } catch {}
 }
 
-// -= Label and value pairs for one pop-out =-
-function specRows(kind, arg, s, sp = specCache || {}) {
-  const vram = s.gpu?.vram_total ? [["VRAM", `${Math.round(s.gpu.vram_total / 1024) || fix(s.gpu.vram_total / 1024, 1)} GB`]] : [];
-  const rows = {
-    cpu: () => [...(sp.cpu || []), ...(sp.board || [])],
-    gpu: () => [...vram, ...(sp.gpu || []), ...(sp.display || [])],
-    ram: () => [...(sp.ram || []), ...(sp.sticks || [])],
-    disk: () => sp.disk?.[arg] || [],
-    net: () => sp.net?.[s.net?.name] || [],
-    fps: () => sp.display || [],
-  }[kind]?.() || [];
-  if (rows.length > (kind === "gpu" ? vram.length : 0) || !SPEC_KINDS.includes(kind)) return rows;
-  if (sp.error) return [...rows, ["SPECS", sp.error]];
-  return sp.ready ? rows : [...rows, ["SPECS", "READING FROM WINDOWS..."]];
+// -= Sections for one part: titled rows or tables =-
+function specPage(kind, arg, s, sp = specCache || {}) {
+  if (!SPEC_KINDS.includes(kind)) return [];
+  const pg = sp.pages || {};
+  const live = { disk: arg, net: s?.net?.name }[kind];
+  let secs = (kind === "disk" || kind === "net" ? pg[kind]?.[live] : pg[kind]) || [];
+  secs = secs.map((x) => ({ ...x, rows: x.rows && [...x.rows], mark: x.table && live ? String(kind === "net" ? live.toUpperCase() : live) : null }));
+  if (kind === "gpu" && s?.gpu?.vram_total) {
+    const vram = ["VRAM", `${Math.round(s.gpu.vram_total / 1024) || fix(s.gpu.vram_total / 1024, 1)} GB`];
+    const card = secs.find((x) => x.title === "CARD");
+    if (card) card.rows.splice(card.rows[0]?.[0] === "NAME" ? 1 : 0, 0, vram);
+    else secs.unshift({ title: "CARD", rows: [vram] });
+  }
+  const real = secs.some((x) => x.title !== "CARD" || x.rows.length > 1) || (kind !== "gpu" && secs.length);
+  if (real) return secs;
+  const why = sp.error || (sp.ready ? "WINDOWS REPORTED NOTHING FOR THIS PART" : "READING FROM WINDOWS...");
+  return [...secs, { title: "SPECS", rows: [["STATUS", why]] }];
 }
 
-// -= Spec strip across the top of a pop-out =-
-function renderSpecs(kind, arg, s) {
-  const box = $("#d-spec");
-  if (!box) return;
-  const rows = cfg.show_specs === false || !s ? [] : specRows(kind, arg, s);
-  const html = rows.map(([k, v]) => `<div title="${esc(v)}"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("");
-  if (box._html !== html) { box.innerHTML = html; box._html = html; sizeEpoch++; }
+// -= One section as HTML =-
+function specSection(x) {
+  if (x.table) {
+    const head = `<tr>${x.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>`;
+    const body = x.table.map((r) => `<tr${x.mark && r[0] === x.mark ? ' class="on"' : ""}>${r.map((c) => `<td title="${esc(c)}">${esc(c)}</td>`).join("")}</tr>`).join("");
+    return `<section><h4>${esc(x.title)}</h4><table>${head}${body}</table></section>`;
+  }
+  const rows = x.rows.map(([k, v]) => `<span>${esc(k)}</span><span title="${esc(v)}">${esc(v)}</span>`).join("");
+  return `<section><h4>${esc(x.title)}</h4><div class="sp-rows">${rows}</div></section>`;
+}
+
+// -= Specs button shows only on part pop-outs =-
+function renderSpecButton(kind) {
+  const btn = $("#d-info");
+  if (btn) btn.hidden = cfg.show_specs === false || !SPEC_KINDS.includes(kind);
+}
+
+// -= Fill the specs pop-out =-
+function renderSpecsPop() {
+  if (!specsUp || !detailKind) return;
+  const [kind, arg] = detailKind;
+  setText($("#sp-title"), `> ${SPEC_NAMES[kind] || ""}${kind === "disk" && arg ? ` ${arg}` : ""} SPECS`);
+  const body = $("#sp-body");
+  const html = specPage(kind, arg, lastStats).map(specSection).join("");
+  if (body._html !== html) { body.innerHTML = html; body._html = html; }
+}
+
+// -= Is the specs pop-out open =-
+const specsOpen = () => specsUp;
+
+// -= Open specs on top of the part pop-out =-
+async function openSpecs() {
+  if (!detailKind || !SPEC_KINDS.includes(detailKind[0]) || cfg.show_specs === false) return;
+  specsUp = true;
+  if (typeof uiLog === "function") uiLog("event", `SPECS ${detailKind[0]}`);
+  $("#detail").classList.add("under");
+  unshut($("#d-specs"));
+  renderSpecsPop();
+  await loadSpecs();
+  renderSpecsPop();
+}
+
+// -= Close specs, back to the part pop-out =-
+function closeSpecs(now = false) {
+  if (!specsUp) return;
+  specsUp = false;
+  $("#detail").classList.remove("under");
+  const box = $("#d-specs");
+  if (now) { box.classList.remove("open", "closing"); return; }
+  shut(box);
 }
 
 // -= Draw the open detail view =-
@@ -520,13 +569,14 @@ async function renderDetail() {
     detailSpec = spec;
     renderDetailProcs(null);
     $("#d-sens").innerHTML = ""; $("#d-sens")._html = "";
-    renderSpecs(kind, arg, null);
+    renderSpecButton(kind);
     return spec.custom ? spec.custom() : renderLog();
   }
   const want = detailKind;
-  await Promise.all([loadHistory(), cfg.show_specs === false ? null : loadSpecs()]);
+  renderSpecButton(kind);
+  await Promise.all([loadHistory(), specsUp ? loadSpecs() : null]);
   if (detailKind !== want) return;
-  renderSpecs(kind, arg, lastStats);
+  renderSpecsPop();
 
   const box = $("#d-grid");
   box.dataset.layout = spec.layout || "";
@@ -805,6 +855,11 @@ function onPanelClick(e) {
 
 $("#screen").addEventListener("click", onPanelClick);
 $("#detail").addEventListener("click", (e) => {
+  if (e.target.closest("#d-specs")) {
+    if (e.target.closest("#sp-close") || !e.target.closest(".sp-panel")) closeSpecs();
+    return;
+  }
+  if (e.target.closest("#d-info")) return openSpecs();
   const rg = e.target.closest("[data-range]");
   if (rg) return cycleRange(rg.dataset.range);
   if (e.target.closest("input, label, button, .p-login")) return;

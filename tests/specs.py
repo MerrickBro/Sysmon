@@ -36,6 +36,17 @@ assert rows(v["disk"]["D:"])["SPINDLE"] == "7200 RPM"
 assert rows(v["net"]["Ethernet"])["LINK SPEED"] == "2.5 Gbps", v["net"]
 assert rows(v["display"])["MAIN DISPLAY"] == "2560 x 1440 @ 240 Hz"
 assert "PARSEC" not in str(v["gpu"]), "virtual adapters stay out of the list"
+pg = v["pages"]
+titles = lambda secs: [x["title"] for x in secs]
+assert titles(pg["cpu"]) == ["PROCESSOR", "BOARD AND SYSTEM"] and pg["cpu"][0]["rows"][0][0] == "NAME", pg["cpu"]
+assert titles(pg["ram"]) == ["SUMMARY", "STICKS"] and pg["ram"][1]["head"] == ["SLOT", "SIZE", "MAKER", "PART", "SPEED"], pg["ram"]
+assert pg["ram"][1]["table"][0] == ["DIMM A2", "16 GB", "G.SKILL", "F4-3800C14-16GTZN", "3800 MT/s"], pg["ram"][1]
+assert titles(pg["gpu"]) == ["CARD", "DISPLAY", "ALL GRAPHICS ADAPTERS"] and len(pg["gpu"][2]["table"]) == 2, pg["gpu"]
+assert pg["gpu"][2]["table"][0][2] == "-", "missing cells show a dash"
+assert titles(pg["disk"]["C:"]) == ["DRIVE", "ALL DRIVES"] and [r[0] for r in pg["disk"]["C:"][1]["table"]] == ["C:", "D:", "E:"]
+assert titles(pg["net"]["Ethernet"]) == ["ADAPTER", "ADDRESSING", "ALL ADAPTERS"], pg["net"]
+assert dict(pg["fps"][0]["rows"])["GRAPHICS"] == "AMD RADEON RX 6900 XT", pg["fps"]
+assert shape({})["pages"]["cpu"] == [] and shape({})["pages"]["disk"] == {}, "empty answers make no sections"
 
 # --== ODD ANSWERS ==--
 

@@ -1288,13 +1288,15 @@ async function onKey(e) {
     if (e.key === "Enter" && e.target.tagName === "INPUT") saveSettings(false);
     return;
   }
-  const label = { s: "#set-btn", a: "#alert-btn", p: "#parsec-btn", v: "#ver" }[e.key.toLowerCase()];
+  const label = { s: "#set-btn", a: "#alert-btn", p: "#parsec-btn", v: "#ver", i: "#d-info" }[e.key.toLowerCase()];
   if (label) pressFlash($(label));
   if (e.key === "s" || e.key === "S") return openSettings();
   if ((e.key === "r" || e.key === "R") && typeof detailOpen === "function" && detailOpen()) return cycleRange();
   if (e.key === "a" || e.key === "A") return openDetail("alerts");
   if (e.key === "p" || e.key === "P") return openDetail("parsec");
   if (e.key === "v" || e.key === "V") return openDetail("versions");
+  if ((e.key === "i" || e.key === "I") && typeof detailOpen === "function" && detailOpen()) return specsOpen() ? closeSpecs() : openSpecs();
+  if (e.key === "Escape" && typeof specsOpen === "function" && specsOpen()) return closeSpecs();
   if (e.key === "Escape" && typeof detailOpen === "function" && detailOpen()) return closeDetail();
   const api = window.pywebview?.api;
   if (!api) return;
