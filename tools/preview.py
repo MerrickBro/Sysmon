@@ -375,6 +375,12 @@ with sync_playwright() as pw:
     if page.evaluate("keysOpen()"):
         raise SystemExit("> ESC DID NOT CLOSE THE KEY LIST")
     print("> CHECK ? OPENS THE KEY LIST AND ESC CLOSES IT")
+    page.keyboard.press("Control+Alt+p")
+    page.keyboard.press("Alt+s")
+    page.wait_for_timeout(600)
+    if page.evaluate("detailOpen() || settingsOpen()"):
+        raise SystemExit("> CTRL+ALT+P OR ALT+S OPENED A PAGE")
+    print("> CHECK CTRL+ALT+P AND ALT+S DO NOT OPEN PARSEC OR SETTINGS")
     page.close()
     print("> PREVIEW quality of life")
     page = browser.new_page(viewport={"width": 1920, "height": 1080})

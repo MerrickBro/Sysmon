@@ -1450,6 +1450,7 @@ async function onKey(e) {
     if (e.key === "Enter" && e.target.tagName === "INPUT") saveSettings(false);
     return;
   }
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
   const label = { s: "#set-btn", a: "#alert-btn", p: "#parsec-btn", v: "#ver", i: "#d-info" }[e.key.toLowerCase()];
   if (label) pressFlash($(label));
   if (e.key === "?") return toggleKeys(true);
