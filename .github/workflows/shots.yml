@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: shots-branch
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   shots:
@@ -52,9 +52,16 @@ jobs:
           "label=BEFORE $label" >> $env:GITHUB_OUTPUT
           "folder=$folder" >> $env:GITHUB_OUTPUT
           git worktree add ../before $before
+          $only = ""
+          $prev = "${{ github.event.action == 'synchronize' && github.event.before || '' }}"
+          if ($prev) { $only = python tools/shots.py --pick $prev HEAD }
+          "only=$only" >> $env:GITHUB_OUTPUT
+          Write-Host "> VIEWS $(if ($only) { $only } else { 'ALL' })"
 
       - name: Shots
         shell: pwsh
+        env:
+          SHOTS_ONLY: ${{ steps.refs.outputs.only }}
         run: |
           $root = (Get-Location).Path
           foreach ($side in @(@{ dir = "..\before"; out = "shots\before" }, @{ dir = "."; out = "shots\after" })) {
@@ -73,8 +80,9 @@ jobs:
           $url = "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           git clone --depth 1 --branch shots $url ..\shotsrepo 2>$null
           if ($LASTEXITCODE -ne 0) { git init ..\shotsrepo; git -C ..\shotsrepo checkout -b shots }
-          Remove-Item -Recurse -Force "..\shotsrepo\$folder" -ErrorAction SilentlyContinue
-          Copy-Item -Recurse shots\compare "..\shotsrepo\$folder"
+          if (-not "${{ steps.refs.outputs.only }}") { Remove-Item -Recurse -Force "..\shotsrepo\$folder" -ErrorAction SilentlyContinue }
+          New-Item -ItemType Directory -Force "..\shotsrepo\$folder" | Out-Null
+          Copy-Item -Force shots\compare\* "..\shotsrepo\$folder"
           $keep = Get-ChildItem ..\shotsrepo -Directory | Where-Object { $_.Name -ne ".git" } | Sort-Object { [int]($_.Name -replace '\D', '') } -Descending | Select-Object -Skip 12
           $keep | ForEach-Object { Remove-Item -Recurse -Force $_.FullName }
           Push-Location ..\shotsrepo

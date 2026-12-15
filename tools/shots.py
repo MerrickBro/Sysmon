@@ -1,3 +1,4 @@
+import os
 import sys
 import time
 import urllib.request
@@ -73,13 +74,55 @@ def open_app(page, tries=3):
     return False
 
 
+# --== PICK ==--
+
+ALL = ("ui/style.css", "ui/app.js", "ui/index.html", "monitor.py", "parts/core.py", "requirements.txt")
+TOUCHES = {
+    "ui/fun.js": ("main", "boot", "snow", "tilt", "crt", "away"),
+    "ui/detail.js": ("pop-", "specs-", "bloat", "graph-hover"),
+    "ui/settings.js": ("settings", "keys"),
+    "parts/bloat.py": ("bloat", "pop-ram"),
+    "parts/programs.py": ("bloat", "pop-", "main"),
+    "parts/hardware.py": ("main", "pop-", "specs-"),
+}
+
+
+# -= Views a change between two commits can alter; both sides use this script, so its own edits only reshoot the views they name =-
+def pick(before, after):
+    import subprocess
+    names = [v[0] for v in VIEWS]
+    try:
+        files = subprocess.run(["git", "diff", "--name-only", before, after], capture_output=True, text=True, check=True).stdout.split()
+        shots = subprocess.run(["git", "diff", "-U0", before, after, "--", "tools/shots.py"], capture_output=True, text=True, check=True).stdout
+    except Exception:
+        return names
+    out = set()
+    for f in files:
+        if f in ALL or (f.startswith(("ui/", "parts/")) and f not in TOUCHES):
+            return names
+        if f == "tools/shots.py":
+            lines = [ln for ln in shots.splitlines() if ln[:1] in "+-" and ln[:3] not in ("+++", "---")]
+            for ln in lines:
+                out.update(n for n in names if f'("{n}"' in ln)
+        out.update(n for n in names for pre in TOUCHES.get(f, ()) if n.startswith(pre))
+    return [n for n in names if n in out] or ["main"]
+
+
+if len(sys.argv) > 3 and sys.argv[1] == "--pick":
+    print(" ".join(pick(sys.argv[2], sys.argv[3])))
+    raise SystemExit
+
+
 # --== SHOTS ==--
 
+ONLY = set(os.environ.get("SHOTS_ONLY", "").split())
 wait_server()
 OUT.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="msedge", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     for name, js, *wait in VIEWS:
+        if ONLY and name not in ONLY:
+            continue
         page = browser.new_page(viewport={"width": 1920, "height": 1080}, permissions=["clipboard-read", "clipboard-write"])
         if js == "BOOT":
             page.goto(f"{URL}?theme=blue")
