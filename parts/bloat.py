@@ -41,7 +41,7 @@ BLOAT = [
      "note": "WORK CHATS TOO", "pkgs": ["MSTeams_8wekyb3d8bbwe", "MicrosoftTeams_8wekyb3d8bbwe"]},
     {"key": "onedrive", "label": "ONEDRIVE", "exes": ["onedrive.exe"],
      "what": "SYNCS FILES TO THE CLOUD", "url": "https://support.microsoft.com/en-US/onedrive/turn-off-disable-or-uninstall-onedrive", "on": False,
-     "note": "SYNCS YOUR FILES", "runs": ["OneDrive"]},
+     "note": "ENDING IT STOPS SYNCING", "runs": ["OneDrive"]},
 ]
 BY_KEY = {b["key"]: b for b in BLOAT}
 BG_PATH = r"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications"

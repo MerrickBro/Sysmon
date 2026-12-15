@@ -39,7 +39,7 @@ VIEWS = [
     ("boot-tube", "document.querySelector('#boot').classList.add('done'); document.body.classList.add('tube'); setTimeout(() => document.body.classList.add('tube-open'), 60)", 260),
     ("snow", "cfg.snow = true; cfg.snow_when = 'always'; setTimeout(() => snow.piles.forEach((p) => p.cols.forEach((_, i, c) => { c[i] = (9 + 5 * Math.sin(i / 4)) * snow.k; })), 400)"),
     ("snow-tilt", "cfg.snow = true; cfg.snow_when = 'always'; cfg.tilt = true; setTimeout(() => snow.piles.forEach((p) => p.cols.forEach((_, i, c) => { c[i] = (9 + 5 * Math.sin(i / 4)) * snow.k; })), 400); setInterval(() => dispatchEvent(new MouseEvent('mousemove', { clientX: 1560, clientY: 260 })), 300)"),
-    ("snow-hover", "cfg.snow = true; cfg.snow_when = 'always'; applyCfg(); setInterval(() => snow.flakes.forEach((f, i) => { if (i < 140) Object.assign(f, { x: 470 + (i * 37) % 270, y: 100 + (i * 13) % 60, r: 2.4, v: 0 }); }), 40)", 2500, "#set-btn"),
+    ("snow-hover", "cfg.snow = true; cfg.snow_when = 'always'; applyCfg(); setInterval(() => snow.flakes.forEach((f, i) => { if (i < 140) Object.assign(f, { x: 470 + (i * 37) % 270, y: 70 + (i * 13) % 45, r: 2.4, v: 0 }); }), 40)", 2500, "#set-btn"),
     ("tilt", "cfg.tilt = true; setInterval(() => dispatchEvent(new MouseEvent('mousemove', { clientX: 1560, clientY: 260 })), 300)"),
     ("crt", "setInterval(() => { if (!cfg.crt_tube) { cfg.crt_tube = true; cfg.crt_strength = 70; applyCfg(); } }, 200)"),
     ("away", "cfg.away_min = 1; away.input = performance.now() - 61000; awayGame = () => false; awaySet(true)"),

@@ -972,7 +972,7 @@ let bloatOpen = false, bloatPick = new Set(), bloatKeep = false, bloatBusy = fal
 function bloatHtml(b) {
   const run = b.running || [], kept = b.kept || [], picked = run.filter((x) => bloatPick.has(x.key));
   const total = picked.reduce((n, x) => n + x.bytes, 0), gameBar = picked.some((x) => x.warn) && bloatKeep;
-  const rows = run.map((x) => `<div class="bl-row${bloatPick.has(x.key) ? " on" : ""}" data-bloat-pick="${x.key}"><span class="bx"></span><span class="n">${x.label}<small>${x.what || ""}</small></span>${x.warn ? `<span class="w">${x.warn}</span>` : x.note ? `<span class="nt">${x.note}</span>` : ""}<span class="c">${bytes(x.bytes)}</span><button class="bl-q" data-bloat-about="${x.key}" title="MICROSOFT'S PAGE ON IT">?</button></div>`).join("");
+  const rows = run.map((x) => `<div class="bl-row${bloatPick.has(x.key) ? " on" : ""}" data-bloat-pick="${x.key}"><span class="bx"></span><span class="n">${x.label}<small>${x.what || ""}${x.warn ? ` // <em class="w">${x.warn}</em>` : x.note ? ` // ${x.note}` : ""}</small></span><span class="c">${bytes(x.bytes)}</span><button class="bl-q" data-bloat-about="${x.key}" title="MICROSOFT'S PAGE ON IT">?</button></div>`).join("");
   const back = kept.map((k) => `<div class="bl-row kept"><span class="n">${k.label}</span>${k.warn ? `<span class="w">${k.warn}</span>` : ""}<button data-bloat-back="${k.key}">LET BACK</button></div>`).join("");
   return `<div class="bl"><div class="bl-h">BYE BYE BLOAT // ${run.length} RUNNING</div>${rows || `<div class="dim">NOTHING FROM THE LIST IS RUNNING</div>`}`
     + (run.length ? `<div class="bl-row bl-keep${bloatKeep ? " on" : ""}" data-bloat-keep><span class="bx"></span><span class="n">KEEP THEM FROM COMING BACK</span></div>`

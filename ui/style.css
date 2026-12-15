@@ -769,7 +769,8 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-procs .bl-go button[data-bloat-go] { color: var(--ok); border-style: solid; border-color: var(--ok); font-size: 17px; padding: 6px 14px; }
 #d-procs .bl-go button:disabled { opacity: 0.4; cursor: default; }
 #d-procs .bl-row .n { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-#d-procs .bl-row .n small { font-size: 14px; color: var(--dim); }
+#d-procs .bl-row .n small { font-size: 14px; color: var(--dim); white-space: normal; }
+#d-procs .bl-row .n small em { font-style: normal; font-size: 14px; }
 #d-procs .bl-row .c { margin-left: auto; }
 #d-procs .bl button.bl-q { padding: 1px 8px; font-size: 14px; border-style: solid; }
 #d-procs .bl-row.kept { cursor: default; color: var(--muted); }
