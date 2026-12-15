@@ -262,7 +262,10 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .row .kv { font-size: 30px; }
 .row .hv { display: none; }
 .row.hov .k { display: none; }
-.row.hov .hv { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 24px; }
+.row.hov .hv { display: flex; gap: 12px; min-width: 0; white-space: pre; color: var(--muted); font-size: 19px; }
+.row.hov .hv i { font-style: normal; }
+.row.hov .hv .hn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.row.hov .hv .hs { flex: none; color: var(--text); }
 .bar .mk { display: none; position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; background: var(--bright); box-shadow: 0 0 8px var(--bright); pointer-events: none; }
 .bar .mk.avg { top: -13px; bottom: auto; width: 0; margin-left: -7px; background: none; box-shadow: none; border: 7px solid transparent; border-top: 9px solid var(--bright); border-bottom: 0; }
 .bar.marked .mk { display: block; }

@@ -604,11 +604,13 @@ function markRow(data) {
   if (!hv) { $(".k", row).insertAdjacentHTML("afterend", '<span class="hv"></span>'); hv = $(".hv", row); }
   const src = data?.src?.[k] || { temp: "TEMPERATURE", clock: "CLOCK", fan: "FAN" }[k];
   row.classList.add("hov");
-  if (list.length < 2) { bar.classList.remove("marked"); setText(hv, src); return; }
+  if (!hv.firstChild) hv.innerHTML = '<i class="hn"></i><i class="hs"></i>';
+  setText(hv.firstChild, src);
+  if (list.length < 2) { bar.classList.remove("marked"); setText(hv.lastChild, ""); return; }
   const lo = Math.min(...list), hi = Math.max(...list), avg = list.reduce((a, b) => a + b, 0) / list.length;
   for (const [cls, v] of [["lo", lo], ["hi", hi], ["avg", avg]]) bar.querySelector(`.mk.${cls}`).style.left = `${Math.max(0, Math.min(100, pct(v)))}%`;
   bar.classList.add("marked");
-  setText(hv, `${src}  LO ${fix(lo)} // AVG ${fix(avg)} // HI ${fix(hi)}`);
+  setText(hv.lastChild, `LO ${fix(lo)}  AVG ${fix(avg)}  HI ${fix(hi)}`);
 }
 
 // -= Start or stop marks as the mouse moves over the CPU and GPU rows =-
