@@ -124,3 +124,8 @@ for src in re.findall(r'<script src="([^"]+)"', (UI / "index.html").read_text(en
         assert name not in seen, f"{name} is declared in both {seen[name]} and {src}"
         seen[name] = src
 print("SHARED PAGE NAMES OK")
+
+# --== NORMAL LAYOUT KEEPS ITS GRID ==--
+css = (UI / "style.css").read_text(encoding="utf-8")
+assert not re.search(r"\[data-lay\][^=]", css), "a bare [data-lay] rule would also hit the normal layout"
+print("NORMAL LAYOUT OK")

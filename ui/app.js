@@ -1305,7 +1305,7 @@ function fit() {
   const iw = document.documentElement.clientWidth || innerWidth, ih = innerHeight, fill = cfg.fill_window !== false;
   const main = stageSize(iw, ih, fill, layoutMode()), over = stageSize(iw, ih, fill), lay = main.lay || "";
   document.documentElement.classList.toggle("scrolly", !!lay);
-  $("#screen").dataset.lay = lay;
+  if (lay) $("#screen").dataset.lay = lay; else delete $("#screen").dataset.lay;
   for (const id of ["#screen", "#detail", "#settings", "#keys", "#away"]) {
     const { w, h, k } = id === "#screen" ? main : over, el = $(id);
     el.style.width = `${w}px`;
