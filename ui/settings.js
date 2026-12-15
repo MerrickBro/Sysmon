@@ -316,6 +316,7 @@ function findSettings(text) {
   const q = text.trim().toUpperCase(), box = $("#s-groups"), input = $("#s-find");
   if (input && input.value !== text) input.value = text;
   box.classList.toggle("finding", !!q);
+  box.querySelectorAll(".s-export .s-row").forEach((el) => { el.hidden = !!q; });
   let hits = 0, tabs = 0;
   SETTINGS.forEach(([, rows], i) => {
     const group = $(`.s-group[data-group="${i}"]`, box), tab = $(`.s-tab[data-tab="${i}"]`);
