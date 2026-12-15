@@ -417,6 +417,12 @@ with sync_playwright() as pw:
     fell = page.evaluate("[!!snow.cv && !snow.cv.hidden, snow.flakes.length, snow.piles.length, Math.max(...snow.piles.map((p) => Math.max(...p.cols)))]")
     if not fell[0] or fell[1] < 100 or fell[2] < 6 or fell[3] <= 0:
         raise SystemExit(f"> SNOW NOT FALLING OR PILING {fell}")
+    page.evaluate("snow.piles.forEach((p) => p.cols.fill(0)); snow.flakes.forEach((f) => { f.y = -10 - Math.random() * 60; f.v = 420; })")
+    page.wait_for_timeout(3500)
+    rows = page.evaluate("(() => { const top = Math.min(...snow.piles.map((p) => p.y)); const r = {}; for (const p of snow.piles) { const k = Math.round((p.y - top) / 100); r[k] = Math.max(r[k] || 0, Math.max(...p.cols)); } return r; })()")
+    if len(rows) < 3 or any(v <= 0 for v in rows.values()):
+        raise SystemExit(f"> SNOW ONLY LANDS ON SOME ROWS {rows}")
+    print(f"> CHECK SNOW FROM THE TOP LANDS ON EVERY ROW OF PANELS {rows}")
     page.evaluate("snow.piles.forEach((p) => p.cols.fill(10 * snow.k)); lastStats.gpu.temp = 95")
     page.wait_for_timeout(2500)
     melt = page.evaluate("snow.piles.map((p) => [p.kind, +p.heat.toFixed(2), +Math.max(...p.cols).toFixed(1)])")

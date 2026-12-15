@@ -38,6 +38,14 @@ function tiltEdge(p, q, x) {
 }
 
 
+// -= How many panel tops sit lower under a falling flake, so every row gets its share =-
+function snowBelow(piles, p, x) {
+  let n = 0;
+  for (const o of piles) if (o !== p && x > o.x && x < o.x + o.w && o.y > p.y + p.h / 2) n++;
+  return n;
+}
+
+
 // --== SETTINGS ==--
 
 // -= Apply the CRT and settle snow and tilt when switched off, even with no frame loop =-
@@ -130,6 +138,7 @@ function drawSnow(t) {
       const i = Math.min(p.cols.length - 1, Math.floor((f.x - p.x) / (p.w / p.cols.length)));
       const top = tiltEdge(p, tl && tl.get(p.el), f.x)[1] - p.cols[i];
       if (y0 <= top && f.y >= top) {
+        if (Math.random() * (snowBelow(piles, p, f.x) + 1) >= 1) continue;
         if (p.heat < 0.9) p.cols[i] = Math.min(cap, p.cols[i] + f.r * 0.9 * k);
         landed = true;
         break;
@@ -143,7 +152,11 @@ function drawSnow(t) {
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = tint("--glow-rgb", 0.85);
   ctx.beginPath();
-  for (const f of snow.flakes) { ctx.moveTo(f.x + f.r * k, f.y); ctx.arc(f.x, f.y, f.r * k, 0, Math.PI * 2); }
+  for (const f of snow.flakes) {
+    if (ready && piles.some((p) => f.x > p.x && f.x < p.x + p.w && f.y > p.y && f.y < p.y + p.h)) continue;
+    ctx.moveTo(f.x + f.r * k, f.y);
+    ctx.arc(f.x, f.y, f.r * k, 0, Math.PI * 2);
+  }
   ctx.fill();
   for (const p of ready ? piles : []) {
     const c = p.cols, cw = p.w / c.length, low = 0.6 * k, q = tl && tl.get(p.el);
