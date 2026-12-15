@@ -431,8 +431,9 @@ function holoFrame(t) {
   gl.uniform1f(L.uTurn, holo.turn);
   gl.uniform1f(L.uTilt, -0.42);
   gl.uniform1f(L.uAspect, w / h);
-  gl.uniform1f(L.uScale, 0.92 * Math.min(1, w / h) / (holo.fit || 2));
-  gl.uniform1f(L.uPx, Math.max(1.5, h / 300));
+  const zoom = holo.arg === "away" ? 1.55 : 1;
+  gl.uniform1f(L.uScale, zoom * 0.92 * Math.min(1, w / h) / (holo.fit || 2));
+  gl.uniform1f(L.uPx, Math.max(1.5, h / 300) * zoom);
   gl.uniform1f(L.uScan, holo.scan);
   gl.uniform1fv(L.uSpin, holo.spin);
   gl.uniform1fv(L.uAxis, holo.axis);

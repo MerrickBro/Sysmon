@@ -1,0 +1,276 @@
+// --== VARIABLES ==--
+
+const snow = { cv: null, ctx: null, flakes: [], piles: [], drips: [], last: 0, on: false, epoch: -1, rectAt: 0, k: 1 };
+const tilt = { on: false, x: -1, y: -1, inside: false, last: 0, panels: [] };
+const away = { on: false, input: performance.now(), clock: null };
+const SNOW_COL = 6, SNOW_MAX = 16, TILT_DEG = 6;
+
+
+// --== SHARED ==--
+
+// -= Panels and where they sit in the window, refreshed on resize and every two seconds =-
+function panelRects(t) {
+  if (snow.epoch === sizeEpoch && t - snow.rectAt < 2000 && snow.piles.length) return snow.piles;
+  const scr = $("#screen"), k = scr.getBoundingClientRect().width / (scr.offsetWidth || 1920);
+  const old = new Map(snow.piles.map((p) => [p.el, p]));
+  snow.k = k;
+  snow.piles = [...document.querySelectorAll("#screen .panel")].map((el) => {
+    const r = el.getBoundingClientRect(), n = Math.max(1, Math.round(r.width / (SNOW_COL * k)));
+    const was = old.get(el);
+    const cols = was && was.cols.length === n ? was.cols : new Float32Array(n);
+    return { el, x: r.left, y: r.top, w: r.width, h: r.height, cols, heat: was?.heat || 0, kind: el.querySelector("#cpu") || el.id === "cpu" ? "cpu" : el.querySelector("#gpu") || el.id === "gpu" ? "gpu" : "" };
+  });
+  snow.epoch = sizeEpoch;
+  snow.rectAt = t;
+  return snow.piles;
+}
+
+
+// --== SETTINGS ==--
+
+// -= Apply the CRT and settle snow and tilt when switched off, even with no frame loop =-
+function applyFun() {
+  applyCrt();
+  const t = performance.now();
+  if (snow.on) drawSnow(t);
+  if (tilt.on) animTilt(t);
+}
+
+
+// --== CRT TUBE ==--
+
+// -= Rounded dark glass, color fringe, deeper scanlines and a faint flicker over the whole screen =-
+function applyCrt() {
+  const on = cfg.crt_tube === true;
+  document.body.classList.toggle("crt", on);
+  document.body.classList.toggle("crt-still", on && !cfg.anim_fps);
+  document.documentElement.style.setProperty("--crt", (Math.max(10, Math.min(100, cfg.crt_strength ?? 60)) / 100).toFixed(2));
+}
+
+
+// --== SNOW ==--
+
+// -= Snow only in December unless set to fall all year =-
+const snowSeason = () => cfg.snow_when === "always" || new Date().getMonth() === 11;
+
+// -= Canvas over the panels =-
+function snowCanvas() {
+  if (snow.cv) return snow.cv;
+  const cv = document.createElement("canvas");
+  cv.id = "snow";
+  document.body.appendChild(cv);
+  snow.cv = cv;
+  snow.ctx = cv.getContext("2d");
+  return cv;
+}
+
+// -= A flake above the top edge, or anywhere when spread =-
+const snowFlake = (w, h, spread) => ({ x: Math.random() * w, y: spread ? Math.random() * h : -10 - Math.random() * 60, r: 0.8 + Math.random() * 1.8, v: 22 + Math.random() * 34, p: Math.random() * 6.3, f: 0.6 + Math.random() * 1.1 });
+
+// -= How fast a panel melts its pile, from its part's temperature =-
+function snowHeat(kind) {
+  const part = kind && lastStats?.[kind];
+  if (!part || part.temp == null) return 0;
+  const hot = cfg.temp_hot?.[kind] ?? 90;
+  return Math.max(0, Math.min(1, (part.temp - 50) / Math.max(5, hot - 50)));
+}
+
+// -= Flakes fall, pile up on panel tops, hot panels melt theirs and drip =-
+function drawSnow(t) {
+  const on = cfg.snow !== false && !!cfg.anim_fps && snowSeason() && !away.on;
+  const cv = on ? snowCanvas() : snow.cv;
+  if (!cv) return;
+  if (!on) { if (snow.on) { snow.on = false; cv.hidden = true; snow.last = 0; snow.flakes = []; snow.drips = []; for (const p of snow.piles) p.cols.fill(0); } return; }
+  const w = innerWidth, h = innerHeight;
+  if (!snow.on) { snow.on = true; cv.hidden = false; }
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const piles = panelRects(t), k = snow.k, want = Math.round(150 * (w * h) / (1920 * 1080));
+  while (snow.flakes.length < want) snow.flakes.push(snowFlake(w, h, !snow.last));
+  if (snow.flakes.length > want) snow.flakes.length = want;
+  const dt = snow.last ? Math.min(0.1, (t - snow.last) / 1000) : 0;
+  snow.last = t;
+  const cap = SNOW_MAX * k, sec = t / 1000;
+  for (const p of piles) {
+    const heat = snowHeat(p.kind);
+    p.heat += (heat - p.heat) * (1 - Math.exp(-dt / 2));
+    if (p.heat > 0.02) {
+      const melt = p.heat * 4 * k * dt;
+      for (let i = 0; i < p.cols.length; i++) p.cols[i] = Math.max(0, p.cols[i] - melt);
+      if (p.heat > 0.15 && Math.random() < p.heat * dt * 3) {
+        const i = Math.floor(Math.random() * p.cols.length);
+        if (p.cols[i] > 1.5 * k) snow.drips.push({ x: p.x + (i + 0.5) * (p.w / p.cols.length), y: p.y, v: 0, end: p.y + Math.min(p.h * 0.5, (40 + Math.random() * 110) * k), r: 1.6 * k });
+      }
+    }
+    const c = p.cols;
+    for (let i = 1; i < c.length; i++) {
+      const d = c[i] - c[i - 1];
+      if (Math.abs(d) > 1.2 * k) { c[i] -= d * 0.25; c[i - 1] += d * 0.25; }
+    }
+  }
+  for (const f of snow.flakes) {
+    const y0 = f.y;
+    f.y += f.v * k * dt;
+    f.x += Math.sin(sec * f.f + f.p) * 14 * k * dt;
+    let landed = false;
+    for (const p of piles) {
+      if (f.x < p.x || f.x > p.x + p.w) continue;
+      const i = Math.min(p.cols.length - 1, Math.floor((f.x - p.x) / (p.w / p.cols.length)));
+      const top = p.y - p.cols[i];
+      if (y0 <= top && f.y >= top) {
+        if (p.heat < 0.9) p.cols[i] = Math.min(cap, p.cols[i] + f.r * 0.9 * k);
+        landed = true;
+        break;
+      }
+    }
+    if (landed || f.y > h + 10) Object.assign(f, snowFlake(w, h, false));
+    if (f.x < -10) f.x += w + 20;
+    else if (f.x > w + 10) f.x -= w + 20;
+  }
+  const ctx = snow.ctx;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = tint("--glow-rgb", 0.85);
+  ctx.beginPath();
+  for (const f of snow.flakes) { ctx.moveTo(f.x + f.r * k, f.y); ctx.arc(f.x, f.y, f.r * k, 0, Math.PI * 2); }
+  ctx.fill();
+  for (const p of piles) {
+    const c = p.cols, cw = p.w / c.length;
+    if (!c.some((v) => v > 0.3)) continue;
+    ctx.fillStyle = p.heat > 0.15 ? tint("--glow-rgb", 0.55 + 0.35 * (1 - p.heat)) : tint("--glow-rgb", 0.9);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y + 1);
+    for (let i = 0; i < c.length; i++) ctx.lineTo(p.x + (i + 0.5) * cw, p.y - c[i]);
+    ctx.lineTo(p.x + p.w, p.y + 1);
+    ctx.closePath();
+    ctx.fill();
+  }
+  if (snow.drips.length) {
+    ctx.fillStyle = tint("--glow-rgb", 0.7);
+    ctx.beginPath();
+    snow.drips = snow.drips.filter((d) => {
+      d.v += 260 * k * dt;
+      d.y += d.v * dt;
+      if (d.y > d.end) return false;
+      ctx.moveTo(d.x + d.r, d.y);
+      ctx.ellipse(d.x, d.y, d.r, d.r * 1.9, 0, 0, Math.PI * 2);
+      return true;
+    });
+    ctx.fill();
+  }
+}
+
+
+// --== TILT ==--
+
+// -= Remember where the mouse is =-
+function tiltMouse(e) {
+  tilt.x = e.clientX;
+  tilt.y = e.clientY;
+  tilt.inside = true;
+}
+
+// -= Panels lean a few degrees toward the mouse, with a soft sheen where it points =-
+function animTilt(t) {
+  const on = cfg.tilt !== false && !!cfg.anim_fps && !away.on;
+  if (!on) {
+    if (tilt.on) {
+      tilt.on = false;
+      document.body.classList.remove("tilt");
+      for (const p of tilt.panels) { p.el.style.transform = ""; p.sheen.remove(); }
+      tilt.panels = [];
+    }
+    return;
+  }
+  if (!tilt.on) {
+    tilt.on = true;
+    document.body.classList.add("tilt");
+    tilt.panels = [...document.querySelectorAll("#screen .panel")].map((el) => {
+      const sheen = document.createElement("i");
+      sheen.className = "sheen";
+      el.appendChild(sheen);
+      return { el, sheen, rx: 0, ry: 0, glow: 0, out: "" };
+    });
+  }
+  const dt = tilt.last ? Math.min(0.1, (t - tilt.last) / 1000) : 0;
+  tilt.last = t;
+  const ease = 1 - Math.exp(-dt / 0.18), awake = tilt.inside && !document.body.classList.contains("idle");
+  const rects = panelRects(t), reach = Math.max(innerWidth, innerHeight) * 0.75;
+  tilt.panels.forEach((p, n) => {
+    const r = rects[n] && rects[n].el === p.el ? rects[n] : rects.find((q) => q.el === p.el);
+    if (!r) return;
+    let tx = 0, ty = 0, near = 0, sx = 50, sy = 50;
+    if (awake) {
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2, dx = tilt.x - cx, dy = tilt.y - cy;
+      near = Math.max(0, 1 - Math.hypot(dx, dy) / reach);
+      tx = Math.max(-1, Math.min(1, dx / (r.w / 2 + 200))) * TILT_DEG * near;
+      ty = -Math.max(-1, Math.min(1, dy / (r.h / 2 + 200))) * TILT_DEG * near;
+      sx = ((tilt.x - r.x) / r.w) * 100;
+      sy = ((tilt.y - r.y) / r.h) * 100;
+    }
+    p.ry += (tx - p.ry) * ease;
+    p.rx += (ty - p.rx) * ease;
+    p.glow += (near - p.glow) * ease;
+    const out = `perspective(1600px) rotateX(${p.rx.toFixed(2)}deg) rotateY(${p.ry.toFixed(2)}deg)`;
+    if (out !== p.out) { p.out = out; p.el.style.transform = Math.abs(p.rx) + Math.abs(p.ry) < 0.02 ? "" : out; }
+    p.sheen.style.background = p.glow > 0.02 ? `radial-gradient(circle at ${sx.toFixed(0)}% ${sy.toFixed(0)}%, ${tint("--glow-rgb", (0.09 * p.glow).toFixed(3))}, transparent 60%)` : "";
+  });
+}
+
+
+// --== AWAY MODE ==--
+
+// -= Any input on the window wakes it =-
+function awayInput() {
+  away.input = performance.now();
+  if (away.on) awaySet(false);
+}
+
+// -= A game is running, so stay on the panels even with no mouse =-
+function awayGame() {
+  return Object.values(lastStats?.kinds || {}).includes("game");
+}
+
+// -= Check once a second whether to fade to the clock or come back =-
+function awayTick() {
+  const page = (performance.now() - away.input) / 1000, sys = lastStats?.idle_s;
+  const idle = sys == null ? page : Math.min(sys, page);
+  const open = (fn) => typeof window[fn] === "function" && window[fn]();
+  const busy = open("detailOpen") || open("settingsOpen") || open("keysOpen");
+  const want = cfg.away_mode !== false && !busy && !awayGame() && idle >= (cfg.away_min || 10) * 60;
+  if (want !== away.on) awaySet(want);
+  if (away.on) awayClock();
+}
+
+// -= Big clock text from the main clock =-
+function awayClock() {
+  setText($("#aw-time"), $("#hhmm").textContent);
+  setText($("#aw-sec"), $("#ss").textContent);
+  setText($("#aw-date"), `${$("#day").textContent} // ${$("#date").textContent}`);
+}
+
+// -= Fade the panels into the clock and the turning card, or back =-
+function awaySet(on) {
+  away.on = on;
+  document.body.classList.toggle("away", on);
+  if (on) {
+    awayClock();
+    if (typeof holoShow === "function" && cfg.hologram !== false && cfg.anim_fps) holoShow($("#aw-holo"), "gpu", "away", { fans: 3 });
+  } else if (typeof holoShow === "function" && holo.cv === $("#aw-holo")) holoShow(null);
+}
+
+// -= Away frame: turn the card and keep the stars moving; true skips the panels =-
+function awayFrame(t) {
+  if (!away.on) return false;
+  if (typeof holoFrame === "function") holoFrame(t);
+  if (typeof drawWarp === "function") drawWarp(t);
+  drawSnow(t);
+  animTilt(t);
+  return true;
+}
+
+
+// --== START ==--
+
+addEventListener("mousemove", tiltMouse);
+document.addEventListener("mouseleave", () => { tilt.inside = false; });
+for (const ev of ["mousemove", "mousedown", "keydown", "wheel", "touchstart"]) addEventListener(ev, awayInput, { passive: true });
+setInterval(awayTick, 1000);

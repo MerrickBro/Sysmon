@@ -65,6 +65,10 @@ jobs:
         run: |
           python tests/specs.py
           node tests/specs.js
+      - name: Quality of life test
+        run: python tests/qol.py
+      - name: Fun effects test
+        run: node tests/fun.js
 
       - name: Stamp version
         shell: pwsh

@@ -510,11 +510,17 @@ with tempfile.TemporaryDirectory() as tmp:
     monitor.add_app(snap)
     assert snap["note"]["title"] == "PROFILE: MAXIMUM"
     old_low = {"refresh_ms": 1000, "anim_fps": 10, "fps_ms": 500, "icons": True, "drive_leds": True, "fan_spin": True}
-    old_low.update({k: False for k in monitor.OLD_PROFILE_KEYS[6:]})
+    old_low.update({k: False for k in monitor.OLD_PROFILE_KEYS[0][6:]})
     up = dict(monitor.DEFAULT_CONFIG, **old_low)
     assert monitor.upgrade_profiles(up, Path(tmp) / "up.json") == "LOW" and up["warp_stars"] is False and up["peak_ticks"] is True
-    assert monitor.PROFILES[monitor.profile_index(up)][0] == "LOW" and json.loads((Path(tmp) / "up.json").read_text())["profile_rev"] == 2
+    assert monitor.PROFILES[monitor.profile_index(up)][0] == "LOW" and json.loads((Path(tmp) / "up.json").read_text())["profile_rev"] == 3
     assert monitor.upgrade_profiles(up, Path(tmp) / "up.json") is None
+    rev2 = dict(monitor.DEFAULT_CONFIG, profile_rev=2, refresh_ms=250, anim_fps=60, fps_ms=50, roll_numbers=True, snow=False, tilt=False)
+    rev2["profile_custom"] = [500, 45, 125] + [1] * 23 + [0]
+    assert monitor.upgrade_profiles(rev2, Path(tmp) / "r2.json") == "MAXIMUM" and rev2["snow"] is True and rev2["tilt"] is True and rev2["crt_tube"] is False
+    assert len(rev2["profile_custom"]) == len(monitor.PROFILE_KEYS) and rev2["profile_custom"][1] == 45 and rev2["profile_custom"][-1] == 0
+    assert all(p[2][monitor.PROFILE_KEYS.index("crt_tube")] == 0 for p in monitor.PROFILES)
+    assert monitor.system_idle() is None if not monitor.IS_WIN else isinstance(monitor.system_idle(), float)
     mixed = dict(monitor.DEFAULT_CONFIG, anim_fps=45)
     assert monitor.upgrade_profiles(mixed, Path(tmp) / "mix.json") is None and mixed["anim_fps"] == 45 and mixed["warp_stars"] is True
     view = monitor.settings_view()
