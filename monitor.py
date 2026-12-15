@@ -30,6 +30,7 @@ from parts.core import *
 from parts.hardware import *
 from parts.network import *
 from parts.programs import *
+from parts import bloat
 from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
@@ -459,7 +460,7 @@ class DemoCollector(Collector):
             "self": {"cpu": w(1.6, 0.4), "mem": 412 * 2**20, "ms": w(62, 8)},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
                     "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("MerSysmon.exe", 96))], "suspended": ["Spotify.exe"],
-                    "growers": [{"name": "Discord.exe", "grew": 412 * 2**20, "per_h": 430 * 2**20, "now": 1210 * 2**20}, {"name": "chrome.exe", "grew": 655 * 2**20, "per_h": 655 * 2**20, "now": 3480 * 2**20}], "growers_mins": 58,
+                    "growers": [{"name": "Discord.exe", "grew": 412 * 2**20, "per_h": 430 * 2**20, "now": 1210 * 2**20}, {"name": "chrome.exe", "grew": 655 * 2**20, "per_h": 655 * 2**20, "now": 3480 * 2**20}], "growers_mins": 58, "bloat": bloat.view(demo=True),
                     "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svc:dps", 96, 0, 1), ("svc:wuauserv", 61, 0, 1), ("svc:audiosrv", 24, 0, 1), ("svc:other", 410, 0, 52), ("MerSysmon.exe", 210, 0, 9))]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1],
                     "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1), "loss": 0}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8), "loss": 3.4 if self.t % 40 < 15 else 0}],
@@ -1801,7 +1802,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -1826,6 +1827,14 @@ class Handler(SimpleHTTPRequestHandler):
                     result = {"ok": pick in CHOICES["detail_range"]}
                     if result["ok"] and pick != CFG.get("detail_range"):
                         save_key("detail_range", pick)
+                elif self.path.startswith("/api/bloat"):
+                    watch = STATE.get("procs")
+                    if data.get("act") == "about":
+                        result = bloat.about(str(data.get("key", "")), demo=not watch)
+                    elif data.get("act") == "back":
+                        result = bloat.let_back(str(data.get("key", "")), demo=not watch)
+                    else:
+                        result = bloat.bye(watch, [str(k) for k in data.get("keys") or []], bool(data.get("keep")), demo=not watch)
                 elif self.path.startswith("/api/elevate"):
                     log("ADMIN RIGHTS ASKED FOR FROM THE SCREEN")
                     result = {"ok": bool(IS_WIN and not is_admin() and elevate())}
@@ -2687,6 +2696,7 @@ def main():
 
 # -= Let the program list's self-kill reach shutdown, looked up when it runs =-
 QUIT[0] = lambda why: shutdown(why)
+bloat.SAVE[0] = save_key
 
 
 if __name__ == "__main__":

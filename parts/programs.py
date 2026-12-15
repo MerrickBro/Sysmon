@@ -9,6 +9,7 @@ from collections import deque
 
 import psutil
 
+from parts import bloat
 from parts.core import CFG, IS_WIN, UI_DIR, log
 
 # -= Quit Sysmon; monitor.py points QUIT at its shutdown =-
@@ -621,6 +622,7 @@ class ProcWatch:
         self.window = window
         self.samples = deque()
         self.pids = {}
+        self.last = {}
         self.services = None
         self.frozen = None
         self.states = {}
@@ -637,6 +639,7 @@ class ProcWatch:
             pids.setdefault(name, []).append(pid)
             susp[name] = susp.get(name, True) and frozen
         self.pids = pids
+        self.last = totals
         self.frozen = {n for n, f in susp.items() if f} if table.mode == "nt" else None
         return totals
 
@@ -718,7 +721,7 @@ class ProcWatch:
                 "list": [{"name": n, "bytes": b} for n, b in ranked],
                 "all": [{"name": n, "bytes": b, "delta": deltas.get(n, 0), "count": len(self.pids.get(n, []))} for n, b in top_rows(full)],
                 "growers": self.growth.read(cur, now), "growers_mins": self.growth.mins(now),
-                "suspended": frozen}
+                "suspended": frozen, "bloat": bloat.view(cur)}
 
 
 # --== FROZEN APPS ==--

@@ -176,6 +176,7 @@ DEFAULT_CONFIG = {
     "hotkey": "ctrl+alt+m",
     "profile_hotkey": "ctrl+alt+p",
     "profile_custom": [],
+    "bloat_kept": {},
     "auto_profile": False,
     "auto_profile_to": "low",
     "auto_profile_on": "both",

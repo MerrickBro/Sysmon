@@ -20,6 +20,7 @@ VIEWS = [
     ("pop-cpu", "openDetail('cpu', null)"),
     ("pop-gpu", "openDetail('gpu', null)"),
     ("pop-ram", "openDetail('ram', null)"),
+    ("bloat", "openDetail('ram', null); setTimeout(() => { const q = (s) => document.querySelector(s); q('#d-procs [data-bloat-open]')?.click(); setTimeout(() => { q('#d-procs [data-bloat-pick=\"gamebar\"]')?.click(); q('#d-procs [data-bloat-keep]')?.click(); }, 300); }, 1500)"),
     ("pop-disk", "openDetail('disk', 'C:')"),
     ("pop-net", "openDetail('net', null)"),
     ("specs-cpu", "openDetail('cpu', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),

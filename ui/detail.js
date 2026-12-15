@@ -245,7 +245,8 @@ function ramSpec(s) {
     layout: "ram",
     procs: { list, head: ["MEMORY", "OF RAM", "3S"], counts: countOf(s), small: true, title: `SLOW GROWERS // LAST ${Math.max(1, Math.min(60, s.procs?.growers_mins || 0))} MIN`,
       none: (s.procs?.growers_mins || 0) < 20 ? `WATCHING // NEEDS 20 MIN, HAS ${s.procs?.growers_mins || 0}` : "NOTHING HAS CLIMBED STEADILY",
-      info: (s.procs?.growers || []).slice(0, 4).map((g) => [title(g.name), `+${bytes(g.grew)} // ${bytes(g.per_h)}/H`, g.grew >= 512 * MB ? "hot" : "warn"]) },
+      info: (s.procs?.growers || []).slice(0, 4).map((g) => [title(g.name), `+${bytes(g.grew)} // ${bytes(g.per_h)}/H`, g.grew >= 512 * MB ? "hot" : "warn"]),
+      bloat: s.procs?.bloat || { running: [], kept: [] } },
     cards: [
       { k: "LOAD", key: "ram.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "IN USE", key: "ram.used", zoom: GB, full: total, fmt: (v) => gb(v), c: "--ok",
@@ -307,6 +308,7 @@ function closeDetail() {
   closeSpecs(true);
   detailKind = null;
   graphHover = null;
+  bloatOpen = false;
   shut($("#detail"));
   sizeEpoch++;
   if (lastStats) drawGraphs(lastStats.fps?.hz);
@@ -849,7 +851,9 @@ function renderDetailProcs(p) {
     box.innerHTML = `<div class="ph"></div><label class="find"><span>&gt;</span><input id="d-find" type="text" spellcheck="false" autocomplete="off" placeholder="FILTER // CLICK HERE OR PRESS /"></label><div class="rows"></div><div class="kinds">${KINDS.map(([k, t]) => `<span><span class="kd kd-${k}"></span>${t}</span>`).join("")}</div><div class="hint"></div><div class="pinfo"></div>`;
     box._html = "list";
   }
-  const side = p.info ? `<div class="ph"><span class="n">${p.title || ""}</span></div>` + (p.info.map(([k, v, c]) => `<div class="kvr"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("") || `<div class="dim">${p.none || ""}</div>`) : "";
+  const open = bloatOpen && !!p.bloat, btn = p.bloat ? `<button class="bl-btn${open ? " on" : ""}" data-bloat-open>BYE BYE BLOAT</button>` : "";
+  const side = p.info ? `<div class="ph"><span class="n">${p.title || ""}</span>${btn}</div>` + (open ? bloatHtml(p.bloat) : p.info.map(([k, v, c]) => `<div class="kvr"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("") || `<div class="dim">${p.none || ""}</div>`) : "";
+  box.classList.toggle("bloat-open", open);
   const sideEl = box.lastElementChild;
   if (sideEl._html !== side) { sideEl.innerHTML = side; sideEl._html = side; sideEl.classList.toggle("small", !!p.small); }
   const [headEl, findEl, rowsEl, , hintEl] = box.children;
@@ -932,6 +936,8 @@ function paintMap(ctx, cv) {
 
 // -= Arm or kill from the detail list =-
 async function onDetailProcClick(e) {
+  const bl = e.target.closest("[data-bloat-open], [data-bloat-pick], [data-bloat-keep], [data-bloat-go], [data-bloat-close], [data-bloat-back], [data-bloat-about]");
+  if (bl || e.target.closest(".bl")) { e.stopPropagation(); return bl && onBloatClick(bl); }
   const row = e.target.closest("[data-kill]");
   if (e.target.closest(".find")) return;
   if (!row) return closeDetail();
@@ -957,6 +963,66 @@ async function onDetailProcClick(e) {
     toast(`COULD NOT KILL ${prog(name)}`, "NO LINK");
   }
   renderDetail();
+}
+
+// --== BYE BYE BLOAT ==--
+let bloatOpen = false, bloatPick = new Set(), bloatKeep = false, bloatBusy = false;
+
+// -= Checklist of running bloat, shown in place of the program list =-
+function bloatHtml(b) {
+  const run = b.running || [], kept = b.kept || [], picked = run.filter((x) => bloatPick.has(x.key));
+  const total = picked.reduce((n, x) => n + x.bytes, 0), gameBar = picked.some((x) => x.warn) && bloatKeep;
+  const rows = run.map((x) => `<div class="bl-row${bloatPick.has(x.key) ? " on" : ""}" data-bloat-pick="${x.key}"><span class="bx"></span><span class="n">${x.label}<small>${x.what || ""}</small></span>${x.warn ? `<span class="w">${x.warn}</span>` : x.note ? `<span class="nt">${x.note}</span>` : ""}<span class="c">${bytes(x.bytes)}</span><button class="bl-q" data-bloat-about="${x.key}" title="MICROSOFT'S PAGE ON IT">?</button></div>`).join("");
+  const back = kept.map((k) => `<div class="bl-row kept"><span class="n">${k.label}</span>${k.warn ? `<span class="w">${k.warn}</span>` : ""}<button data-bloat-back="${k.key}">LET BACK</button></div>`).join("");
+  return `<div class="bl"><div class="bl-h">BYE BYE BLOAT // ${run.length} RUNNING</div>${rows || `<div class="dim">NOTHING FROM THE LIST IS RUNNING</div>`}`
+    + (run.length ? `<div class="bl-row bl-keep${bloatKeep ? " on" : ""}" data-bloat-keep><span class="bx"></span><span class="n">KEEP THEM FROM COMING BACK</span></div>`
+    + `<div class="bl-sub in">TURNS OFF THEIR BACKGROUND AND STARTUP SWITCHES // LET BACK ANY TIME</div>`
+    + (gameBar ? `<div class="bl-warn">${picked.filter((x) => x.warn).map((x) => x.label).join(" AND ")} WILL STAY OFF // SOME GAMES NEED IT</div>` : "")
+    + `<div class="bl-sub">? OPENS MICROSOFT'S OWN PAGE ON EACH ONE</div>`
+    + `<div class="bl-sub">NOTHING IS UNINSTALLED.${bloatKeep ? "" : " WINDOWS MAY START THEM AGAIN LATER."}</div>`
+    + `<div class="bl-go"><button data-bloat-go${picked.length && !bloatBusy ? "" : " disabled"}>BYE BYE ${bytes(total)}</button><button data-bloat-close>CANCEL</button></div>` : `<div class="bl-go"><button data-bloat-close>CLOSE</button></div>`)
+    + (back ? `<div class="bl-h bl-kept">KEPT AWAY</div>${back}` : "") + "</div>";
+}
+
+// -= Open, pick, end or let back from the checklist =-
+async function onBloatClick(el) {
+  const b = lastProcSpec?.bloat || { running: [], kept: [] }, d = el.dataset;
+  if ("bloatOpen" in d) {
+    bloatOpen = !bloatOpen;
+    bloatPick = new Set(b.running.filter((x) => x.on).map((x) => x.key));
+    bloatKeep = false;
+  } else if ("bloatClose" in d) bloatOpen = false;
+  else if ("bloatPick" in d) bloatPick.has(d.bloatPick) ? bloatPick.delete(d.bloatPick) : bloatPick.add(d.bloatPick);
+  else if ("bloatKeep" in d) bloatKeep = !bloatKeep;
+  else if ("bloatAbout" in d) {
+    const r = await bloatPost({ act: "about", key: d.bloatAbout });
+    return toast(r.ok ? "OPENED MICROSOFT'S PAGE" : "COULD NOT OPEN THE PAGE", r.ok ? "IN YOUR BROWSER" : r.error || "");
+  }
+  else if ("bloatGo" in d && !bloatBusy) {
+    const keys = b.running.filter((x) => bloatPick.has(x.key)).map((x) => x.key);
+    bloatBusy = true;
+    renderDetail();
+    const r = await bloatPost({ act: "bye", keys, keep: bloatKeep });
+    bloatBusy = false;
+    if (r.ok) {
+      bloatOpen = false;
+      toast(`BYE BYE // ${bytes(r.freed || 0)} BACK`, [`ENDED ${r.ended.length}`, r.kept.length ? `KEPT AWAY ${r.kept.length}` : "", r.denied.length ? `${r.denied.length} DENIED` : ""].filter(Boolean).join(" // "));
+    } else toast("BYE BYE BLOAT DID NOTHING", r.error || "");
+  } else if ("bloatBack" in d) {
+    const name = (b.kept.find((k) => k.key === d.bloatBack) || {}).label || "";
+    const r = await bloatPost({ act: "back", key: d.bloatBack });
+    toast(r.ok ? `LET ${name} BACK` : `COULD NOT LET ${name} BACK`, r.ok ? "IT CAN START AGAIN" : r.error || "");
+  }
+  renderDetail();
+}
+
+// -= Send one checklist action to Sysmon =-
+async function bloatPost(body) {
+  try {
+    return await (await fetch("/api/bloat", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify(body) })).json();
+  } catch {
+    return { ok: false, error: "NO LINK" };
+  }
 }
 
 // -= Bright line at the front of a graph that is drawing in =-
@@ -1016,6 +1082,7 @@ $("#detail").addEventListener("click", (e) => {
   if (e.target.closest("#d-info")) return openSpecs();
   const rg = e.target.closest("[data-range]");
   if (rg) return cycleRange(rg.dataset.range);
+  if (e.target.closest("#d-procs .bl, #d-procs [data-bloat-open]")) return onDetailProcClick(e);
   if (e.target.closest("input, label, button, .p-login")) return;
   return e.target.closest("#d-procs") ? onDetailProcClick(e) : closeDetail();
 });

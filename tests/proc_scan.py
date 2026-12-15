@@ -632,3 +632,17 @@ with tempfile.TemporaryDirectory() as tmp:
     assert monitor.History.SAVING.acquire(blocking=False)
     monitor.History.SAVING.release()
 print("HISTORY SAVE OK")
+
+from parts import bloat
+seen = bloat.running({"Widgets.exe": 100, "WidgetService.exe": 20, "GameBar.exe": 7, "chrome.exe": 999})
+assert [r["key"] for r in seen] == ["widgets", "gamebar"] and seen[0]["bytes"] == 120 and seen[1]["warn"] and not seen[1]["on"], seen
+assert all(b["what"] and b["url"].startswith("https://") and b["exes"] == [e.lower() for e in b["exes"]] for b in bloat.BLOAT)
+assert not bloat.bye(None, ["nope"], False, demo=True)["ok"]
+done = bloat.bye(None, ["widgets", "gamebar"], True, demo=True)
+shown = bloat.view(demo=True)
+assert done["ok"] and done["kept"] == ["widgets", "gamebar"] and "widgets" not in [r["key"] for r in shown["running"]], shown
+assert [k["key"] for k in shown["kept"]] == ["widgets", "gamebar"] and bloat.let_back("gamebar", demo=True)["ok"]
+assert [k["key"] for k in bloat.view(demo=True)["kept"]] == ["widgets"]
+assert bloat.about("widgets", demo=True)["url"].startswith("https://support.microsoft.com/") and not bloat.about("x", demo=True)["ok"]
+bloat.DEMO.update(kept={}, gone={})
+print("BLOAT LIST OK")

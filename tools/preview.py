@@ -145,6 +145,41 @@ with sync_playwright() as pw:
         raise SystemExit("> CLICKING BESIDE THE SPECS DID NOT CLOSE ONLY THE SPECS")
     print("> CHECK CLICKING BESIDE THE SPECS CLOSES ONLY THE SPECS")
     page.keyboard.press("Escape")
+    page.wait_for_timeout(400)
+    page.evaluate("openDetail('ram')")
+    page.wait_for_timeout(1200)
+    page.click("#d-procs [data-bloat-open]")
+    page.wait_for_timeout(400)
+    rows = page.eval_on_selector_all("#d-procs .bl-row[data-bloat-pick]", "rs => rs.map((r) => [r.dataset.bloatPick, r.classList.contains('on'), !!r.querySelector('small').textContent, !!r.querySelector('[data-bloat-about]')])")
+    if len(rows) < 3 or not all(r[2] and r[3] for r in rows) or dict((r[0], r[1]) for r in rows).get("gamebar") is not False:
+        raise SystemExit(f"> BYE BYE BLOAT LIST LOOKS WRONG {rows}")
+    page.click("#d-procs [data-bloat-pick='gamebar']")
+    page.click("#d-procs [data-bloat-keep]")
+    page.wait_for_timeout(300)
+    page.screenshot(path=str(OUT / "bloat-open.png"))
+    if not page.is_visible("#d-procs .bl-warn") or page.is_visible("#d-procs .rows"):
+        raise SystemExit("> GAME BAR WARNING DID NOT SHOW WITH KEEP TICKED")
+    page.click("#d-procs [data-bloat-about='widgets']")
+    page.wait_for_timeout(300)
+    page.click("#d-procs [data-bloat-go]")
+    page.wait_for_timeout(1800)
+    if bloat_left := page.evaluate("lastProcSpec.bloat.running.map((x) => x.key).filter((k) => ['widgets', 'gamebar'].includes(k))"):
+        raise SystemExit(f"> BYE BYE LEFT {bloat_left} RUNNING")
+    page.click("#d-procs [data-bloat-open]")
+    page.wait_for_timeout(400)
+    kept = page.eval_on_selector_all("#d-procs [data-bloat-back]", "bs => bs.map((b) => b.dataset.bloatBack)")
+    if "gamebar" not in kept:
+        raise SystemExit(f"> KEPT AWAY LIST MISSING GAME BAR {kept}")
+    page.click("#d-procs [data-bloat-back='gamebar']")
+    page.wait_for_timeout(1500)
+    if "gamebar" in page.eval_on_selector_all("#d-procs [data-bloat-back]", "bs => bs.map((b) => b.dataset.bloatBack)"):
+        raise SystemExit("> LET BACK DID NOT TAKE GAME BAR OFF THE KEPT LIST")
+    page.click("#d-procs [data-bloat-close]") if page.is_visible("#d-procs [data-bloat-close]") else page.click("#d-procs [data-bloat-open]")
+    page.wait_for_timeout(300)
+    if not page.is_visible("#d-procs .rows"):
+        raise SystemExit("> PROGRAM LIST DID NOT COME BACK AFTER CLOSING BYE BYE BLOAT")
+    print(f"> CHECK BYE BYE BLOAT LISTS {len(rows)}, WARNS ON GAME BAR, ENDS, KEEPS AWAY AND LETS BACK")
+    page.keyboard.press("Escape")
     page.keyboard.press("a")
     page.wait_for_timeout(1200)
     if page.is_visible("#d-info"):
