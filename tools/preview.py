@@ -207,7 +207,10 @@ with sync_playwright() as pw:
         raise SystemExit(f"> ALERT LIST DOES NOT SCROLL ({scroll})")
     print("> CHECK ALERT LIST SCROLLS")
     page.keyboard.press("Escape")
-    page.wait_for_timeout(500)
+    try:
+        page.wait_for_function("getComputedStyle(document.querySelector('#detail')).display === 'none'", timeout=3000, polling=100)
+    except Exception:
+        pass
     left = page.evaluate("[getComputedStyle(document.querySelector('#detail')).display, document.querySelector('#detail').className]")
     if left[0] != "none":
         raise SystemExit(f"> POP-OUT STILL ON SCREEN AFTER CLOSING {left}")
