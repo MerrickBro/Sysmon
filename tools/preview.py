@@ -418,8 +418,12 @@ with sync_playwright() as pw:
     if not fell[0] or fell[1] < 100 or fell[2] < 6 or fell[3] <= 0:
         raise SystemExit(f"> SNOW NOT FALLING OR PILING {fell}")
     page.evaluate("snow.piles.forEach((p) => p.cols.fill(0)); snow.flakes.forEach((f) => { f.y = -10 - Math.random() * 60; f.v = 420; })")
-    page.wait_for_timeout(3500)
-    rows = page.evaluate("(() => { const top = Math.min(...snow.piles.map((p) => p.y)); const r = {}; for (const p of snow.piles) { const k = Math.round((p.y - top) / 100); r[k] = Math.max(r[k] || 0, Math.max(...p.cols)); } return r; })()")
+    rows_js = "(() => { const top = Math.min(...snow.piles.map((p) => p.y)); const r = {}; for (const p of snow.piles) { const k = Math.round((p.y - top) / 100); r[k] = Math.max(r[k] || 0, Math.max(...p.cols)); } return r; })()"
+    try:
+        page.wait_for_function(f"Object.values({rows_js}).every((v) => v > 0)", timeout=25000, polling=250)
+    except Exception:
+        pass
+    rows = page.evaluate(rows_js)
     if len(rows) < 3 or any(v <= 0 for v in rows.values()):
         raise SystemExit(f"> SNOW ONLY LANDS ON SOME ROWS {rows}")
     print(f"> CHECK SNOW FROM THE TOP LANDS ON EVERY ROW OF PANELS {rows}")
