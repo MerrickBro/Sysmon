@@ -103,7 +103,7 @@ def pick(before, after):
         if f == "tools/shots.py":
             lines = [ln for ln in shots.splitlines() if ln[:1] in "+-" and ln[:3] not in ("+++", "---")]
             for ln in lines:
-                out.update(n for n in names if f'("{n}"' in ln)
+                out.update(n for n in names if ln[1:].startswith(f'    ("{n}"'))
         out.update(n for n in names for pre in TOUCHES.get(f, ()) if n.startswith(pre))
     return [n for n in names if n in out] or ["main"]
 
