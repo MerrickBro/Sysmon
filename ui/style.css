@@ -781,13 +781,14 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-procs .bl button.bl-q { padding: 1px 8px; font-size: 14px; border-style: solid; }
 #d-procs .bl-row.kept { cursor: default; color: var(--muted); }
 #d-procs .bl-row.kept button { margin-left: auto; }
-#d-procs .st-row { cursor: default; color: var(--dim); }
+#d-procs .st-row { cursor: default; color: var(--dim); display: grid; grid-template-columns: minmax(0, 1fr) 70px 140px 58px auto; gap: 10px; }
+#d-procs .st-row .n { overflow: hidden; }
 #d-procs .st-row.on { color: var(--text); }
 #d-procs .st-row .imp { flex: none; width: 76px; font-size: 15px; color: var(--dim); }
 #d-procs .st-row .imp-high { color: var(--hot); }
 #d-procs .st-row .imp-medium { color: var(--warn); }
 #d-procs .st-row .imp-low { color: var(--ok); }
-#d-procs .st-row .c { font-size: 15px; white-space: nowrap; color: var(--muted); }
+#d-procs .st-row .c { width: auto; margin-left: 0; font-size: 15px; white-space: nowrap; color: var(--muted); }
 #d-procs .bl button.st-tg { width: 58px; padding: 3px 0; border-style: solid; color: var(--dim); }
 #d-procs .bl button.st-tg.on { color: var(--ok); border-color: var(--ok); }
 #d-procs .bl-h em { font-style: normal; color: var(--dim); }
@@ -799,10 +800,11 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #pmenu.on { display: flex; }
 #pmenu .pm-h { font-size: 16px; color: var(--muted); padding: 4px 10px 8px; border-bottom: 2px solid var(--line); margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #pmenu button { font: inherit; font-size: 19px; text-align: left; color: var(--text); background: transparent; border: 0; padding: 7px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
-#pmenu button small { font-size: 13px; color: var(--dim); }
+#pmenu button small { font-size: 13px; color: var(--dim); padding-left: 23px; }
 #pmenu button:hover { color: var(--bright); background: rgba(var(--glow-rgb), 0.08); }
 #pmenu button.on { color: var(--ok); }
-#pmenu button.on::before { content: "> "; }
+#pmenu button .pm-l::before { content: "  "; white-space: pre; }
+#pmenu button.on .pm-l::before { content: "> "; }
 #pmenu button.kill { color: var(--hot); border-top: 2px solid var(--line); margin-top: 4px; }
 #d-procs .bl-kept { margin-top: 14px; }
 #d-procs .pinfo.small .kvr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

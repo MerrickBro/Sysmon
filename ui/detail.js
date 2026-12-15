@@ -1110,12 +1110,12 @@ function openProcMenu(e) {
   if (!menu) { menu = document.createElement("div"); menu.id = "pmenu"; host.appendChild(menu); }
   procMenu = name;
   menuKill = false;
-  const item = (m, label, sub) => `<button data-mode="${m}"${mode === m ? ' class="on"' : ""}>${label}<small>${sub}</small></button>`;
+  const item = (m, label, sub) => `<button data-mode="${m}"${mode === m ? ' class="on"' : ""}><span class="pm-l">${label}</span><small>${sub}</small></button>`;
   menu.innerHTML = `<div class="pm-h">${esc(title(name))}</div>`
     + item("eco", "EFFICIENCY MODE", "LOWEST PRIORITY, SAVES POWER")
     + item("low", "LOW PRIORITY", "GIVES WAY TO GAMES")
     + item("normal", "NORMAL", "AS WINDOWS STARTED IT")
-    + `<button data-menu-kill class="kill">END TASK // CLICK TWICE</button>`;
+    + `<button data-menu-kill class="kill"><span class="pm-l">END TASK // CLICK TWICE</span></button>`;
   menu.classList.add("on");
   const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
   menu.style.left = `${Math.min(x, host.offsetWidth - menu.offsetWidth - 10)}px`;
@@ -1135,7 +1135,7 @@ async function onProcMenu(e) {
   if (!b || !procMenu) return;
   const name = procMenu;
   if ("menuKill" in b.dataset) {
-    if (!menuKill) { menuKill = true; b.textContent = `END ${prog(name)}? CLICK AGAIN`; return; }
+    if (!menuKill) { menuKill = true; b.innerHTML = `<span class="pm-l">END ${esc(prog(name))}? CLICK AGAIN</span>`; return; }
     closeProcMenu();
     return killProgram(name);
   }
