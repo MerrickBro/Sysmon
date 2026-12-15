@@ -189,7 +189,7 @@ jobs:
   memory:
     runs-on: windows-latest
     continue-on-error: true
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -206,7 +206,7 @@ jobs:
     if: github.event_name != 'push'
     runs-on: windows-latest
     continue-on-error: true
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -220,7 +220,7 @@ jobs:
         shell: pwsh
         run: |
           $server = Start-Process python -ArgumentList "monitor.py", "--demo", "--server", "--no-admin" -PassThru
-          try { python tools/preview.py previews-out } finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+          try { python -u tools/preview.py previews-out } finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
       - uses: actions/upload-artifact@v4
         with:
           name: previews
