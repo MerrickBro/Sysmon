@@ -195,9 +195,8 @@ with sync_playwright() as pw:
     if not page.is_visible("#d-procs .rows"):
         raise SystemExit("> PROGRAM LIST DID NOT COME BACK AFTER CLOSING STARTUP")
     print(f"> CHECK STARTUP LISTS {len(st)}, SWITCHES {first} OFF AND BACK ON, CLOSES")
-    row = page.query_selector_all("#d-procs [data-kill]")[1]
-    pname = row.get_attribute("data-kill")
-    row.click(button="right")
+    pname = page.locator("#d-procs [data-kill]").nth(1).get_attribute("data-kill")
+    page.locator(f"#d-procs [data-kill='{pname}']").first.click(button="right")
     page.wait_for_timeout(300)
     if not page.is_visible("#pmenu") or page.eval_on_selector_all("#pmenu [data-mode]", "bs => bs.map((b) => b.dataset.mode)") != ["eco", "low", "normal"]:
         raise SystemExit("> RIGHT-CLICK MENU DID NOT OPEN WITH THREE MODES")
@@ -207,10 +206,10 @@ with sync_playwright() as pw:
     page.wait_for_timeout(1500)
     if not page.evaluate("!!document.querySelector('#d-procs .mtag')"):
         raise SystemExit("> ECO TAG DID NOT SHOW IN THE LIST")
-    page.query_selector_all(f"#d-procs [data-kill]")[1].click(button="right")
+    page.locator(f"#d-procs [data-kill='{pname}']").first.click(button="right")
     page.click("#pmenu [data-mode='normal']")
     page.wait_for_function(f"!lastStats?.procs?.modes?.[{pname!r}]", timeout=5000)
-    page.query_selector_all(f"#d-procs [data-kill]")[1].click(button="right")
+    page.locator(f"#d-procs [data-kill='{pname}']").first.click(button="right")
     page.keyboard.press("Escape")
     page.wait_for_timeout(200)
     if page.is_visible("#pmenu") or not page.evaluate("detailOpen()"):
