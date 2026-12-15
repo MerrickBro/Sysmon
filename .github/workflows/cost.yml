@@ -1,0 +1,29 @@
+name: Effect cost
+
+on:
+  pull_request:
+    paths: ["tools/cost.py", ".github/workflows/cost.yml"]
+  workflow_dispatch:
+
+jobs:
+  cost:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install
+        run: python -m pip install -r requirements.txt playwright
+      - name: Measure each effect
+        shell: pwsh
+        run: |
+          $server = Start-Process python -ArgumentList "monitor.py", "--demo", "--server", "--no-admin" -PassThru
+          try { python -u tools/cost.py cost-out --picked; if ($LASTEXITCODE) { throw "cost failed" } } finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cost
+          path: cost-out/cost.json

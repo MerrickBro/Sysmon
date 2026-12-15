@@ -30,6 +30,7 @@ from parts.core import *
 from parts.hardware import *
 from parts.network import *
 from parts.programs import *
+from parts import bloat
 from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
@@ -459,7 +460,7 @@ class DemoCollector(Collector):
             "self": {"cpu": w(1.6, 0.4), "mem": 412 * 2**20, "ms": w(62, 8)},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
                     "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("MerSysmon.exe", 96))], "suspended": ["Spotify.exe"],
-                    "growers": [{"name": "Discord.exe", "grew": 412 * 2**20, "per_h": 430 * 2**20, "now": 1210 * 2**20}, {"name": "chrome.exe", "grew": 655 * 2**20, "per_h": 655 * 2**20, "now": 3480 * 2**20}], "growers_mins": 58,
+                    "growers": [{"name": "Discord.exe", "grew": 412 * 2**20, "per_h": 430 * 2**20, "now": 1210 * 2**20}, {"name": "chrome.exe", "grew": 655 * 2**20, "per_h": 655 * 2**20, "now": 3480 * 2**20}], "growers_mins": 58, "bloat": bloat.view(demo=True),
                     "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svc:dps", 96, 0, 1), ("svc:wuauserv", 61, 0, 1), ("svc:audiosrv", 24, 0, 1), ("svc:other", 410, 0, 52), ("MerSysmon.exe", 210, 0, 9))]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1],
                     "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1), "loss": 0}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8), "loss": 3.4 if self.t % 40 < 15 else 0}],
@@ -1157,19 +1158,22 @@ def save_settings(data):
 PROFILE_KEYS = ["refresh_ms", "anim_fps", "fps_ms",
                 "icons", "drive_leds", "fan_spin", "peak_ticks", "key_flash",
                 "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "dial_sweep", "power_on", "pop_open", "draw_in", "theme_fade", "hologram",
-                "neon_bloom", "holo_heat", "breathe", "grid_drift", "haze", "liquid_ram", "warp_stars", "snow", "tilt",
+                "neon_bloom", "holo_heat", "breathe", "liquid_ram", "snow", "grid_drift", "haze", "warp_stars", "tilt",
                 "roll_numbers", "crt_tube"]
 PROFILES = [
     ["MINIMAL", "READINGS EVERY 2 S // NO MOTION // NO ICONS", [2000, 0, 1000] + [0] * 27],
-    ["LOW", "READINGS EVERY 1 S // 10 FPS // DRIVE LIGHTS, FAN AND PEAK MARKS", [1000, 10, 500] + [1] * 5 + [0] * 22],
-    ["LIGHT", "READINGS EVERY 750 MS // 15 FPS // SMOKE, SPARKS, PACKETS, GAUGES, HOLOGRAM", [750, 15, 250] + [1] * 16 + [0] * 11],
-    ["BALANCED", "READINGS EVERY 500 MS // 25 FPS // ALL MOTION BUT ROLLING NUMBERS", [500, 25, 125] + [1] * 25 + [0] * 2],
-    ["HIGH", "READINGS EVERY 500 MS // 30 FPS // ALL MOTION", [500, 30, 100] + [1] * 26 + [0]],
-    ["MAXIMUM", "READINGS EVERY 250 MS // 60 FPS // ALL MOTION", [250, 60, 50] + [1] * 26 + [0]],
+    ["LOW", "READINGS EVERY 1 S // 10 FPS // ICONS, DRIVE LIGHTS, FAN, PEAK MARKS, KEY FLASH", [1000, 10, 500] + [1] * 5 + [0] * 22],
+    ["LIGHT", "READINGS EVERY 750 MS // 15 FPS // LOW PLUS PANEL MOTION // NO GLOW, AMBIENCE, SNOW OR TILT", [750, 15, 250] + [1] * 16 + [0] * 11],
+    ["BALANCED", "READINGS EVERY 500 MS // 25 FPS // LIGHT PLUS GLOW, HOLO HEAT, BREATHING, LIQUID RAM, SNOW",
+     [500, 25, 125] + [1] * 21 + [0] * 6],
+    ["HIGH", "READINGS EVERY 500 MS // 30 FPS // EVERY EFFECT BUT CRT GLASS", [500, 30, 100] + [1] * 26 + [0]],
+    ["MAXIMUM", "READINGS EVERY 250 MS // 60 FPS // EVERY EFFECT BUT CRT GLASS", [250, 60, 50] + [1] * 26 + [0]],
 ]
-PROFILE_REV = 3
+PROFILE_REV = 4
+OLD_BALANCED = [500, 25, 125] + [1] * 25 + [0] * 2
 OLD_PROFILE_KEYS = {0: ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "breathe", "grid_drift", "haze", "roll_numbers"],
-                    2: ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "peak_ticks", "key_flash", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "dial_sweep", "power_on", "pop_open", "draw_in", "theme_fade", "hologram", "neon_bloom", "holo_heat", "breathe", "grid_drift", "haze", "liquid_ram", "warp_stars", "roll_numbers"]}
+                    2: ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "peak_ticks", "key_flash", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "dial_sweep", "power_on", "pop_open", "draw_in", "theme_fade", "hologram", "neon_bloom", "holo_heat", "breathe", "grid_drift", "haze", "liquid_ram", "warp_stars", "roll_numbers"],
+                    3: ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "peak_ticks", "key_flash", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "dial_sweep", "power_on", "pop_open", "draw_in", "theme_fade", "hologram", "neon_bloom", "holo_heat", "breathe", "grid_drift", "haze", "liquid_ram", "warp_stars", "snow", "tilt", "roll_numbers", "crt_tube"]}
 
 
 # -= Profile values as numbers, from a config =-
@@ -1187,13 +1191,16 @@ def profile_index(cfg):
 def upgrade_profiles(cfg, path):
     if cfg.get("profile_rev", 0) >= PROFILE_REV:
         return None
-    keys = OLD_PROFILE_KEYS[2 if cfg.get("profile_rev", 0) >= 2 else 0]
+    rev = cfg.get("profile_rev", 0)
+    keys = OLD_PROFILE_KEYS[3 if rev >= 3 else 2 if rev >= 2 else 0]
     pick = [PROFILE_KEYS.index(k) for k in keys]
     now = [int(cfg[k]) for k in keys]
-    hit = next((p for p in PROFILES if [p[2][i] for i in pick] == now), None)
+    looks = [(p[0], p[2]) for p in PROFILES] + [("BALANCED", OLD_BALANCED)]
+    name = next((n for n, v in looks if [v[i] for i in pick] == now), None)
+    hit = next((p for p in PROFILES if p[0] == name), None)
     change = {k: (v if i < 3 else bool(v)) for i, (k, v) in enumerate(zip(PROFILE_KEYS, hit[2]))} if hit else {}
     mine = cfg.get("profile_custom") or []
-    if len(mine) == len(keys) and len(keys) != len(PROFILE_KEYS):
+    if len(mine) == len(keys) and keys != PROFILE_KEYS:
         had = dict(zip(keys, mine))
         change["profile_custom"] = [had.get(k, int(DEFAULT_CONFIG[k])) for k in PROFILE_KEYS]
     change["profile_rev"] = PROFILE_REV
@@ -1795,7 +1802,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -1820,6 +1827,14 @@ class Handler(SimpleHTTPRequestHandler):
                     result = {"ok": pick in CHOICES["detail_range"]}
                     if result["ok"] and pick != CFG.get("detail_range"):
                         save_key("detail_range", pick)
+                elif self.path.startswith("/api/bloat"):
+                    watch = STATE.get("procs")
+                    if data.get("act") == "about":
+                        result = bloat.about(str(data.get("key", "")), demo=not watch)
+                    elif data.get("act") == "back":
+                        result = bloat.let_back(str(data.get("key", "")), demo=not watch)
+                    else:
+                        result = bloat.bye(watch, [str(k) for k in data.get("keys") or []], bool(data.get("keep")), demo=not watch)
                 elif self.path.startswith("/api/elevate"):
                     log("ADMIN RIGHTS ASKED FOR FROM THE SCREEN")
                     result = {"ok": bool(IS_WIN and not is_admin() and elevate())}
@@ -2645,7 +2660,7 @@ def main():
         return
     replace_running()
     if not args.demo and (moved := upgrade_profiles(CFG, CONFIG_PATH)):
-        log(f"PROFILE {moved} NOW COVERS EVERY VISUAL")
+        log(f"PROFILE {moved} MOVED TO THE CURRENT PRESET")
     if not args.demo:
         STATE["lhm"] = LhmHost(CFG["lhm_url"])
         STATE["lhm"].start()
@@ -2681,6 +2696,7 @@ def main():
 
 # -= Let the program list's self-kill reach shutdown, looked up when it runs =-
 QUIT[0] = lambda why: shutdown(why)
+bloat.SAVE[0] = save_key
 
 
 if __name__ == "__main__":

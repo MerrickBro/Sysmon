@@ -145,6 +145,41 @@ with sync_playwright() as pw:
         raise SystemExit("> CLICKING BESIDE THE SPECS DID NOT CLOSE ONLY THE SPECS")
     print("> CHECK CLICKING BESIDE THE SPECS CLOSES ONLY THE SPECS")
     page.keyboard.press("Escape")
+    page.wait_for_timeout(400)
+    page.evaluate("openDetail('ram')")
+    page.wait_for_timeout(1200)
+    page.click("#d-procs [data-bloat-open]")
+    page.wait_for_timeout(400)
+    rows = page.eval_on_selector_all("#d-procs .bl-row[data-bloat-pick]", "rs => rs.map((r) => [r.dataset.bloatPick, r.classList.contains('on'), !!r.querySelector('small').textContent, !!r.querySelector('[data-bloat-about]')])")
+    if len(rows) < 3 or not all(r[2] and r[3] for r in rows) or dict((r[0], r[1]) for r in rows).get("gamebar") is not False:
+        raise SystemExit(f"> BYE BYE BLOAT LIST LOOKS WRONG {rows}")
+    page.click("#d-procs [data-bloat-pick='gamebar']")
+    page.click("#d-procs [data-bloat-keep]")
+    page.wait_for_timeout(300)
+    page.screenshot(path=str(OUT / "bloat-open.png"))
+    if not page.is_visible("#d-procs .bl-warn") or page.is_visible("#d-procs .rows"):
+        raise SystemExit("> GAME BAR WARNING DID NOT SHOW WITH KEEP TICKED")
+    page.click("#d-procs [data-bloat-about='widgets']")
+    page.wait_for_timeout(300)
+    page.click("#d-procs [data-bloat-go]")
+    page.wait_for_timeout(1800)
+    if bloat_left := page.evaluate("lastProcSpec.bloat.running.map((x) => x.key).filter((k) => ['widgets', 'gamebar'].includes(k))"):
+        raise SystemExit(f"> BYE BYE LEFT {bloat_left} RUNNING")
+    page.click("#d-procs [data-bloat-open]")
+    page.wait_for_timeout(400)
+    kept = page.eval_on_selector_all("#d-procs [data-bloat-back]", "bs => bs.map((b) => b.dataset.bloatBack)")
+    if "gamebar" not in kept:
+        raise SystemExit(f"> KEPT AWAY LIST MISSING GAME BAR {kept}")
+    page.click("#d-procs [data-bloat-back='gamebar']")
+    page.wait_for_timeout(1500)
+    if "gamebar" in page.eval_on_selector_all("#d-procs [data-bloat-back]", "bs => bs.map((b) => b.dataset.bloatBack)"):
+        raise SystemExit("> LET BACK DID NOT TAKE GAME BAR OFF THE KEPT LIST")
+    page.click("#d-procs [data-bloat-close]") if page.is_visible("#d-procs [data-bloat-close]") else page.click("#d-procs [data-bloat-open]")
+    page.wait_for_timeout(300)
+    if not page.is_visible("#d-procs .rows"):
+        raise SystemExit("> PROGRAM LIST DID NOT COME BACK AFTER CLOSING BYE BYE BLOAT")
+    print(f"> CHECK BYE BYE BLOAT LISTS {len(rows)}, WARNS ON GAME BAR, ENDS, KEEPS AWAY AND LETS BACK")
+    page.keyboard.press("Escape")
     page.keyboard.press("a")
     page.wait_for_timeout(1200)
     if page.is_visible("#d-info"):
@@ -172,7 +207,10 @@ with sync_playwright() as pw:
         raise SystemExit(f"> ALERT LIST DOES NOT SCROLL ({scroll})")
     print("> CHECK ALERT LIST SCROLLS")
     page.keyboard.press("Escape")
-    page.wait_for_timeout(500)
+    try:
+        page.wait_for_function("getComputedStyle(document.querySelector('#detail')).display === 'none'", timeout=3000, polling=100)
+    except Exception:
+        pass
     left = page.evaluate("[getComputedStyle(document.querySelector('#detail')).display, document.querySelector('#detail').className]")
     if left[0] != "none":
         raise SystemExit(f"> POP-OUT STILL ON SCREEN AFTER CLOSING {left}")
@@ -218,6 +256,8 @@ with sync_playwright() as pw:
     if not tank[0] or tank[1] < 100 or abs(tank[2] - tank[3]) > 0.08:
         raise SystemExit(f"> LIQUID RAM NOT FILLING TO THE LOAD {tank}")
     page.screenshot(path=str(OUT / "liquid-ram.png"), clip={"x": 0, "y": 700, "width": 960, "height": 380})
+    page.evaluate("cfg.warp_stars = true; applyCfg()")
+    page.wait_for_timeout(1500)
     stars = page.evaluate("[!!warp.cv && !warp.cv.hidden, warp.stars.length, +warp.speed.toFixed(2), document.body.classList.contains('warp'), getComputedStyle(document.querySelector('#cpu')).backgroundColor]")
     if not stars[0] or stars[1] < 100 or not stars[3] or "0.74" not in stars[4]:
         raise SystemExit(f"> WARP STARS NOT RUNNING {stars}")
@@ -315,9 +355,7 @@ with sync_playwright() as pw:
         raise SystemExit("> WINDOWS NOTIFICATION SETTING MISSING OR NOT OFF BY DEFAULT")
     page.fill('#s-body [data-key="alerts.cpu_temp"]', "80")
     page.click(".s-group.on .s-reset")
-    page.wait_for_timeout(200)
-    armed = page.evaluate("document.querySelector('.s-group.on .s-reset').textContent")
-    page.click(".s-group.on .s-reset")
+    armed = page.evaluate("(() => { const b = document.querySelector('.s-group.on .s-reset'), t = b.textContent; b.click(); return t; })()")
     page.wait_for_timeout(200)
     back = page.evaluate("document.querySelector('[data-key=\"alerts.cpu_temp\"]').value")
     page.fill('#s-body [data-key="alerts.cpu_temp"]', "80")
@@ -340,12 +378,35 @@ with sync_playwright() as pw:
     if page.evaluate("keysOpen()"):
         raise SystemExit("> ESC DID NOT CLOSE THE KEY LIST")
     print("> CHECK ? OPENS THE KEY LIST AND ESC CLOSES IT")
+    page.keyboard.press("Control+Alt+p")
+    page.keyboard.press("Alt+s")
+    page.wait_for_timeout(600)
+    if page.evaluate("detailOpen() || settingsOpen()"):
+        raise SystemExit("> CTRL+ALT+P OR ALT+S OPENED A PAGE")
+    print("> CHECK CTRL+ALT+P AND ALT+S DO NOT OPEN PARSEC OR SETTINGS")
     page.close()
     print("> PREVIEW quality of life")
     page = browser.new_page(viewport={"width": 1920, "height": 1080})
     page.on("requestfailed", lambda r: print(f"> REQUEST FAILED {r.url} {r.failure}"))
     page.goto(f"{URL}?theme=blue")
+    page.evaluate("cfg.snow = true; cfg.snow_when = 'always'; window._keepSnow = setInterval(() => { cfg.snow = true; cfg.snow_when = 'always'; }, 100)")
     page.wait_for_function("/ALL SYSTEMS|READY/.test(document.querySelector('#boot-text').textContent)", timeout=20000, polling=50)
+    lines = page.evaluate("""(() => {
+      if (!snow.cv || snow.cv.hidden) return -1;
+      const c = snow.ctx, w = snow.cv.width;
+      let worst = 0;
+      for (const p of snow.piles) {
+        const d = c.getImageData(0, Math.max(0, Math.round(p.y) - 2), w, 4).data;
+        let lit = 0;
+        for (let x = Math.round(p.x); x < Math.round(p.x + p.w); x++) if (d[(w * 2 + x) * 4 + 3] > 40 || d[(w * 3 + x) * 4 + 3] > 40) lit++;
+        worst = Math.max(worst, lit / p.w);
+      }
+      return worst;
+    })()""")
+    page.evaluate("clearInterval(window._keepSnow)")
+    if lines < 0 or lines > 0.1:
+        raise SystemExit(f"> SNOW DRAWS LINES ON THE BOOT SCREEN {lines}")
+    print(f"> CHECK BOOT SCREEN HAS NO SNOW LINES ({lines:.2f} OF A PANEL TOP LIT)")
     typed = page.evaluate("[document.querySelector('#boot-logo').textContent, document.querySelector('#boot-mem').textContent, document.querySelector('#boot-text').textContent]")
     page.screenshot(path=str(OUT / "boot.png"))
     if typed[0] != "SYSMON" or "MB" not in typed[1] or "RYZEN 9 5900X" not in typed[2] or "RX 6900 XT" not in typed[2]:
@@ -359,6 +420,16 @@ with sync_playwright() as pw:
     fell = page.evaluate("[!!snow.cv && !snow.cv.hidden, snow.flakes.length, snow.piles.length, Math.max(...snow.piles.map((p) => Math.max(...p.cols)))]")
     if not fell[0] or fell[1] < 100 or fell[2] < 6 or fell[3] <= 0:
         raise SystemExit(f"> SNOW NOT FALLING OR PILING {fell}")
+    page.evaluate("snow.piles.forEach((p) => p.cols.fill(0)); snow.flakes.forEach((f) => { f.y = -10 - Math.random() * 60; f.v = 420; })")
+    rows_js = "(() => { const top = Math.min(...snow.piles.map((p) => p.y)); const r = {}; for (const p of snow.piles) { const k = Math.round((p.y - top) / 100); r[k] = Math.max(r[k] || 0, Math.max(...p.cols)); } return r; })()"
+    try:
+        page.wait_for_function(f"Object.values({rows_js}).every((v) => v > 0)", timeout=25000, polling=250)
+    except Exception:
+        pass
+    rows = page.evaluate(rows_js)
+    if len(rows) < 3 or any(v <= 0 for v in rows.values()):
+        raise SystemExit(f"> SNOW ONLY LANDS ON SOME ROWS {rows}")
+    print(f"> CHECK SNOW FROM THE TOP LANDS ON EVERY ROW OF PANELS {rows}")
     page.evaluate("snow.piles.forEach((p) => p.cols.fill(10 * snow.k)); lastStats.gpu.temp = 95")
     page.wait_for_timeout(2500)
     melt = page.evaluate("snow.piles.map((p) => [p.kind, +p.heat.toFixed(2), +Math.max(...p.cols).toFixed(1)])")
@@ -368,10 +439,20 @@ with sync_playwright() as pw:
         raise SystemExit(f"> HOT PANELS DO NOT MELT THEIR SNOW {melt}")
     page.screenshot(path=str(OUT / "snow.png"))
     print(f"> CHECK SNOW {fell[1]} FLAKES ON {fell[2]} PANELS, HOT GPU MELTS ITS PILE {gpu}")
+    page.hover("#set-btn")
+    page.wait_for_timeout(500)
+    hole = page.evaluate("document.getElementById('snow').style.clipPath")
+    page.screenshot(path=str(OUT / "snow-tip.png"))
+    page.mouse.move(960, 700)
+    page.wait_for_timeout(200)
+    if "evenodd" not in hole or page.evaluate("document.getElementById('snow').style.clipPath"):
+        raise SystemExit(f"> SNOW DOES NOT CLEAR UNDER THE SETTINGS TIP {hole!r}")
+    print("> CHECK SNOW CLEARS UNDER A HOVERED TITLE BAR BUTTON AND COMES BACK AFTER")
     page.evaluate("cfg.snow = false; applyCfg()")
     page.wait_for_timeout(300)
     if not page.evaluate("snow.cv.hidden"):
         raise SystemExit("> SNOW STAYED AFTER SWITCHING IT OFF")
+    page.evaluate("cfg.tilt = true; applyCfg()")
     page.mouse.move(1560, 260)
     page.wait_for_timeout(700)
     page.mouse.move(1570, 262)

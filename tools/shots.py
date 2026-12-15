@@ -1,3 +1,4 @@
+import os
 import sys
 import time
 import urllib.request
@@ -9,11 +10,18 @@ from playwright.sync_api import sync_playwright
 
 URL = "http://127.0.0.1:8790/"
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "shots-out")
+# -= Switch a set of visuals off and keep them off past the config load =-
+def visuals_off(*keys):
+    sets = "; ".join(f"cfg.{k} = false" for k in keys)
+    return f"setInterval(() => {{ if (cfg.{keys[0]} !== false) {{ {sets}; applyCfg(); }} }}, 200)"
+
+
 VIEWS = [
     ("main", None),
     ("pop-cpu", "openDetail('cpu', null)"),
     ("pop-gpu", "openDetail('gpu', null)"),
     ("pop-ram", "openDetail('ram', null)"),
+    ("bloat", "openDetail('ram', null); setTimeout(() => { const q = (s) => document.querySelector(s); q('#d-procs [data-bloat-open]')?.click(); setTimeout(() => { q('#d-procs [data-bloat-pick=\"gamebar\"]')?.click(); q('#d-procs [data-bloat-keep]')?.click(); }, 300); }, 1500)"),
     ("pop-disk", "openDetail('disk', 'C:')"),
     ("pop-net", "openDetail('net', null)"),
     ("specs-cpu", "openDetail('cpu', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200)"),
@@ -31,6 +39,9 @@ VIEWS = [
     ("boot", "BOOT"),
     ("boot-tube", "document.querySelector('#boot').classList.add('done'); document.body.classList.add('tube'); setTimeout(() => document.body.classList.add('tube-open'), 60)", 260),
     ("snow", "cfg.snow = true; cfg.snow_when = 'always'; setTimeout(() => snow.piles.forEach((p) => p.cols.forEach((_, i, c) => { c[i] = (9 + 5 * Math.sin(i / 4)) * snow.k; })), 400)"),
+    ("snow-tilt", "cfg.snow = true; cfg.snow_when = 'always'; cfg.tilt = true; setTimeout(() => snow.piles.forEach((p) => p.cols.forEach((_, i, c) => { c[i] = (9 + 5 * Math.sin(i / 4)) * snow.k; })), 400); setInterval(() => dispatchEvent(new MouseEvent('mousemove', { clientX: 1560, clientY: 260 })), 300)"),
+    ("snow-hover", "cfg.snow = true; cfg.snow_when = 'always'; applyCfg(); setInterval(() => snow.flakes.forEach((f, i) => { const h = n => ((Math.sin(n) * 43758.5453) % 1 + 1) % 1; if (i < 70) Object.assign(f, { x: 400 + h(i * 12.99) * 320, y: 45 + h(i * 78.23) * 110, r: 1.2 + h(i * 3.7) * 1.6, v: 0 }); }), 40)", 2500, "#set-btn"),
+    ("snow-fall", "cfg.snow = true; cfg.snow_when = 'always'; applyCfg(); setInterval(() => snow.flakes.forEach((f) => { if (f.v < 200) f.v = 260 + f.r * 40; }), 50)", 12000),
     ("tilt", "cfg.tilt = true; setInterval(() => dispatchEvent(new MouseEvent('mousemove', { clientX: 1560, clientY: 260 })), 300)"),
     ("crt", "setInterval(() => { if (!cfg.crt_tube) { cfg.crt_tube = true; cfg.crt_strength = 70; applyCfg(); } }, 200)"),
     ("away", "cfg.away_min = 1; away.input = performance.now() - 61000; awayGame = () => false; awaySet(true)"),
@@ -63,13 +74,55 @@ def open_app(page, tries=3):
     return False
 
 
+# --== PICK ==--
+
+ALL = ("ui/style.css", "ui/app.js", "ui/index.html", "monitor.py", "parts/core.py", "requirements.txt")
+TOUCHES = {
+    "ui/fun.js": ("main", "boot", "snow", "tilt", "crt", "away"),
+    "ui/detail.js": ("pop-", "specs-", "bloat", "graph-hover"),
+    "ui/settings.js": ("settings", "keys"),
+    "parts/bloat.py": ("bloat", "pop-ram"),
+    "parts/programs.py": ("bloat", "pop-", "main"),
+    "parts/hardware.py": ("main", "pop-", "specs-"),
+}
+
+
+# -= Views a change between two commits can alter; both sides use this script, so its own edits only reshoot the views they name =-
+def pick(before, after):
+    import subprocess
+    names = [v[0] for v in VIEWS]
+    try:
+        files = subprocess.run(["git", "diff", "--name-only", before, after], capture_output=True, text=True, check=True).stdout.split()
+        shots = subprocess.run(["git", "diff", "-U0", before, after, "--", "tools/shots.py"], capture_output=True, text=True, check=True).stdout
+    except Exception:
+        return names
+    out = set()
+    for f in files:
+        if f in ALL or (f.startswith(("ui/", "parts/")) and f not in TOUCHES):
+            return names
+        if f == "tools/shots.py":
+            lines = [ln for ln in shots.splitlines() if ln[:1] in "+-" and ln[:3] not in ("+++", "---")]
+            for ln in lines:
+                out.update(n for n in names if ln[1:].startswith(f'    ("{n}"'))
+        out.update(n for n in names for pre in TOUCHES.get(f, ()) if n.startswith(pre))
+    return [n for n in names if n in out] or ["main"]
+
+
+if len(sys.argv) > 3 and sys.argv[1] == "--pick":
+    print(" ".join(pick(sys.argv[2], sys.argv[3])))
+    raise SystemExit
+
+
 # --== SHOTS ==--
 
+ONLY = set(os.environ.get("SHOTS_ONLY", "").split())
 wait_server()
 OUT.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="msedge", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     for name, js, *wait in VIEWS:
+        if ONLY and name not in ONLY:
+            continue
         page = browser.new_page(viewport={"width": 1920, "height": 1080}, permissions=["clipboard-read", "clipboard-write"])
         if js == "BOOT":
             page.goto(f"{URL}?theme=blue")
@@ -91,6 +144,9 @@ with sync_playwright() as pw:
                 page.close()
                 continue
             page.wait_for_timeout(wait[0] if wait else 3500)
+        if len(wait) > 1:
+            page.hover(wait[1])
+            page.wait_for_timeout(600)
         page.screenshot(path=str(OUT / f"{name}.png"))
         page.close()
         print(f"> SHOT {name}")
