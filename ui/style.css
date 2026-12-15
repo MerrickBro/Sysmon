@@ -583,7 +583,8 @@ body.away #away { opacity: 1; }
 #screen { transition: opacity 0.5s ease; }
 body.away #screen { opacity: 0; transition: opacity 1.4s ease; }
 body.away #scan::after { animation-duration: 16s; }
-#aw-holo { width: 760px; height: 420px; }
+#aw-holo { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 0; opacity: 0.55; pointer-events: none; }
+#away > :not(#aw-holo) { position: relative; z-index: 1; }
 .aw-clock { font-size: 230px; line-height: 1; color: var(--bright); text-shadow: 0 0 40px rgba(var(--glow-rgb), 0.55); letter-spacing: 4px; }
 #aw-sec { font-size: 96px; color: var(--muted); margin-left: 18px; vertical-align: top; }
 #aw-date { font-size: 40px; letter-spacing: 6px; }
