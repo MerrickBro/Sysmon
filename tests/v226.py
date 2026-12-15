@@ -110,7 +110,7 @@ print("PHONE SERVER OK")
 
 # --== MINI STRIP ==--
 
-assert monitor.mini_spot({"x": 1920, "y": 0, "w": 2560, "h": 1440}) == (1920 + 900, 8)
+assert monitor.mini_spot({"x": 1920, "y": 0, "w": 2560, "h": 1440}) == (1920 + 840, 8)
 assert monitor.mini_spot(None) == (None, None)
 assert monitor.set_mini(True)["ok"] is False, "no strip without the app window"
 assert "/api/mini" in Path(monitor.__file__).read_text(encoding="utf-8")

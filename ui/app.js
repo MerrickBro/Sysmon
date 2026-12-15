@@ -745,6 +745,16 @@ function breathGlow(panel, lvl) {
   g.className = `breath-glow ${lvl}`;
 }
 
+// -= Move every breathing border back onto its panel after the layout changes =-
+function placeGlows() {
+  for (const panel of document.querySelectorAll("#screen .panel")) {
+    const g = panel._glow;
+    if (!g || !g._lvl || typeof stageBox !== "function") continue;
+    const b = stageBox(panel);
+    Object.assign(g.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` });
+  }
+}
+
 // -= Header tag for programs that stopped responding or got suspended =-
 function renderHung(s) {
   const all = [...(cfg.show_frozen === false ? [] : s.hung || []).map((h) => `${prog(h.name)} FROZEN ${h.secs}S`), ...(s.procs?.suspended || []).map((n) => `${prog(n)} SUSPENDED`)];
@@ -1317,6 +1327,7 @@ function fit() {
   const fxc = $("#fx");
   if (fxc.width !== main.w || fxc.height !== main.h) { fxc.width = main.w; fxc.height = main.h; fxc.style.width = `${main.w}px`; fxc.style.height = `${main.h}px`; }
   scrollHint();
+  placeGlows();
   sizeEpoch++;
 }
 

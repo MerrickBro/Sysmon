@@ -965,6 +965,12 @@ html.scrolly:has(#detail.open, #settings.open, #keys.open) { overflow: hidden; }
 #scroll-hint.on { opacity: 1; }
 body.phone .titlebar > :is(#set-btn, #alert-btn, #keys-btn, #parsec-btn, #update, #setup, #host, #ver) { display: none; }
 body.phone #screen { cursor: default; }
+body.phone #scroll-hint { display: none; }
+body.phone #toast { font-size: 18px; padding: 10px 16px; max-width: 90vw; box-shadow: none; }
+body.phone #toast small { font-size: 13px; margin-top: 4px; }
+#screen[data-lay="scroll"] .p-clock { gap: 20px; }
+#screen[data-lay="scroll"] .clock { font-size: 92px; }
+#screen[data-lay="scroll"] .clock .sec { font-size: 40px; }
 
 /* --== PHONE VIEW CARD ==-- */
 .s-phone { margin-top: 10px; max-width: calc(100% - 35px); }

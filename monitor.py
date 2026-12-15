@@ -2380,7 +2380,7 @@ def open_settings():
 
 MINI = {"win": None}
 MINI_TITLE = "SYSMON MINI"
-MINI_SIZE = (760, 52)
+MINI_SIZE = (880, 52)
 
 
 # -= Where the strip sits: top middle of Sysmon's monitor =-

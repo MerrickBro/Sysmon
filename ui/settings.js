@@ -470,6 +470,7 @@ async function openSettings() {
   }
   renderSettings();
   unshut($("#settings"));
+  loadPhone();
 }
 
 // -= Close settings; an unsaved theme preview goes back to the saved one =-

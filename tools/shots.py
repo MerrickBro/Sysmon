@@ -56,7 +56,7 @@ VIEWS = [
     ("mini", "PAGE mini.html"),
     ("settings-phone", "fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sysmon-Token': cfg.token }, body: JSON.stringify({ phone_view: true }) }).then(() => { openSettings(); setTimeout(() => { showTab(1); document.querySelector('#s-phone')?.scrollIntoView(); }, 900); })", 5000),
 ]
-SIZES = {"small": (1366, 768), "small-scrolled": (1366, 768), "phone": (390, 844), "mini": (760, 52)}
+SIZES = {"small": (1366, 768), "small-scrolled": (1366, 768), "phone": (390, 844), "mini": (880, 52)}
 FULL = {"phone"}
 
 
