@@ -345,7 +345,7 @@ with sync_playwright() as pw:
     page = browser.new_page(viewport={"width": 1920, "height": 1080})
     page.on("requestfailed", lambda r: print(f"> REQUEST FAILED {r.url} {r.failure}"))
     page.goto(f"{URL}?theme=blue")
-    page.evaluate("cfg.snow = true; cfg.snow_when = 'always'; setInterval(() => { cfg.snow = true; cfg.snow_when = 'always'; }, 100)")
+    page.evaluate("cfg.snow = true; cfg.snow_when = 'always'; window._keepSnow = setInterval(() => { cfg.snow = true; cfg.snow_when = 'always'; }, 100)")
     page.wait_for_function("/ALL SYSTEMS|READY/.test(document.querySelector('#boot-text').textContent)", timeout=20000, polling=50)
     lines = page.evaluate("""(() => {
       if (!snow.cv || snow.cv.hidden) return -1;
@@ -359,6 +359,7 @@ with sync_playwright() as pw:
       }
       return worst;
     })()""")
+    page.evaluate("clearInterval(window._keepSnow)")
     if lines < 0 or lines > 0.1:
         raise SystemExit(f"> SNOW DRAWS LINES ON THE BOOT SCREEN {lines}")
     print(f"> CHECK BOOT SCREEN HAS NO SNOW LINES ({lines:.2f} OF A PANEL TOP LIT)")
