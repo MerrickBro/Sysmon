@@ -250,9 +250,14 @@ with sync_playwright() as pw:
     page.wait_for_timeout(8000)
     page.evaluate("openDetail('cpu', null)")
     page.wait_for_timeout(1500)
+    page.wait_for_function("(() => { const c = document.querySelector('#d-grid canvas'); return c && c.getBoundingClientRect().width > 100; })()", timeout=10000)
+    page.wait_for_timeout(600)
     box = page.eval_on_selector("#d-grid canvas", "c => { const r = c.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }")
     page.mouse.move(box[0] + box[2] * 0.6, box[1] + box[3] * 0.5)
-    page.wait_for_timeout(400)
+    try:
+        page.wait_for_function("graphHover !== null && graphHover !== undefined", timeout=5000, polling=50)
+    except Exception:
+        pass
     hov = page.evaluate("graphHover")
     page.screenshot(path=str(OUT / "graph-hover.png"))
     if hov is None or abs(hov - 0.6) > 0.02:
