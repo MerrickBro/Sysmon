@@ -69,6 +69,8 @@ jobs:
         run: python tests/qol.py
       - name: Fun effects test
         run: node tests/fun.js
+      - name: Alert actions, startup and modes test
+        run: python tests/v225.py
 
       - name: Stamp version
         shell: pwsh

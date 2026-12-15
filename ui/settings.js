@@ -11,6 +11,9 @@ const SLIDERS = [
 ];
 let customValues = null;
 const TAB_ICONS = { PROFILE: "person", DISPLAY: "screen", SPEED: "gauge", MOTION: "wave", PROGRAMS: "window", TEMPERATURES: "thermo", ALERTS: "alert", SOURCES: "plug", LABELS: "tag" };
+const ROW_HEADS = { alert_run: "WHEN AN ALERT FIRES" };
+const ROW_NOTES = { alert_discord: "DISCORD ONLY GETS THE ALERT LINE, LIKE GPU THROTTLE // 80°C // GAME" };
+const PRIVACY = "NO TRACKING. NO ACCOUNT. ONLINE ONLY FOR UPDATES, YOUR PINGS, PARSEC FRIENDS AND A DISCORD LINK YOU ADD.";
 const SETTINGS = [
   ["PROFILE", [
     ["auto_profile", "AUTO PROFILE", "bool"],
@@ -26,6 +29,7 @@ const SETTINGS = [
     ["fill_window", "FILL THE WHOLE WINDOW (OFF = 16:9 WITH BARS)", "bool"],
     ["on_top", "ALWAYS ON TOP", "bool"],
     ["tray", "TRAY ICON ONLY", "bool"],
+    ["tray_temps", "CPU AND GPU TEMPS AS TRAY NUMBERS", "bool"],
     ["hotkey", "MOVE HOTKEY", "text"],
     ["profile_hotkey", "PROFILE HOTKEY", "text"],
     ["away_mode", "AWAY MODE: BIG CLOCK WHEN THE PC IS IDLE", "bool"],
@@ -102,6 +106,8 @@ const SETTINGS = [
     ["show_throttle", "THROTTLING WARNING", "bool"],
     ["show_frozen", "FROZEN APP WARNING", "bool"],
     ["alert_toasts", "WINDOWS NOTIFICATION ON ALERT (NEEDS TRAY ICON)", "bool"],
+    ["alert_run", "RUN A PROGRAM", "program"],
+    ["alert_discord", "POST TO DISCORD", "webhook"],
   ]],
   ["SOURCES", [
     ["lhm_url", "LHM URL", "text"],
@@ -226,6 +232,8 @@ function control([key, , kind, lo, hi, step], cfgNow) {
   if (kind === "choice") return `<select data-key="${key}" data-kind="text">${lo.map(([v, t]) => `<option value="${v}"${v === val ? " selected" : ""}>${t}</option>`).join("")}</select>`;
   if (kind === "num") return `<span class="s-num"><button data-step="-${step}">-</button><input data-key="${key}" data-kind="num" type="number" min="${lo}" max="${hi}" step="${step}" value="${val}"><button data-step="${step}">+</button></span>`;
   const text = Array.isArray(val) ? val.join(", ") : val ?? "";
+  if (kind === "program") return `<span class="s-act"><input data-key="${key}" data-kind="text" type="text" spellcheck="false" placeholder="NOTHING PICKED" value="${String(text).replace(/"/g, "&quot;")}"><button class="s-btn" data-pick-program>PICK PROGRAM</button></span>`;
+  if (kind === "webhook") return `<span class="s-act"><input data-key="${key}" data-kind="text" type="password" spellcheck="false" placeholder="PASTE A CHANNEL WEBHOOK LINK" value="${String(text).replace(/"/g, "&quot;")}"><button class="s-btn" data-send-test>SEND TEST</button></span>`;
   if (kind === "secret") return `<input data-key="${key}" data-kind="text" type="password" spellcheck="false" value="${String(text).replace(/"/g, "&quot;")}">`;
   return `<input data-key="${key}" data-kind="${kind}" type="text" spellcheck="false" value="${String(text).replace(/"/g, "&quot;")}">`;
 }
@@ -238,9 +246,11 @@ function renderSettings() {
   SLIDERS[3][3] = PROFILE_KEYS.length - 3;
   const tabs = SETTINGS.map(([title, rows], i) => `<button class="s-tab" data-tab="${i}"><span>${TAB_ICONS[title] ? `<svg class="s-ic" aria-hidden="true"><use href="#i-${TAB_ICONS[title]}"/></svg>` : ""}${title}</span><span class="dim">${rows.length}</span></button>`).join("");
   const groups = SETTINGS.map(([title, rows], i) => `<section class="s-group" data-group="${i}"><h3>&gt; ${title}</h3>${i ? "" : profileHtml()}<div class="s-rows">${rows.map((r) =>
-    `<label class="s-row" data-row="${r[0]}"><span class="s-k"><span class="s-lab">${r[1]}</span>${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`).join("")}</div><button class="s-reset" data-reset="${i}">[ RESET THIS TAB ]</button></section>`).join("");
+    (ROW_HEADS[r[0]] ? `<h4 class="s-sub">${ROW_HEADS[r[0]]}</h4>` : "")
+    + `<label class="s-row" data-row="${r[0]}"><span class="s-k"><span class="s-lab">${r[1]}</span>${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`
+    + (ROW_NOTES[r[0]] ? `<div class="s-note">${ROW_NOTES[r[0]]}</div>` : "")).join("")}</div>${title === "ALERTS" ? exportHtml() : ""}<button class="s-reset" data-reset="${i}">[ RESET THIS TAB ]</button></section>`).join("");
   const find = `<label class="s-find"><span>&gt;</span><input id="s-find" type="text" spellcheck="false" autocomplete="off" placeholder="FIND A SETTING"></label>`;
-  $("#s-body").innerHTML = `<nav id="s-tabs">${find}${tabs}<span class="hint dim">/ TO FIND // UP / DOWN TO SWITCH</span></nav><div id="s-groups"><div id="s-found"></div>${groups}</div>`;
+  $("#s-body").innerHTML = `<nav id="s-tabs">${find}${tabs}<div class="s-privacy">${PRIVACY}</div><span class="hint dim">/ TO FIND // UP / DOWN TO SWITCH</span></nav><div id="s-groups"><div id="s-found"></div>${groups}</div>`;
   resetArm = null;
   showTab(settingsTab);
   customValues = null;
@@ -258,6 +268,45 @@ function showTab(i) {
 }
 
 
+// --== ALERT ACTIONS AND EXPORT ==--
+
+// -= History and alerts as CSV, under the alert rows =-
+function exportHtml() {
+  const ranges = [["1h", "LAST HOUR"], ["24h", "LAST 24H"], ["7d", "LAST 7 DAYS"]];
+  return `<div class="s-export"><h4 class="s-sub">EXPORT</h4><div class="s-row"><span class="s-k"><span class="s-lab">HISTORY AND ALERTS AS CSV</span></span><span class="s-act"><select id="s-export-range">${ranges.map(([v, t]) => `<option value="${v}"${v === "24h" ? " selected" : ""}>${t}</option>`).join("")}</select><button class="s-btn hi" data-export>EXPORT CSV</button></span></div><div class="s-note">SAVES TO YOUR DOWNLOADS FOLDER // OPENS IN EXCEL OR SHEETS</div></div>`;
+}
+
+// -= Post to Sysmon with the token =-
+async function sysPost(path, body) {
+  try {
+    return await (await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify(body) })).json();
+  } catch {
+    return { ok: false, error: "NO LINK" };
+  }
+}
+
+// -= Pick a program, send a Discord test or export, from the alert rows =-
+async function onAlertAction(btn) {
+  if ("pickProgram" in btn.dataset) {
+    const r = await sysPost("/api/pick-program", {});
+    if (r.ok) { $('#s-body [data-key="alert_run"]').value = r.path; return setText($("#s-status"), "PICKED // PRESS SAVE TO KEEP IT"); }
+    return setText($("#s-status"), r.error === "NOTHING PICKED" ? "NOTHING PICKED" : `PICK PROGRAM: ${r.error || "FAILED"} // YOU CAN TYPE THE PATH`);
+  }
+  if ("sendTest" in btn.dataset) {
+    const url = $('#s-body [data-key="alert_discord"]').value.trim();
+    if (!url) return setText($("#s-status"), "PASTE A CHANNEL WEBHOOK LINK FIRST");
+    setText($("#s-status"), "SENDING A TEST TO DISCORD...");
+    const r = await sysPost("/api/alert-test", { url });
+    return setText($("#s-status"), r.ok ? "TEST SENT // CHECK THE CHANNEL" : `DISCORD TEST: ${r.error || "FAILED"}`);
+  }
+  if ("export" in btn.dataset) {
+    setText($("#s-status"), "EXPORTING...");
+    const r = await sysPost("/api/export", { range: $("#s-export-range").value });
+    return setText($("#s-status"), r.ok ? `SAVED ${r.rows} ROWS AND ${r.alerts} ALERT${r.alerts === 1 ? "" : "S"} TO ${String(r.folder || "DOWNLOADS").toUpperCase()}` : `EXPORT: ${r.error || "FAILED"}`);
+  }
+}
+
+
 // --== FIND / RESET ==--
 
 let resetArm = null, resetTimer;
@@ -267,6 +316,7 @@ function findSettings(text) {
   const q = text.trim().toUpperCase(), box = $("#s-groups"), input = $("#s-find");
   if (input && input.value !== text) input.value = text;
   box.classList.toggle("finding", !!q);
+  box.querySelectorAll(".s-export .s-row").forEach((el) => { el.hidden = !!q; });
   let hits = 0, tabs = 0;
   SETTINGS.forEach(([, rows], i) => {
     const group = $(`.s-group[data-group="${i}"]`, box), tab = $(`.s-tab[data-tab="${i}"]`);
@@ -496,6 +546,8 @@ function onSettingsClick(e) {
     input.value = Math.max(Number(input.min), Math.min(Number(input.max), v));
     return markProfile();
   }
+  const act = e.target.closest("[data-pick-program], [data-send-test], [data-export]");
+  if (act) { e.preventDefault(); return onAlertAction(act); }
   if (e.target.closest("#s-update")) return checkUpdate();
   if (e.target.closest("#s-uninstall")) return askUninstall();
   if (e.target.closest("#s-save")) return saveSettings(false);

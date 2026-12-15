@@ -309,6 +309,8 @@ function closeDetail() {
   detailKind = null;
   graphHover = null;
   bloatOpen = false;
+  startupOpen = false;
+  closeProcMenu();
   shut($("#detail"));
   sizeEpoch++;
   if (lastStats) drawGraphs(lastStats.fps?.hz);
@@ -843,7 +845,7 @@ function renderDetailProcs(p) {
   const rows = list.map((x) => {
     const armedRow = detailArmed === x.name;
     const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", hungs.has(x.name) ? "hung" : "", detailHover === x.name ? "hov" : ""].join(" ");
-    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="kd kd-${kindOf(x.name)}"></span><span class="n">${title(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}</span>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
+    return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="kd kd-${kindOf(x.name)}"></span><span class="n">${title(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}${modeTag(x.name)}</span>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
   });
   if (nSvc) rows.splice(list.length - nSvc, 0, `<div class="sec">&gt; WINDOWS SERVICES <em>(${nSvc})</em></div>`);
   if (!rows.length) rows.push(`<div class="dim">${q ? "NO PROGRAM MATCHES" : p.empty || "NO DATA"}</div>`);
@@ -851,15 +853,15 @@ function renderDetailProcs(p) {
     box.innerHTML = `<div class="ph"></div><label class="find"><span>&gt;</span><input id="d-find" type="text" spellcheck="false" autocomplete="off" placeholder="FILTER // CLICK HERE OR PRESS /"></label><div class="rows"></div><div class="kinds">${KINDS.map(([k, t]) => `<span><span class="kd kd-${k}"></span>${t}</span>`).join("")}</div><div class="hint"></div><div class="pinfo"></div>`;
     box._html = "list";
   }
-  const open = bloatOpen && !!p.bloat, btn = p.bloat ? `<button class="bl-btn${open ? " on" : ""}" data-bloat-open>BYE BYE BLOAT</button>` : "";
-  const side = p.info ? `<div class="ph"><span class="n">${p.title || ""}</span>${btn}</div>` + (open ? bloatHtml(p.bloat) : p.info.map(([k, v, c]) => `<div class="kvr"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("") || `<div class="dim">${p.none || ""}</div>`) : "";
+  const open = (bloatOpen || startupOpen) && !!p.bloat, btn = p.bloat ? `<button class="bl-btn${startupOpen ? " on" : ""}" data-startup-open>STARTUP</button><button class="bl-btn${bloatOpen ? " on" : ""}" data-bloat-open>BYE BYE BLOAT</button>` : "";
+  const side = p.info ? `<div class="ph"><span class="n">${p.title || ""}</span>${btn}</div>` + (open ? (startupOpen ? startupHtml() : bloatHtml(p.bloat)) : p.info.map(([k, v, c]) => `<div class="kvr"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("") || `<div class="dim">${p.none || ""}</div>`) : "";
   box.classList.toggle("bloat-open", open);
   const sideEl = box.lastElementChild;
   if (sideEl._html !== side) { sideEl.innerHTML = side; sideEl._html = side; sideEl.classList.toggle("small", !!p.small); }
   const [headEl, findEl, rowsEl, , hintEl] = box.children;
   if (findEl.control.value !== procFind) findEl.control.value = procFind;
   if (headEl._html !== head) { headEl.outerHTML = head; box.children[0]._html = head; }
-  setText(hintEl, `${q ? `${list.length} OF ${p.list.length} MATCH` : `${list.length - nSvc} PROGRAMS${nSvc ? ` + ${nSvc} SERVICES` : ""}`} // CLICK TWICE TO KILL`);
+  setText(hintEl, `${q ? `${list.length} OF ${p.list.length} MATCH` : `${list.length - nSvc} PROGRAMS${nSvc ? ` + ${nSvc} SERVICES` : ""}`} // CLICK TWICE TO KILL // RIGHT-CLICK FOR MORE`);
   patchRows(rowsEl, rows);
 }
 
@@ -936,6 +938,8 @@ function paintMap(ctx, cv) {
 
 // -= Arm or kill from the detail list =-
 async function onDetailProcClick(e) {
+  const st = e.target.closest("[data-startup-open], [data-startup-toggle], [data-startup-about], [data-startup-close]");
+  if (st) { e.stopPropagation(); return onStartupClick(st); }
   const bl = e.target.closest("[data-bloat-open], [data-bloat-pick], [data-bloat-keep], [data-bloat-go], [data-bloat-close], [data-bloat-back], [data-bloat-about]");
   if (bl || e.target.closest(".bl")) { e.stopPropagation(); return bl && onBloatClick(bl); }
   const row = e.target.closest("[data-kill]");
@@ -950,6 +954,11 @@ async function onDetailProcClick(e) {
     return renderDetail();
   }
   detailArmed = null;
+  return killProgram(name);
+}
+
+// -= Kill every process of a program and say how it went =-
+async function killProgram(name) {
   try {
     const res = await fetch("/api/kill", {
       method: "POST",
@@ -989,6 +998,7 @@ async function onBloatClick(el) {
   const b = lastProcSpec?.bloat || { running: [], kept: [] }, d = el.dataset;
   if ("bloatOpen" in d) {
     bloatOpen = !bloatOpen;
+    startupOpen = false;
     bloatPick = new Set(b.running.filter((x) => x.on).map((x) => x.key));
     bloatKeep = false;
   } else if ("bloatClose" in d) bloatOpen = false;
@@ -1023,6 +1033,123 @@ async function bloatPost(body) {
   } catch {
     return { ok: false, error: "NO LINK" };
   }
+}
+
+// --== STARTUP LIST ==--
+let startupOpen = false, startupData = null, startupBusy = new Set();
+
+// -= Everything that starts with Windows, its impact and an on/off switch =-
+function startupHtml() {
+  if (!startupData) return `<div class="bl st"><div class="bl-h">STARTS WITH WINDOWS</div><div class="dim">READING...</div></div>`;
+  if (!startupData.ok) return `<div class="bl st"><div class="bl-h">STARTS WITH WINDOWS</div><div class="dim">${esc(startupData.error || "COULD NOT READ THE LIST")}</div><div class="bl-go"><button data-startup-close>CLOSE</button></div></div>`;
+  const items = startupData.items || [], mb = (b) => b >= 10 * MB ? `${fix(b / MB)} MB` : b >= MB ? `${fix(b / MB, 1)} MB` : `${fix(b / 1024)} KB`;
+  const rows = items.map((x) => {
+    const cost = x.cpu == null ? "NOT MEASURED" : `${fix(x.cpu, 1)} S // ${mb(x.disk || 0)}`;
+    const imp = x.impact ? `<span class="imp imp-${x.impact.toLowerCase()}">${x.impact}</span>` : `<span class="imp">--</span>`;
+    const name = esc(x.exe.replace(/\.(exe|lnk)$/i, "").toUpperCase()), what = esc(x.what);
+    return `<div class="bl-row st-row${x.on ? " on" : ""}"><span class="n">${name}<small>${what === name ? esc(x.exe.toUpperCase()) : what}</small></span>${imp}<span class="c">${cost}</span>`
+      + `<button class="st-tg${x.on ? " on" : ""}" data-startup-toggle="${esc(x.id)}"${startupBusy.has(x.id) ? " disabled" : ""}>${x.on ? "ON" : "OFF"}</button><button class="bl-q" data-startup-about="${esc(x.exe)}" title="SEARCH THE WEB FOR IT">?</button></div>`;
+  }).join("");
+  const on = items.filter((x) => x.on).length;
+  return `<div class="bl st"><div class="bl-h">STARTS WITH WINDOWS // ${on} APP${on === 1 ? "" : "S"}${items.length > on ? ` <em>+${items.length - on} OFF</em>` : ""}</div>${rows || `<div class="dim">NOTHING STARTS WITH WINDOWS</div>`}`
+    + `<div class="bl-sub in">IMPACT = CPU AND DISK IT USES WHILE WINDOWS STARTS, THE SAME NUMBERS TASK MANAGER USES${startupData.measured ? "" : " // RUN AS ADMIN TO SEE THEM"}</div>`
+    + `<div class="bl-sub in">OFF ONLY STOPS IT STARTING WITH WINDOWS. NOTHING IS UNINSTALLED.</div>`
+    + `<div class="bl-go"><button data-startup-close>CLOSE</button></div></div>`;
+}
+
+// -= Open, switch or look up a startup item =-
+async function onStartupClick(el) {
+  const d = el.dataset;
+  if ("startupOpen" in d) {
+    startupOpen = !startupOpen;
+    bloatOpen = false;
+    if (startupOpen) { startupData = null; startupPost({ act: "list" }).then((r) => { startupData = r; renderDetail(); }); }
+  } else if ("startupClose" in d) startupOpen = false;
+  else if ("startupAbout" in d) {
+    const r = await startupPost({ act: "about", exe: d.startupAbout });
+    return toast(r.ok ? `LOOKED UP ${d.startupAbout.toUpperCase()}` : "COULD NOT OPEN THE PAGE", r.ok ? "IN YOUR BROWSER" : r.error || "");
+  } else if ("startupToggle" in d && !startupBusy.has(d.startupToggle)) {
+    const item = (startupData?.items || []).find((x) => x.id === d.startupToggle);
+    if (!item) return;
+    startupBusy.add(item.id);
+    renderDetail();
+    const r = await startupPost({ act: "toggle", id: item.id, on: !item.on });
+    startupBusy.delete(item.id);
+    if (r.ok) item.on = r.on;
+    toast(r.ok ? `${item.exe.toUpperCase()} ${r.on ? "STARTS" : "NO LONGER STARTS"} WITH WINDOWS` : `COULD NOT CHANGE ${item.exe.toUpperCase()}`, r.ok ? (r.on ? "FROM YOUR NEXT SIGN-IN" : "NOTHING WAS UNINSTALLED") : r.error || "");
+  }
+  renderDetail();
+}
+
+// -= Send one startup action to Sysmon =-
+async function startupPost(body) {
+  try {
+    return await (await fetch("/api/startup", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify(body) })).json();
+  } catch {
+    return { ok: false, error: "NO LINK" };
+  }
+}
+
+
+// --== PROGRAM MENU ==--
+let procMenu = null, menuKill = false;
+const MODE_TAGS = { eco: "ECO", low: "LOW" };
+
+// -= ECO or LOW beside a program that Sysmon slowed down =-
+const modeTag = (name) => { const m = lastStats?.procs?.modes?.[name]; return MODE_TAGS[m] ? ` <i class="mtag mtag-${m}">${MODE_TAGS[m]}</i>` : ""; };
+
+// -= Right-click menu for one program in the pop-out list =-
+function openProcMenu(e) {
+  const row = e.target.closest("#d-procs [data-kill]");
+  if (!row) return;
+  e.preventDefault();
+  hideTip();
+  const name = row.dataset.kill, host = $("#detail"), r = host.getBoundingClientRect(), k = r.width / host.offsetWidth || 1;
+  const mode = lastStats?.procs?.modes?.[name] || "normal";
+  let menu = $("#pmenu");
+  if (!menu) { menu = document.createElement("div"); menu.id = "pmenu"; host.appendChild(menu); }
+  procMenu = name;
+  menuKill = false;
+  const item = (m, label, sub) => `<button data-mode="${m}"${mode === m ? ' class="on"' : ""}><span class="pm-l">${label}</span><small>${sub}</small></button>`;
+  menu.innerHTML = `<div class="pm-h">${esc(title(name))}</div>`
+    + item("eco", "EFFICIENCY MODE", "LOWEST PRIORITY, SAVES POWER")
+    + item("low", "LOW PRIORITY", "GIVES WAY TO GAMES")
+    + item("normal", "NORMAL", "AS WINDOWS STARTED IT")
+    + `<button data-menu-kill class="kill"><span class="pm-l">END TASK // CLICK TWICE</span></button>`;
+  menu.classList.add("on");
+  const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
+  menu.style.left = `${Math.min(x, host.offsetWidth - menu.offsetWidth - 10)}px`;
+  menu.style.top = `${Math.min(y, host.offsetHeight - menu.offsetHeight - 10)}px`;
+}
+
+// -= Hide the program menu =-
+function closeProcMenu() {
+  procMenu = null;
+  $("#pmenu")?.classList.remove("on");
+}
+
+// -= Pick a mode or end the task from the menu =-
+async function onProcMenu(e) {
+  const b = e.target.closest("#pmenu button");
+  e.stopPropagation();
+  if (!b || !procMenu) return;
+  const name = procMenu;
+  if ("menuKill" in b.dataset) {
+    if (!menuKill) { menuKill = true; b.innerHTML = `<span class="pm-l">END ${esc(prog(name))}? CLICK AGAIN</span>`; return; }
+    closeProcMenu();
+    return killProgram(name);
+  }
+  closeProcMenu();
+  const mode = b.dataset.mode;
+  try {
+    const r = await (await fetch("/api/mode", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify({ name, mode }) })).json();
+    if (r.ok && lastStats?.procs) lastStats.procs.modes = { ...(lastStats.procs.modes || {}), [name]: mode === "normal" ? undefined : mode };
+    const done = { eco: "IN EFFICIENCY MODE", low: "ON LOW PRIORITY", normal: "BACK TO NORMAL" }[mode];
+    toast(r.ok ? `${prog(name)} ${done}` : `COULD NOT CHANGE ${prog(name)}`, r.ok ? (mode === "normal" ? "" : "UNTIL IT CLOSES OR SYSMON RESTARTS") : r.error || "");
+  } catch {
+    toast(`COULD NOT CHANGE ${prog(name)}`, "NO LINK");
+  }
+  renderDetail();
 }
 
 // -= Bright line at the front of a graph that is drawing in =-
@@ -1082,7 +1209,7 @@ $("#detail").addEventListener("click", (e) => {
   if (e.target.closest("#d-info")) return openSpecs();
   const rg = e.target.closest("[data-range]");
   if (rg) return cycleRange(rg.dataset.range);
-  if (e.target.closest("#d-procs .bl, #d-procs [data-bloat-open]")) return onDetailProcClick(e);
+  if (e.target.closest("#d-procs .bl, #d-procs [data-bloat-open], #d-procs [data-startup-open]")) return onDetailProcClick(e);
   if (e.target.closest("input, label, button, .p-login")) return;
   return e.target.closest("#d-procs") ? onDetailProcClick(e) : closeDetail();
 });
@@ -1106,6 +1233,10 @@ $("#ver").addEventListener("click", () => openDetail("versions"));
 $("#alert").addEventListener("click", () => openDetail("alerts"));
 $("#d-procs").addEventListener("mouseover", (e) => { detailHover = e.target.closest("[data-kill]")?.dataset.kill || null; });
 $("#d-procs").addEventListener("mouseleave", () => { detailHover = null; procsIn = false; hideTip(); });
+$("#d-procs").addEventListener("contextmenu", openProcMenu);
+$("#detail").addEventListener("click", (e) => { if (e.target.closest("#pmenu")) onProcMenu(e); else if (procMenu) { e.stopPropagation(); closeProcMenu(); } }, true);
+$("#detail").addEventListener("wheel", () => { if (procMenu) closeProcMenu(); }, { passive: true });
+addEventListener("keydown", (e) => { if (procMenu && e.key === "Escape") { e.stopImmediatePropagation(); e.preventDefault(); closeProcMenu(); } }, true);
 $("#d-procs").addEventListener("mouseover", (e) => {
   const row = e.target.closest("[data-kill]");
   if (!row) return hideTip();
