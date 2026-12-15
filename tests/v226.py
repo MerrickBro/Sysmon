@@ -1,5 +1,6 @@
 import http.client
 import json
+import re
 import sys
 import tempfile
 import threading
@@ -114,3 +115,12 @@ assert monitor.mini_spot(None) == (None, None)
 assert monitor.set_mini(True)["ok"] is False, "no strip without the app window"
 assert "/api/mini" in Path(monitor.__file__).read_text(encoding="utf-8")
 print("MINI STRIP OK")
+
+# --== SHARED PAGE NAMES ==--
+UI = Path(__file__).resolve().parent.parent / "ui"
+seen = {}
+for src in re.findall(r'<script src="([^"]+)"', (UI / "index.html").read_text(encoding="utf-8")):
+    for name in re.findall(r"^(?:const|let|class|function|async function)\s+([A-Za-z_$][\w$]*)", (UI / src).read_text(encoding="utf-8"), re.M):
+        assert name not in seen, f"{name} is declared in both {seen[name]} and {src}"
+        seen[name] = src
+print("SHARED PAGE NAMES OK")

@@ -318,7 +318,7 @@ const PHONE_NOTES = ["OFF UNTIL YOU TURN IT ON.", "ONLY DEVICES ON YOUR OWN WI-F
 let phoneTimer = null;
 
 // -= How long ago, short =-
-const agoText = (s) => (s < 60 ? "JUST NOW" : s < 3600 ? `${Math.round(s / 60)} MIN AGO` : s < 86400 ? `${Math.round(s / 3600)} H AGO` : `${Math.round(s / 86400)} D AGO`);
+const phoneAgo = (s) => (s < 60 ? "JUST NOW" : s < 3600 ? `${Math.round(s / 60)} MIN AGO` : s < 86400 ? `${Math.round(s / 3600)} H AGO` : `${Math.round(s / 86400)} D AGO`);
 
 // -= The phone card under the display rows: QR, address, code and phones =-
 function phoneHtml(r) {
@@ -328,7 +328,7 @@ function phoneHtml(r) {
     return `<h4 class="s-sub">PHONE VIEW</h4><div class="s-note">${why}</div>${notes}`;
   }
   const live = r.phones.filter((p) => p.live).length, now = Date.now() / 1000;
-  const rows = r.phones.map((p) => `<div class="s-ph-row${p.live ? " on" : ""}"><span>${esc(p.name)}</span><span class="dim">${esc(p.ip)} // ${p.live ? "CONNECTED" : agoText(now - p.seen)}</span><button class="s-btn" data-phone-drop="${esc(p.id)}">DISCONNECT</button></div>`).join("");
+  const rows = r.phones.map((p) => `<div class="s-ph-row${p.live ? " on" : ""}"><span>${esc(p.name)}</span><span class="dim">${esc(p.ip)} // ${p.live ? "CONNECTED" : phoneAgo(now - p.seen)}</span><button class="s-btn" data-phone-drop="${esc(p.id)}">DISCONNECT</button></div>`).join("");
   return `<h4 class="s-sub">PHONE VIEW</h4><div class="s-ph-box"><div class="s-ph-qr">${qrSvg(r.url, 4)}</div><div class="s-ph-info">
     <div class="s-ph-k">SCAN WITH THE PHONE CAMERA, OR OPEN</div><div class="s-ph-addr">${esc(r.address)}</div>
     <div class="s-ph-k">CODE</div><div class="s-ph-code">${esc(r.code)}</div><button class="s-btn" data-phone-code>NEW CODE</button></div></div>
