@@ -63,6 +63,7 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - `move.bat`: same, from a script or a Stream Deck button.
 - `I`: show which display it is on. Inside a part pop-out it opens that part's specs instead.
 - `V`: versions pop-out (also a click on the version in the title bar). Lists every release with its changes. `[ SWITCH ]` installs that build and restarts; it shows for v2.11.0 and newer, since those can switch back. Switching to an older build pauses `auto_update` until you switch to the newest or press the update tag.
+- `W`: mini window, a thin always-on-top strip with FPS, CPU, GPU, RAM and ping. Drag it to move it; double-click it (or `Esc`) to open Sysmon again. Also Mini window in the tray menu.
 - `S`: settings screen (also the gear symbol in the title bar or Settings in the tray menu). Changes are saved to `config.json`; ones marked `*` apply after **SAVE + RESTART**. Press `/` (or click the find box above the tabs) and type to find a setting: tabs without a match dim, the rest show how many match, and every match shows in one list you can change right there. `Esc` clears the find first. Each tab has `[ RESET THIS TAB ]` at the bottom: the first click says what would change, a second click within 5 s puts the tab back to its defaults, and nothing is kept until **SAVE**. The monitor and the OBS password stay as they are.
 - `?`: the key list (also the question mark symbol in the title bar), with the hotkeys you set. `Esc` or `?` closes it.
 - `C`: in a specs pop-out, copy every part to the clipboard as plain text to paste in a chat or forum post (also `[ C ] COPY ALL SPECS`). It has the CPU, board and BIOS, graphics card with VRAM and driver, RAM, main display, every drive, every network adapter and Windows, with no MAC or IP addresses.
@@ -73,6 +74,8 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - Title bar: settings, alerts and Parsec are symbols (a cog, warning sign, two screens). Hover one for its name and key.
 - Settings tabs each have a small symbol beside the name: a person for PROFILE, a screen for DISPLAY, a gauge for SPEED, a wave for MOTION, a window for PROGRAMS, a thermometer for TEMPERATURES, a warning sign for ALERTS, a plug for SOURCES and a tag for LABELS.
 - Color themes: Settings > Display > COLOR THEME picks BLUE (the default), AMBER, GREEN, WHITE, RED, PURPLE, PINK, CYAN or CUSTOM. The screen changes as you pick, and CANCEL puts it back. Saving keeps it, graphs and pop-outs included, without a restart.
+- Small windows: when the window is smaller than the normal layout, panels go two a row and the screen scrolls (Settings > DISPLAY > SMALL WINDOWS, or SHRINK TO FIT for the old way).
+- Phone view: with PHONE VIEW OVER WI-FI on, a phone on the same Wi-Fi scans the QR code in Settings > DISPLAY, types the 4-digit code and sees the panels stacked one per row. It can look, not change anything. Off until you turn it on.
 - Custom theme: pick a MAIN COLOR and an ACCENT COLOR under the theme row and Sysmon builds the rest of the palette (panels, frames, dim text, glow) from them. Very dark picks are lifted so text stays readable, and warning colors move away from your main color so they still stand out.
 - Scroll bars: thin square bars in the theme color, matching the Discord terminal theme; they brighten when you hover the list.
 - Fill the window: the panels stretch to fit wide and tall screens (up to 32:9 wide or 4:3 tall) instead of leaving black bars. Settings > Display > FILL THE WHOLE WINDOW turns it off for the fixed 16:9 layout.
@@ -125,6 +128,7 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - Sysmon's own processes (pythonw or Sysmon.exe, its WebView2 window, nvidia-smi and PresentMon) are grouped as one program named `MERSYSMON` in every list, so its real total use is easy to spot. Other apps' WebView2 processes stay under `MSEDGEWEBVIEW2`. Killing it from the list (click twice) closes Sysmon cleanly, the same as Quit in the tray menu. The RAM panel's bottom row shows its share of the PC's CPU, its memory and the average time per update, and turns amber at 10% CPU or 300 ms. Its nvidia-smi and PresentMon are closed when Sysmon exits, and any left behind by a crash are cleaned up on the next start.
 - Killing programs that run as admin needs Sysmon to run as admin, which `autostart.bat` sets up.
 - Names turn red when the program is suspended (every process of it is paused, like a sleeping Store app).
+- Show only one program: right-click a program and pick SHOW ONLY THIS PROGRAM, or use the ALL PROGRAMS picker beside a pop-out's title. The pop-out draws that program bright with the whole PC dim behind it, shows `ONLY <NAME> X` to clear it, and tags cards that can only show the whole PC with WHOLE PC ONLY.
 
 ## --== Config ==--
 
@@ -183,6 +187,9 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `cpu_limit` | CPU temperature limit for the THROTTLING label (default 0 = auto: 95°C Tctl on AMD, 100°C on Intel). The GPU label uses nvidia-smi throttle reasons (thermal or hardware slowdown; power limit only shows in the GPU popout). |
 | `tray` | `true` = tray icon only, no taskbar button. |
 | `tray_temps` | Two more tray icons that show the CPU and GPU temps as numbers, warmer colours as they heat (default off). Needs `tray` on. |
+| `small_screen` | How Sysmon fits a window smaller than its normal layout. `scroll` (default) puts two panels a row and the screen scrolls. `shrink` scales the whole screen down to fit. |
+| `phone_view` | Look at Sysmon from a phone or another device on your own Wi-Fi (default off). Settings > DISPLAY shows a QR code, the address and a 4-digit code; only devices that type the code can see it. The phone can look, not change anything, and nothing goes to the internet. NEW CODE logs out every phone; DISCONNECT drops one. Windows may ask once to let Sysmon through its firewall. |
+| `phone_port` | Port for the phone view (default 8791). |
 | `ram_label` | Text beside RAM, like `DDR4-3800`. Blank shows the size. |
 | `board_label` | Override the motherboard name. |
 | `cpu_fan` | Exact LHM fan name for the CPU fan, like `Fan #2`. |

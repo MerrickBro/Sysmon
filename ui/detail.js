@@ -5,6 +5,7 @@ let sensorCache = {};
 let sensorTime = 0;
 let detailArmed = null, detailArmTimer, detailHover = null, procsIn = false, procsOrder = [], detailSpec = null, mapState = null;
 let detailRange = "1m", histData = null, histAt = 0, alertCache = [], alertAt = 0;
+let onlyProg = null;
 const RANGES = { "1m": "LAST 1 MIN", "10m": "LAST 10 MIN", "30m": "LAST 30 MIN", "1h": "LAST 1 H", "6h": "LAST 6 H", "12h": "LAST 12 H", "24h": "LAST 24 H", "7d": "LAST 7 DAYS" };
 
 const MB = 1048576;
@@ -270,6 +271,7 @@ const detailOpen = () => !!detailKind;
 
 // -= Open detail for a panel =-
 function openDetail(kind, arg = null) {
+  if (onPhone()) return;
   closeSpecs(true);
   detailKind = [kind, arg];
   verAsk = null;
@@ -310,6 +312,7 @@ function closeDetail() {
   graphHover = null;
   bloatOpen = false;
   startupOpen = false;
+  onlyProg = null;
   closeProcMenu();
   shut($("#detail"));
   sizeEpoch++;
@@ -349,6 +352,65 @@ function srcOf(key) {
   }
   if (histData?.range !== detailRange) return [[], 2];
   return [histData.series[key] || [], histData.n];
+}
+
+// --== SHOW ONLY THIS PROGRAM ==--
+
+const ONLY_KINDS = ["cpu", "gpu", "ram", "net", "disk"];
+const ONLY_COLS = { "cpu.load": 0, "gpu.load": 1, "ram.used": 2, "net.down": 3, "net.up": 4 };
+
+// -= Which per-program value a graph has, or -1 for whole PC only =-
+function onlyCol(key) {
+  if (key in ONLY_COLS) return ONLY_COLS[key];
+  const m = /^disk\..+\.(read|write)$/.exec(key || "");
+  return m ? (m[1] === "read" ? 5 : 6) : -1;
+}
+
+// -= The picked program's series for a graph, in the chosen range =-
+function onlySrc(key) {
+  const i = onlyCol(key);
+  if (!onlyProg || i < 0) return null;
+  const data = progLog.map((row) => { const r = row.get(onlyProg); return r ? r[i] : i === 2 ? null : 0; });
+  if (detailRange === "10m") return [data, LONG];
+  if (detailRange === "1m") { const n = Math.round(60000 / cfg.refresh_ms); return [data.slice(-n), n]; }
+  if (histData?.range !== detailRange) return [[], 2];
+  const per = Math.max(1, Math.round((histData.step * 1000) / cfg.refresh_ms)), out = [];
+  for (let end = data.length; end > 0; end -= per) {
+    const part = data.slice(Math.max(0, end - per), end).filter((v) => v != null);
+    out.unshift(part.length ? part.reduce((a, b) => a + b, 0) / part.length : null);
+  }
+  return [out, histData.n];
+}
+
+// -= Follow one program in the graphs, or all of them again with null =-
+function setOnly(name) {
+  onlyProg = name || null;
+  uiLog("event", `ONLY ${onlyProg || "ALL"}`);
+  closeProcMenu();
+  drawInAt = performance.now();
+  renderDetail();
+}
+
+// -= Picker beside the title: ALL PROGRAMS, or the followed one with an X =-
+function renderOnlyPick(kind) {
+  const el = $("#d-only");
+  el.hidden = !ONLY_KINDS.includes(kind);
+  setHTML(el, onlyProg ? `<span class="oc">ONLY ${esc(title(onlyProg))}</span><b data-only-clear>X</b>` : "ALL PROGRAMS <b>v</b>");
+  el.classList.toggle("on", !!onlyProg);
+}
+
+// -= Program list under the picker =-
+function openOnlyMenu() {
+  const host = $("#detail"), btn = $("#d-only"), names = (lastProcSpec?.list || []).map((x) => x.name).filter((n) => !n.startsWith("svc:")).slice(0, 12);
+  let menu = $("#pmenu");
+  if (!menu) { menu = document.createElement("div"); menu.id = "pmenu"; host.appendChild(menu); }
+  procMenu = onlyProg || "*";
+  menuKill = false;
+  menu.innerHTML = `<div class="pm-h">SHOW IN THE GRAPHS</div><button data-only=""${onlyProg ? "" : ' class="on"'}><span class="pm-l">ALL PROGRAMS</span></button>`
+    + (names.length ? names.map((n) => `<button data-only="${esc(n)}"${n === onlyProg ? ' class="on"' : ""}><span class="pm-l">${esc(title(n))}</span></button>`).join("") : '<div class="pm-h dim">NO PROGRAMS IN THIS LIST</div>');
+  menu.classList.add("on");
+  menu.style.left = `${Math.min(btn.offsetLeft, host.offsetWidth - menu.offsetWidth - 10)}px`;
+  menu.style.top = `${btn.offsetTop + btn.offsetHeight + 6}px`;
 }
 
 // -= Idle FPS reads as 0 after an app's first frame, wherever Sysmon was running =-
@@ -654,12 +716,14 @@ async function renderDetail() {
   if (spec.log) {
     detailSpec = spec;
     renderDetailProcs(null);
+    renderOnlyPick(kind);
     $("#d-sens").innerHTML = ""; $("#d-sens")._html = "";
     renderSpecButton(kind);
     return spec.custom ? spec.custom() : renderLog();
   }
   const want = detailKind;
   renderSpecButton(kind);
+  renderOnlyPick(kind);
   await Promise.all([loadHistory(), specsUp ? loadSpecs() : null]);
   if (detailKind !== want) return;
   renderSpecsPop();
@@ -683,6 +747,15 @@ async function renderDetail() {
     const [data] = card.key ? srcOf(card.key) : [[]];
     const [lo, hi] = range(data);
     const liveNow = (long[card.key] || []).at(-1);
+    const only = onlyProg && card.key ? onlySrc(card.key) : null;
+    el.classList.toggle("whole", !!onlyProg && !only);
+    el.dataset.whole = kind === "disk" ? "THIS DRIVE ONLY" : "WHOLE PC ONLY";
+    if (only) {
+      const [plo, phi] = range(only[0]), mine = only[0].at(-1);
+      setText($(".k", el), `${card.k} // ${title(onlyProg)}`);
+      setText($(".d-now", el), card.fmt(mine ?? 0));
+      return setText($(".d-mm", el), `${kind === "disk" ? "THIS DRIVE" : "WHOLE PC"} ${card.fmt(liveNow ?? data[data.length - 1])}${phi != null ? ` // LO ${card.fmt(plo)} // HI ${card.fmt(phi)}` : ""}`);
+    }
     setText($(".d-now", el), card.now ?? card.fmt(liveNow ?? data[data.length - 1]));
     setText($(".d-mm", el), card.mm ?? (hi != null ? `LO ${card.fmt(lo)} // HI ${card.fmt(hi)}` : ""));
   });
@@ -723,7 +796,9 @@ function drawDetailCards() {
     grid(ctx, cv.width, cv.height, 24);
     const [raw, span] = card.key ? srcOf(card.key) : [[], 2];
     const data = card.idle ? idleZero(raw) : raw;
-    const [lo, hi] = range(data);
+    const only = onlyProg ? onlySrc(card.key) : null;
+    let [lo, hi] = range(data);
+    if (only) { const [, ohi] = range(only[0]); if (ohi != null) hi = Math.max(hi ?? 0, ohi); }
     if (!card.key || hi == null) return;
     const live = detailRange === "10m" || detailRange === "1m";
     let base = 0, top = card.max || Math.max(1, hi * 1.15);
@@ -737,11 +812,16 @@ function drawDetailCards() {
     const fmt = (v) => card.fmt(v + base);
     const x = cv.width * reveal;
     if (reveal < 1) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, x, cv.height); ctx.clip(); }
-    series(ctx, cv.width, cv.height, shifted, top, color(card.c), tint("--glow-rgb", 0.06), span, live ? 1 : 2);
+    const mine = only ? only[0].map((v) => (v == null ? null : v - base)) : null;
+    if (mine) {
+      series(ctx, cv.width, cv.height, shifted, top, color("--dim"), null, span, live ? 1 : 2);
+      series(ctx, cv.width, cv.height, mine, top, color(card.c), tint("--glow-rgb", 0.06), only[1], live ? 1 : 2);
+    } else series(ctx, cv.width, cv.height, shifted, top, color(card.c), tint("--glow-rgb", 0.06), span, live ? 1 : 2);
     if (reveal < 1) { ctx.restore(); scanHead(ctx, x, cv.height, color(card.c)); }
     axis(ctx, cv.width, cv.height, top, fmt, base > 0);
-    if (graphHover != null && reveal >= 1) hoverMark(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), span, live ? 1 : 2, i === 0);
-    else if (reveal >= 1) peakLabel(ctx, cv.width, cv.height, shifted, top, fmt, color(card.c), span, 20);
+    const [mark, markSpan] = mine ? [mine, only[1]] : [shifted, span];
+    if (graphHover != null && reveal >= 1) hoverMark(ctx, cv.width, cv.height, mark, top, fmt, color(card.c), markSpan, live ? 1 : 2, i === 0);
+    else if (reveal >= 1) peakLabel(ctx, cv.width, cv.height, mark, top, fmt, color(card.c), markSpan, 20);
   });
 }
 
@@ -844,7 +924,7 @@ function renderDetailProcs(p) {
   const hungs = new Set((lastStats?.hung || []).map((h) => h.name));
   const rows = list.map((x) => {
     const armedRow = detailArmed === x.name;
-    const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", hungs.has(x.name) ? "hung" : "", detailHover === x.name ? "hov" : ""].join(" ");
+    const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", hungs.has(x.name) ? "hung" : "", detailHover === x.name ? "hov" : "", onlyProg === x.name ? "only" : ""].join(" ");
     return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="kd kd-${kindOf(x.name)}"></span><span class="n">${title(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}${modeTag(x.name)}</span>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
   });
   if (nSvc) rows.splice(list.length - nSvc, 0, `<div class="sec">&gt; WINDOWS SERVICES <em>(${nSvc})</em></div>`);
@@ -1111,7 +1191,9 @@ function openProcMenu(e) {
   procMenu = name;
   menuKill = false;
   const item = (m, label, sub) => `<button data-mode="${m}"${mode === m ? ' class="on"' : ""}><span class="pm-l">${label}</span><small>${sub}</small></button>`;
-  menu.innerHTML = `<div class="pm-h">${esc(title(name))}</div>`
+  const follow = onlyProg === name ? `<button data-only=""><span class="pm-l">SHOW ALL PROGRAMS</span><small>GRAPHS GO BACK TO THE WHOLE PC</small></button>`
+    : ONLY_KINDS.includes(detailKind?.[0]) ? `<button data-only="${esc(name)}"><span class="pm-l">SHOW ONLY THIS PROGRAM</span><small>GRAPHS FOLLOW JUST THIS ONE</small></button>` : "";
+  menu.innerHTML = `<div class="pm-h">${esc(title(name))}</div>` + follow
     + item("eco", "EFFICIENCY MODE", "LOWEST PRIORITY, SAVES POWER")
     + item("low", "LOW PRIORITY", "GIVES WAY TO GAMES")
     + item("normal", "NORMAL", "AS WINDOWS STARTED IT")
@@ -1133,6 +1215,7 @@ async function onProcMenu(e) {
   const b = e.target.closest("#pmenu button");
   e.stopPropagation();
   if (!b || !procMenu) return;
+  if ("only" in b.dataset) return setOnly(b.dataset.only);
   const name = procMenu;
   if ("menuKill" in b.dataset) {
     if (!menuKill) { menuKill = true; b.innerHTML = `<span class="pm-l">END ${esc(prog(name))}? CLICK AGAIN</span>`; return; }
@@ -1230,6 +1313,11 @@ $("#d-grid").addEventListener("click", (e) => {
   if (b) parsecAct(b.dataset.act);
 });
 $("#ver").addEventListener("click", () => openDetail("versions"));
+$("#d-only").addEventListener("click", (e) => {
+  if (e.target.closest("[data-only-clear]")) return setOnly(null);
+  if (procMenu) return;
+  openOnlyMenu();
+});
 $("#alert").addEventListener("click", () => openDetail("alerts"));
 $("#d-procs").addEventListener("mouseover", (e) => { detailHover = e.target.closest("[data-kill]")?.dataset.kill || null; });
 $("#d-procs").addEventListener("mouseleave", () => { detailHover = null; procsIn = false; hideTip(); });

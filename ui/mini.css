@@ -1,0 +1,11 @@
+/* --== MINI STRIP ==-- */
+html, body.mini { background: #000; overflow: hidden; }
+body.mini { font-size: 26px; cursor: move; }
+#strip { position: fixed; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 0 16px; border: 2px solid var(--frame-hi); background: var(--panel); white-space: nowrap; }
+.m-cell { display: inline-flex; align-items: baseline; gap: 8px; }
+.m-cell + .m-cell::before { content: "|"; color: var(--frame-hi); margin-right: 10px; }
+.m-cell b { font-weight: normal; color: var(--muted); font-size: 20px; }
+.m-cell i { font-style: normal; color: var(--bright); min-width: 2ch; text-align: right; }
+.m-cell i.t { color: var(--text); }
+.m-cell i.warn { color: var(--warn); }
+.m-cell i.hot { color: var(--hot); }

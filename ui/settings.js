@@ -27,6 +27,7 @@ const SETTINGS = [
     ["theme_accent", "CUSTOM: ACCENT COLOR", "color"],
     ["fullscreen", "FULLSCREEN", "bool"],
     ["fill_window", "FILL THE WHOLE WINDOW (OFF = 16:9 WITH BARS)", "bool"],
+    ["small_screen", "SMALL WINDOWS", "choice", [["scroll", "TWO PANELS A ROW, SCROLL"], ["shrink", "SHRINK TO FIT"]]],
     ["on_top", "ALWAYS ON TOP", "bool"],
     ["tray", "TRAY ICON ONLY", "bool"],
     ["tray_temps", "CPU AND GPU TEMPS AS TRAY NUMBERS", "bool"],
@@ -36,6 +37,8 @@ const SETTINGS = [
     ["away_min", "AWAY MODE AFTER (MIN)", "num", 1, 120, 1],
     ["update_check", "CHECK GITHUB FOR NEW VERSIONS", "bool"],
     ["auto_update", "AUTO UPDATE (SYSMON.EXE ONLY)", "bool"],
+    ["phone_view", "PHONE VIEW OVER WI-FI", "bool"],
+    ["phone_port", "PHONE VIEW PORT", "num", 1024, 65535, 1],
   ]],
   ["SPEED", [
     ["refresh_ms", "READINGS EVERY (MS)", "num", 250, 5000, 250],
@@ -248,7 +251,7 @@ function renderSettings() {
   const groups = SETTINGS.map(([title, rows], i) => `<section class="s-group" data-group="${i}"><h3>&gt; ${title}</h3>${i ? "" : profileHtml()}<div class="s-rows">${rows.map((r) =>
     (ROW_HEADS[r[0]] ? `<h4 class="s-sub">${ROW_HEADS[r[0]]}</h4>` : "")
     + `<label class="s-row" data-row="${r[0]}"><span class="s-k"><span class="s-lab">${r[1]}</span>${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`
-    + (ROW_NOTES[r[0]] ? `<div class="s-note">${ROW_NOTES[r[0]]}</div>` : "")).join("")}</div>${title === "ALERTS" ? exportHtml() : ""}<button class="s-reset" data-reset="${i}">[ RESET THIS TAB ]</button></section>`).join("");
+    + (ROW_NOTES[r[0]] ? `<div class="s-note">${ROW_NOTES[r[0]]}</div>` : "")).join("")}</div>${title === "ALERTS" ? exportHtml() : ""}${title === "DISPLAY" ? '<div class="s-phone" id="s-phone"></div>' : ""}<button class="s-reset" data-reset="${i}">[ RESET THIS TAB ]</button></section>`).join("");
   const find = `<label class="s-find"><span>&gt;</span><input id="s-find" type="text" spellcheck="false" autocomplete="off" placeholder="FIND A SETTING"></label>`;
   $("#s-body").innerHTML = `<nav id="s-tabs">${find}${tabs}<div class="s-privacy">${PRIVACY}</div><span class="hint dim">/ TO FIND // UP / DOWN TO SWITCH</span></nav><div id="s-groups"><div id="s-found"></div>${groups}</div>`;
   resetArm = null;
@@ -256,6 +259,7 @@ function renderSettings() {
   customValues = null;
   markProfile();
   setText($("#s-status"), `* = APPLIES AFTER RESTART // SAVED IN ${String(settingsData.folder || "").toUpperCase()}`);
+  loadPhone();
 }
 
 
@@ -307,6 +311,48 @@ async function onAlertAction(btn) {
 }
 
 
+// --== PHONE VIEW ==--
+
+const PHONE_NOTES = ["OFF UNTIL YOU TURN IT ON.", "ONLY DEVICES ON YOUR OWN WI-FI CAN REACH IT, AND ONLY WITH THE CODE.", "NOTHING GOES TO THE INTERNET.",
+  "THE PHONE CAN LOOK, NOT CHANGE ANYTHING.", "WINDOWS MAY ASK ONCE TO LET SYSMON THROUGH ITS FIREWALL."];
+let phoneTimer = null;
+
+// -= How long ago, short =-
+const agoText = (s) => (s < 60 ? "JUST NOW" : s < 3600 ? `${Math.round(s / 60)} MIN AGO` : s < 86400 ? `${Math.round(s / 3600)} H AGO` : `${Math.round(s / 86400)} D AGO`);
+
+// -= The phone card under the display rows: QR, address, code and phones =-
+function phoneHtml(r) {
+  const notes = `<ul class="s-ph-notes">${PHONE_NOTES.map((t) => `<li>${t}</li>`).join("")}</ul>`;
+  if (!r.on) {
+    const why = r.error ? `PHONE VIEW: ${esc(r.error)}` : r.want ? "STARTING..." : "TURN PHONE VIEW ON AND SAVE TO GET THE CODE.";
+    return `<h4 class="s-sub">PHONE VIEW</h4><div class="s-note">${why}</div>${notes}`;
+  }
+  const live = r.phones.filter((p) => p.live).length, now = Date.now() / 1000;
+  const rows = r.phones.map((p) => `<div class="s-ph-row${p.live ? " on" : ""}"><span>${esc(p.name)}</span><span class="dim">${esc(p.ip)} // ${p.live ? "CONNECTED" : agoText(now - p.seen)}</span><button class="s-btn" data-phone-drop="${esc(p.id)}">DISCONNECT</button></div>`).join("");
+  return `<h4 class="s-sub">PHONE VIEW</h4><div class="s-ph-box"><div class="s-ph-qr">${qrSvg(r.url, 4)}</div><div class="s-ph-info">
+    <div class="s-ph-k">SCAN WITH THE PHONE CAMERA, OR OPEN</div><div class="s-ph-addr">${esc(r.address)}</div>
+    <div class="s-ph-k">CODE</div><div class="s-ph-code">${esc(r.code)}</div><button class="s-btn" data-phone-code>NEW CODE</button></div></div>
+    <div class="s-ph-k">PHONES CONNECTED NOW: ${live}</div>${rows || '<div class="s-note">NONE YET</div>'}${notes}`;
+}
+
+// -= Fetch the phone card; refreshes while settings stay open =-
+async function loadPhone(act = "view", id = "") {
+  clearTimeout(phoneTimer);
+  const box = $("#s-phone");
+  if (!box || !settingsOpen()) return;
+  const r = await sysPost("/api/phone", { act, id });
+  if (r.ok) setHTML(box, phoneHtml(r));
+  phoneTimer = setTimeout(loadPhone, 5000);
+}
+
+// -= New code or log a phone out =-
+function phoneAct(btn) {
+  if ("phoneCode" in btn.dataset) { setText($("#s-status"), "NEW CODE // PHONES ALREADY IN STAY IN"); return loadPhone("code"); }
+  setText($("#s-status"), "PHONE LOGGED OUT");
+  return loadPhone("drop", btn.dataset.phoneDrop);
+}
+
+
 // --== FIND / RESET ==--
 
 let resetArm = null, resetTimer;
@@ -316,7 +362,7 @@ function findSettings(text) {
   const q = text.trim().toUpperCase(), box = $("#s-groups"), input = $("#s-find");
   if (input && input.value !== text) input.value = text;
   box.classList.toggle("finding", !!q);
-  box.querySelectorAll(".s-export .s-row").forEach((el) => { el.hidden = !!q; });
+  box.querySelectorAll(".s-export .s-row, .s-phone").forEach((el) => { el.hidden = !!q; });
   let hits = 0, tabs = 0;
   SETTINGS.forEach(([, rows], i) => {
     const group = $(`.s-group[data-group="${i}"]`, box), tab = $(`.s-tab[data-tab="${i}"]`);
@@ -415,6 +461,7 @@ function disarmReset() {
 
 // -= Open settings =-
 async function openSettings() {
+  if (onPhone()) return;
   if (typeof detailOpen === "function" && detailOpen()) closeDetail();
   try {
     settingsData = await (await fetch("/api/settings", { cache: "no-store" })).json();
@@ -496,6 +543,11 @@ async function saveSettings(restart) {
     const r = await (await fetch("/api/settings", { method: "POST", headers: head, body: JSON.stringify(collectSettings()) })).json();
     if (!r.ok) return setText($("#s-status"), `ERROR: ${r.error || "NOT SAVED"}`);
     await reloadCfg();
+    if (!restart && !r.restart && r.changed.some((k) => k.startsWith("phone_"))) {
+      settingsData = await (await fetch("/api/settings", { cache: "no-store" })).json();
+      renderSettings();
+      return setText($("#s-status"), "SAVED // PHONE VIEW UPDATED BELOW");
+    }
     if (restart || r.restart) {
       if (!restart) {
         setText($("#s-status"), "SAVED // SOME CHANGES NEED A RESTART");
@@ -546,6 +598,8 @@ function onSettingsClick(e) {
     input.value = Math.max(Number(input.min), Math.min(Number(input.max), v));
     return markProfile();
   }
+  const ph = e.target.closest("[data-phone-code], [data-phone-drop]");
+  if (ph) { e.preventDefault(); return phoneAct(ph); }
   const act = e.target.closest("[data-pick-program], [data-send-test], [data-export]");
   if (act) { e.preventDefault(); return onAlertAction(act); }
   if (e.target.closest("#s-update")) return checkUpdate();

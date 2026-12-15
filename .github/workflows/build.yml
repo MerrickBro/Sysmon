@@ -71,6 +71,11 @@ jobs:
         run: node tests/fun.js
       - name: Alert actions, startup and modes test
         run: python tests/v225.py
+      - name: Phone view, mini window and filter test
+        run: |
+          node tests/qr.js
+          node tests/only_prog.js
+          python tests/v226.py
 
       - name: Stamp version
         shell: pwsh

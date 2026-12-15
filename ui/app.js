@@ -214,8 +214,12 @@ function animGauges() {
   }
 }
 
+// -= On the phone view: look only =-
+const onPhone = () => document.body.classList.contains("phone");
+
 // -= Send a line to sysmon.log =-
 function uiLog(kind, text) {
+  if (onPhone()) return;
   if (kind === "event" && !cfg.debug_log) return;
   fetch("/api/log", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify({ kind, text: String(text).slice(0, 600) }) }).catch(() => {});
 }
@@ -666,6 +670,7 @@ function setIcon(el, name) {
 
 // -= Click a program twice to kill it =-
 async function onProcClick(e) {
+  if (onPhone()) return;
   const el = e.target.closest("[data-name]");
   const name = el?.dataset.name;
   if (!name) return;
@@ -840,6 +845,7 @@ async function seedLong(tries = 3) {
 // -= Feed 10 minute history =-
 function recordLong(s) {
   if (!longCount++) { longStart = Date.now(); setTimeout(seedLong, 1500); }
+  recordProgs(s);
   const c = s.cpu || {}, g = s.gpu || {}, n = s.net || {};
   pushLong("cpu.load", c.load); pushLong("cpu.temp", c.temp); pushLong("cpu.clock", c.clock); pushLong("cpu.power", c.power); pushLong("cpu.cool", c.cool); pushLong("gpu.cool", g.cool);
   pushLong("gpu.load", g.load); pushLong("gpu.temp", g.temp); pushLong("gpu.clock", g.clock); pushLong("gpu.power", g.power);
@@ -863,6 +869,20 @@ function recordLong(s) {
     const k = d.mount.slice(0, 2);
     pushLong(`disk.${k}.act`, d.active); pushLong(`disk.${k}.read`, d.read); pushLong(`disk.${k}.write`, d.write); pushLong(`disk.${k}.used`, d.used);
   });
+}
+
+// -= Each program's own CPU, GPU, memory, network and disk per reading, for SHOW ONLY THIS PROGRAM =-
+const progLog = [];
+function recordProgs(s) {
+  const row = new Map(), at = (n) => row.get(n) || row.set(n, [0, 0, null, 0, 0, 0, 0]).get(n);
+  for (const u of s.cpu?.users || []) at(u.name)[0] = u.pct;
+  for (const u of s.gpu?.users || []) at(u.name)[1] = u.pct;
+  for (const u of s.net?.users || []) { const r = at(u.name); r[3] = u.down; r[4] = u.up; }
+  for (const u of s.io_users || []) { const r = at(u.name); r[5] = u.read; r[6] = u.write; }
+  if (typeof onlyProg === "string") at(onlyProg);
+  for (const x of s.procs?.all || []) if (row.has(x.name)) row.get(x.name)[2] = x.bytes;
+  progLog.push(row);
+  if (progLog.length > LONG) progLog.shift();
 }
 
 // -= MerSysmon's own share of the PC and how long each update takes =-
@@ -980,6 +1000,7 @@ function renderFpsPick() {
 
 // -= Open or close the app picker, or pick one =-
 async function onFpsPick(e) {
+  if (onPhone()) return;
   const pick = $("#fps-pick");
   const row = e.target.closest("[data-pin]");
   if (row) {
@@ -1196,7 +1217,9 @@ function applyCfg() {
   document.body.classList.toggle("no-pop", cfg.pop_open === false || !cfg.anim_fps);
   if (bloom.on && (cfg.neon_bloom === false || !cfg.anim_fps)) bloomSwitch(false);
   setTheme(new URLSearchParams(location.search).get("theme") || cfg.theme, cfg.theme_main, cfg.theme_accent);
-  if (cfg.fill_window !== applyCfg.fill) { applyCfg.fill = cfg.fill_window; fit(); }
+  document.body.classList.toggle("phone", !!cfg.phone);
+  const look = `${cfg.fill_window} ${cfg.small_screen} ${!!cfg.phone}`;
+  if (look !== applyCfg.look) { applyCfg.look = look; fit(); }
   if (cfg.detail_range && cfg.detail_range !== applyCfg.range) detailRange = applyCfg.range = cfg.detail_range;
   if (typeof applyFun === "function") applyFun();
 }
@@ -1262,28 +1285,45 @@ function paintTheme(theme, main, accent) {
   for (const panel of gauges) panel._gLit = -1;
 }
 
-// -= Stage size and scale for a window: 1920x1080, stretched up to 32:9 wide or 4:3 tall when filling =-
-function stageSize(iw, ih, fill) {
+// -= Stage size and scale for a window: 1920x1080, stretched up to 32:9 wide or 4:3 tall when filling; two panels a row that scroll on small windows, one a row on a phone =-
+const SCROLL_STAGE = { w: 1560, h: 1518 }, PHONE_STAGE = { w: 800, h: 2850 };
+function stageSize(iw, ih, fill, mode) {
   const k = Math.min(iw / 1920, ih / 1080);
+  if (mode === "phone" && iw >= 1000) mode = "scroll";
+  if (mode === "phone") { const kp = iw / PHONE_STAGE.w; return { w: PHONE_STAGE.w, h: Math.max(PHONE_STAGE.h, Math.round(ih / kp)), k: kp, lay: "phone" }; }
+  const ks = Math.min(1, iw / SCROLL_STAGE.w);
+  if (mode === "scroll" && k < 0.75 && ks > k * 1.1) return { w: SCROLL_STAGE.w, h: Math.max(SCROLL_STAGE.h, Math.round(ih / ks)), k: ks, lay: "scroll" };
   if (!fill) return { w: 1920, h: 1080, k };
   return { w: Math.round(Math.min(3840, Math.max(1920, iw / k))), h: Math.round(Math.min(1440, Math.max(1080, ih / k))), k };
 }
 
+// -= Main screen layout for this window: phone, scrolling or scaled =-
+const layoutMode = () => (document.body.classList.contains("phone") ? "phone" : cfg.small_screen === "shrink" ? "" : "scroll");
+
 // -= Scale the stage to the window =-
 function fit() {
-  const { w, h, k } = stageSize(innerWidth, innerHeight, cfg.fill_window !== false);
-  const left = `${(innerWidth - w * k) / 2}px`, top = `${(innerHeight - h * k) / 2}px`;
+  const iw = document.documentElement.clientWidth || innerWidth, ih = innerHeight, fill = cfg.fill_window !== false;
+  const main = stageSize(iw, ih, fill, layoutMode()), over = stageSize(iw, ih, fill), lay = main.lay || "";
+  document.documentElement.classList.toggle("scrolly", !!lay);
+  $("#screen").dataset.lay = lay;
   for (const id of ["#screen", "#detail", "#settings", "#keys", "#away"]) {
-    const el = $(id);
+    const { w, h, k } = id === "#screen" ? main : over, el = $(id);
     el.style.width = `${w}px`;
     el.style.height = `${h}px`;
     el.style.transform = `scale(${k})`;
-    el.style.left = left;
-    el.style.top = top;
+    el.style.left = `${(iw - w * k) / 2}px`;
+    el.style.top = `${Math.max(0, (ih - h * k) / 2)}px`;
   }
   const fxc = $("#fx");
-  if (fxc.width !== w || fxc.height !== h) { fxc.width = w; fxc.height = h; fxc.style.width = `${w}px`; fxc.style.height = `${h}px`; }
+  if (fxc.width !== main.w || fxc.height !== main.h) { fxc.width = main.w; fxc.height = main.h; fxc.style.width = `${main.w}px`; fxc.style.height = `${main.h}px`; }
+  scrollHint();
   sizeEpoch++;
+}
+
+// -= Hint at the bottom while there is more of the screen below =-
+function scrollHint() {
+  const el = $("#scroll-hint"), root = document.documentElement;
+  if (el) el.classList.toggle("on", root.classList.contains("scrolly") && root.scrollTop + innerHeight < root.scrollHeight - 40);
 }
 
 
@@ -1433,7 +1473,7 @@ function toast(text, sub = "") {
 // -= Every key Sysmon answers to, by where it works =-
 const KEY_LIST = [
   ["ANYWHERE", [["hotkey", "MOVE SYSMON TO THE NEXT MONITOR"], ["profile_hotkey", "NEXT PROFILE"]]],
-  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["M", "NEXT MONITOR"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
+  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["M", "NEXT MONITOR"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
   ["IN A POP-OUT", [["R", "NEXT GRAPH RANGE"], ["/", "FIND A PROGRAM"], ["I", "SPECS"], ["C", "COPY ALL SPECS (IN SPECS)"], ["ESC", "BACK"]]],
   ["IN SETTINGS", [["/", "FIND A SETTING"], ["UP / DOWN", "SWITCH TABS"], ["ENTER", "SAVE"], ["ESC", "CLEAR THE FIND, THEN CLOSE"]]],
 ];
@@ -1455,8 +1495,17 @@ function toggleKeys(on = !keysOpen()) {
   if (typeof uiLog === "function") uiLog("event", "KEYS");
 }
 
+// -= Shrink Sysmon down to the thin strip =-
+async function openMini() {
+  if (onPhone()) return;
+  let r = null;
+  try { r = await (await fetch("/api/mini", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify({ on: true }) })).json(); } catch {}
+  if (!r?.ok) toast("NO MINI WINDOW HERE", r?.error || "ONLY IN THE SYSMON APP");
+}
+
 // -= Esc closes, M moves to the next monitor =-
 async function onKey(e) {
+  if (onPhone()) return;
   if (e.target.id === "d-find") {
     if (e.key === "Escape") { if (e.target.value) setFind(""); else e.target.blur(); }
     return;
@@ -1498,6 +1547,7 @@ async function onKey(e) {
   if ((e.key === "c" || e.key === "C") && typeof specsOpen === "function" && specsOpen()) return copySpecs();
   if (e.key === "Escape" && typeof specsOpen === "function" && specsOpen()) return closeSpecs();
   if (e.key === "Escape" && typeof detailOpen === "function" && detailOpen()) return closeDetail();
+  if (e.key === "w" || e.key === "W") return openMini();
   const api = window.pywebview?.api;
   if (!api) return;
   if (e.key === "Escape") api.close();
@@ -1537,6 +1587,7 @@ wake();
 
 document.querySelectorAll(".gauge svg").forEach(buildGauge);
 addEventListener("resize", fit);
+addEventListener("scroll", scrollHint, { passive: true });
 fit();
 tickClock();
 setInterval(tickClock, 1000);
