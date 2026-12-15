@@ -9,6 +9,12 @@ from playwright.sync_api import sync_playwright
 
 URL = "http://127.0.0.1:8790/"
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "shots-out")
+# -= Switch a set of visuals off and keep them off past the config load =-
+def visuals_off(*keys):
+    sets = "; ".join(f"cfg.{k} = false" for k in keys)
+    return f"setInterval(() => {{ if (cfg.{keys[0]} !== false) {{ {sets}; applyCfg(); }} }}, 200)"
+
+
 VIEWS = [
     ("main", None),
     ("pop-cpu", "openDetail('cpu', null)"),
@@ -31,8 +37,12 @@ VIEWS = [
     ("boot", "BOOT"),
     ("boot-tube", "document.querySelector('#boot').classList.add('done'); document.body.classList.add('tube'); setTimeout(() => document.body.classList.add('tube-open'), 60)", 260),
     ("snow", "cfg.snow = true; cfg.snow_when = 'always'; setTimeout(() => snow.piles.forEach((p) => p.cols.forEach((_, i, c) => { c[i] = (9 + 5 * Math.sin(i / 4)) * snow.k; })), 400)"),
+    ("snow-tilt", "cfg.snow = true; cfg.snow_when = 'always'; cfg.tilt = true; setTimeout(() => snow.piles.forEach((p) => p.cols.forEach((_, i, c) => { c[i] = (9 + 5 * Math.sin(i / 4)) * snow.k; })), 400); setInterval(() => dispatchEvent(new MouseEvent('mousemove', { clientX: 1560, clientY: 260 })), 300)"),
     ("tilt", "cfg.tilt = true; setInterval(() => dispatchEvent(new MouseEvent('mousemove', { clientX: 1560, clientY: 260 })), 300)"),
     ("crt", "setInterval(() => { if (!cfg.crt_tube) { cfg.crt_tube = true; cfg.crt_strength = 70; applyCfg(); } }, 200)"),
+    ("balanced-a", visuals_off("breathe", "grid_drift", "haze", "liquid_ram", "warp_stars", "snow", "tilt")),
+    ("balanced-b", visuals_off("grid_drift", "haze", "warp_stars", "tilt")),
+    ("balanced-c", visuals_off("warp_stars", "tilt")),
     ("away", "cfg.away_min = 1; away.input = performance.now() - 61000; awayGame = () => false; awaySet(true)"),
 ]
 

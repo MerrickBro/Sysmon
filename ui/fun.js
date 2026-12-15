@@ -11,11 +11,12 @@ const SNOW_COL = 6, SNOW_MAX = 16, TILT_DEG = 6;
 // -= Panels and where they sit in the window, refreshed on resize and every two seconds =-
 function panelRects(t) {
   if (snow.epoch === sizeEpoch && t - snow.rectAt < 2000 && snow.piles.length) return snow.piles;
-  const scr = $("#screen"), k = scr.getBoundingClientRect().width / (scr.offsetWidth || 1920);
+  const scr = $("#screen"), sr = scr.getBoundingClientRect(), k = sr.width / (scr.offsetWidth || 1920);
   const old = new Map(snow.piles.map((p) => [p.el, p]));
   snow.k = k;
-  snow.piles = [...document.querySelectorAll("#screen .panel")].map((el) => {
-    const r = el.getBoundingClientRect(), n = Math.max(1, Math.round(r.width / (SNOW_COL * k)));
+  snow.piles = [...document.querySelectorAll("#screen .panel")].filter((el) => el.offsetWidth).map((el) => {
+    const r = { left: sr.left + el.offsetLeft * k, top: sr.top + el.offsetTop * k, width: el.offsetWidth * k, height: el.offsetHeight * k };
+    const n = Math.max(1, Math.round(r.width / (SNOW_COL * k)));
     const was = old.get(el);
     const cols = was && was.cols.length === n ? was.cols : new Float32Array(n);
     return { el, x: r.left, y: r.top, w: r.width, h: r.height, cols, heat: was?.heat || 0, kind: el.querySelector("#cpu") || el.id === "cpu" ? "cpu" : el.querySelector("#gpu") || el.id === "gpu" ? "gpu" : "" };
@@ -23,6 +24,17 @@ function panelRects(t) {
   snow.epoch = sizeEpoch;
   snow.rectAt = t;
   return snow.piles;
+}
+
+// -= Where a point on a panel's top edge lands once the panel is tilted =-
+function tiltEdge(p, q, x) {
+  const k = snow.k, lx = (x - p.x) / k - p.w / k / 2, ly = -p.h / k / 2;
+  if (!q || Math.abs(q.rx) + Math.abs(q.ry) < 0.02) return [x, p.y];
+  const ry = (q.ry * Math.PI) / 180, rx = (q.rx * Math.PI) / 180;
+  const x1 = lx * Math.cos(ry), z1 = -lx * Math.sin(ry);
+  const y2 = ly * Math.cos(rx) - z1 * Math.sin(rx), z2 = ly * Math.sin(rx) + z1 * Math.cos(rx);
+  const s = 1600 / (1600 - z2);
+  return [p.x + p.w / 2 + x1 * s * k, p.y + p.h / 2 + y2 * s * k];
 }
 
 
@@ -89,7 +101,8 @@ function drawSnow(t) {
   if (snow.flakes.length > want) snow.flakes.length = want;
   const dt = snow.last ? Math.min(0.1, (t - snow.last) / 1000) : 0;
   snow.last = t;
-  const cap = SNOW_MAX * k, sec = t / 1000;
+  const cap = SNOW_MAX * k, sec = t / 1000, ready = $("#boot").classList.contains("done") && (!document.body.classList.contains("tube") || document.body.classList.contains("tube-open"));
+  const tl = tilt.on ? new Map(tilt.panels.map((q) => [q.el, q])) : null;
   for (const p of piles) {
     const heat = snowHeat(p.kind);
     p.heat += (heat - p.heat) * (1 - Math.exp(-dt / 2));
@@ -112,10 +125,10 @@ function drawSnow(t) {
     f.y += f.v * k * dt;
     f.x += Math.sin(sec * f.f + f.p) * 14 * k * dt;
     let landed = false;
-    for (const p of piles) {
+    for (const p of ready ? piles : []) {
       if (f.x < p.x || f.x > p.x + p.w) continue;
       const i = Math.min(p.cols.length - 1, Math.floor((f.x - p.x) / (p.w / p.cols.length)));
-      const top = p.y - p.cols[i];
+      const top = tiltEdge(p, tl && tl.get(p.el), f.x)[1] - p.cols[i];
       if (y0 <= top && f.y >= top) {
         if (p.heat < 0.9) p.cols[i] = Math.min(cap, p.cols[i] + f.r * 0.9 * k);
         landed = true;
@@ -132,15 +145,22 @@ function drawSnow(t) {
   ctx.beginPath();
   for (const f of snow.flakes) { ctx.moveTo(f.x + f.r * k, f.y); ctx.arc(f.x, f.y, f.r * k, 0, Math.PI * 2); }
   ctx.fill();
-  for (const p of piles) {
-    const c = p.cols, cw = p.w / c.length;
-    if (!c.some((v) => v > 0.3)) continue;
+  for (const p of ready ? piles : []) {
+    const c = p.cols, cw = p.w / c.length, low = 0.6 * k, q = tl && tl.get(p.el);
+    if (!c.some((v) => v > low)) continue;
     ctx.fillStyle = p.heat > 0.15 ? tint("--glow-rgb", 0.55 + 0.35 * (1 - p.heat)) : tint("--glow-rgb", 0.9);
     ctx.beginPath();
-    ctx.moveTo(p.x, p.y + 1);
-    for (let i = 0; i < c.length; i++) ctx.lineTo(p.x + (i + 0.5) * cw, p.y - c[i]);
-    ctx.lineTo(p.x + p.w, p.y + 1);
-    ctx.closePath();
+    for (let i = 0; i < c.length; i++) {
+      if (c[i] <= low) continue;
+      let j = i;
+      while (j + 1 < c.length && c[j + 1] > low) j++;
+      const a = tiltEdge(p, q, p.x + i * cw), b = tiltEdge(p, q, p.x + (j + 1) * cw);
+      ctx.moveTo(a[0], a[1]);
+      for (let n = i; n <= j; n++) { const e = tiltEdge(p, q, p.x + (n + 0.5) * cw); ctx.lineTo(e[0], e[1] - c[n]); }
+      ctx.lineTo(b[0], b[1]);
+      ctx.closePath();
+      i = j;
+    }
     ctx.fill();
   }
   if (snow.drips.length) {

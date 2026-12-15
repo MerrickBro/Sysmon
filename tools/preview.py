@@ -345,7 +345,23 @@ with sync_playwright() as pw:
     page = browser.new_page(viewport={"width": 1920, "height": 1080})
     page.on("requestfailed", lambda r: print(f"> REQUEST FAILED {r.url} {r.failure}"))
     page.goto(f"{URL}?theme=blue")
+    page.evaluate("cfg.snow = true; cfg.snow_when = 'always'; setInterval(() => { cfg.snow = true; cfg.snow_when = 'always'; }, 100)")
     page.wait_for_function("/ALL SYSTEMS|READY/.test(document.querySelector('#boot-text').textContent)", timeout=20000, polling=50)
+    lines = page.evaluate("""(() => {
+      if (!snow.cv || snow.cv.hidden) return -1;
+      const c = snow.ctx, w = snow.cv.width;
+      let worst = 0;
+      for (const p of snow.piles) {
+        const d = c.getImageData(0, Math.max(0, Math.round(p.y) - 2), w, 4).data;
+        let lit = 0;
+        for (let x = Math.round(p.x); x < Math.round(p.x + p.w); x++) if (d[(w * 2 + x) * 4 + 3] > 40 || d[(w * 3 + x) * 4 + 3] > 40) lit++;
+        worst = Math.max(worst, lit / p.w);
+      }
+      return worst;
+    })()""")
+    if lines < 0 or lines > 0.1:
+        raise SystemExit(f"> SNOW DRAWS LINES ON THE BOOT SCREEN {lines}")
+    print(f"> CHECK BOOT SCREEN HAS NO SNOW LINES ({lines:.2f} OF A PANEL TOP LIT)")
     typed = page.evaluate("[document.querySelector('#boot-logo').textContent, document.querySelector('#boot-mem').textContent, document.querySelector('#boot-text').textContent]")
     page.screenshot(path=str(OUT / "boot.png"))
     if typed[0] != "SYSMON" or "MB" not in typed[1] or "RYZEN 9 5900X" not in typed[2] or "RX 6900 XT" not in typed[2]:
