@@ -1,4 +1,5 @@
 import json
+import random
 import sys
 import time
 import urllib.request
@@ -13,7 +14,8 @@ URL = "http://127.0.0.1:8790/"
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "cost-out")
 SETTLE_S = 3
 MEASURE_S = 8
-ROUNDS = 2
+ROUNDS = 3
+PICKED = ["neon_bloom", "holo_heat", "hologram", "breathe", "grid_drift", "haze", "liquid_ram", "warp_stars", "snow", "tilt"]
 EFFECTS = ["icons", "drive_leds", "fan_spin", "peak_ticks", "key_flash",
            "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "dial_sweep", "power_on", "pop_open", "draw_in", "theme_fade", "hologram",
            "neon_bloom", "holo_heat", "breathe", "grid_drift", "haze", "liquid_ram", "warp_stars", "snow", "tilt"]
@@ -103,24 +105,26 @@ with sync_playwright() as pw:
     print(f"> BALANCED FLAGS ON {sum(1 for v in on.values() if v)} OF {len(EFFECTS)} // SNOW {page.evaluate('typeof snowSeason === \"function\" ? snowSeason() : null')}")
     rows, base = {}, []
     for r in range(ROUNDS):
+        order = [(k, [k]) for k in (PICKED if "--picked" in sys.argv else EFFECTS)] + list(SETS.items())
+        random.Random(r).shuffle(order)
         base.append(measure(page, cdp, []))
-        for k in EFFECTS:
-            rows.setdefault(k, []).append(measure(page, cdp, [k]))
-        for name, off in SETS.items():
+        for i, (name, off) in enumerate(order):
             rows.setdefault(name, []).append(measure(page, cdp, off))
+            if i == len(order) // 2:
+                base.append(measure(page, cdp, []))
         print(f"> ROUND {r + 1} DONE")
     base.append(measure(page, cdp, []))
     b = average(base)
-    result = {"balanced": b, "rounds": ROUNDS, "noise_cpu": max(x["cpu"] for x in base) - min(x["cpu"] for x in base)}
-    print(f"> BALANCED NOW: BROWSER CPU {b['cpu']:.1f}% // PAGE THREAD {b['main']:.0f} MS PER S // {b['fps']:.1f} FPS // CPU NOISE {result['noise_cpu']:.1f}%")
+    result = {"balanced": b, "rounds": ROUNDS, "noise_cpu": max(x["cpu"] for x in base) - min(x["cpu"] for x in base), "fps_range": [min(x["fps"] for x in base), max(x["fps"] for x in base)]}
+    print(f"> BALANCED NOW: BROWSER CPU {b['cpu']:.1f}% // PAGE THREAD {b['main']:.0f} MS PER S // {b['fps']:.1f} FPS ({result['fps_range'][0]:.1f} TO {result['fps_range'][1]:.1f}) // CPU NOISE {result['noise_cpu']:.1f}%")
     table = []
     for k, runs in rows.items():
         a = average(runs)
-        table.append((k, b["cpu"] - a["cpu"], b["main"] - a["main"], a["fps"] - b["fps"]))
-    table.sort(key=lambda x: -x[1])
-    print(f"> {'TURNED OFF':<16}{'CPU SAVED %':>12}{'THREAD MS/S':>13}{'FPS GAINED':>12}")
-    for k, cpu, main, fps in table:
-        print(f"> {k.upper():<16}{cpu:>12.1f}{main:>13.0f}{fps:>12.1f}")
-    result["saved"] = {k: {"cpu": cpu, "main": main, "fps": fps} for k, cpu, main, fps in table}
+        table.append((k, b["cpu"] - a["cpu"], b["main"] - a["main"], a["fps"] - b["fps"], max(x["fps"] for x in runs) - min(x["fps"] for x in runs)))
+    table.sort(key=lambda x: -x[3])
+    print(f"> {'TURNED OFF':<16}{'FPS GAINED':>12}{'SPREAD':>8}{'THREAD MS/S':>13}{'CPU SAVED %':>13}")
+    for k, cpu, main, fps, spread in table:
+        print(f"> {k.upper():<16}{fps:>12.1f}{spread:>8.1f}{main:>13.0f}{cpu:>13.1f}")
+    result["saved"] = {k: {"cpu": cpu, "main": main, "fps": fps, "spread": spread} for k, cpu, main, fps, spread in table}
     (OUT / "cost.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     browser.close()

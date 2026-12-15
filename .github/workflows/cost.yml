@@ -22,7 +22,7 @@ jobs:
         shell: pwsh
         run: |
           $server = Start-Process python -ArgumentList "monitor.py", "--demo", "--server", "--no-admin" -PassThru
-          try { python -u tools/cost.py cost-out; if ($LASTEXITCODE) { throw "cost failed" } } finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+          try { python -u tools/cost.py cost-out --picked; if ($LASTEXITCODE) { throw "cost failed" } } finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
       - uses: actions/upload-artifact@v4
         with:
           name: cost
