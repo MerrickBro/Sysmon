@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYSMON // PHONE VIEW</title>
+<link rel="icon" href="favicon.png">
+<link rel="stylesheet" href="style.css">
+<style>
+  /* --== CODE LOGIN ==-- */
+  html, body { height: auto; min-height: 100%; overflow: auto; background: #000; }
+  body { display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; }
+  .pl { width: 100%; max-width: 380px; border: 2px solid var(--frame-hi); background: var(--panel); padding: 22px; box-sizing: border-box; font-size: 18px; }
+  .pl h1 { margin: 0 0 4px; font-size: 30px; color: var(--bright); font-weight: normal; letter-spacing: .08em; }
+  .pl p { margin: 0 0 18px; color: var(--muted); }
+  .pl input { width: 100%; box-sizing: border-box; font: inherit; font-size: 44px; letter-spacing: .5em; text-align: center; padding: 8px 0 8px .5em; background: var(--field); color: var(--bright); border: 2px solid var(--frame-hi); outline: none; }
+  .pl input:focus { border-color: var(--text); }
+  .pl button { width: 100%; margin-top: 14px; font: inherit; font-size: 22px; padding: 10px; background: transparent; color: var(--text); border: 2px solid var(--text); cursor: pointer; }
+  .pl .err { min-height: 1.4em; margin: 12px 0 0; color: var(--hot); }
+  .pl .note { margin: 14px 0 0; font-size: 15px; color: var(--dim); }
+</style>
+</head>
+<body>
+<form class="pl" id="pl">
+  <h1>SYSMON</h1>
+  <p>TYPE THE 4-DIGIT CODE FROM SETTINGS &gt; DISPLAY &gt; PHONE VIEW ON YOUR PC.</p>
+  <input id="pl-code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" autofocus aria-label="CODE">
+  <button type="submit">CONNECT</button>
+  <div class="err" id="pl-err"></div>
+  <div class="note">THE PHONE CAN LOOK, NOT CHANGE ANYTHING.</div>
+</form>
+<script>
+  // -= Send the code; the page reloads into the monitor once it is right =-
+  document.getElementById("pl").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = document.getElementById("pl-err"), code = document.getElementById("pl-code").value.trim();
+    err.textContent = "";
+    try {
+      const r = await (await fetch("/api/phone-login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) })).json();
+      if (r.ok) return location.replace("/");
+      err.textContent = r.error || "WRONG CODE";
+    } catch {
+      err.textContent = "NO LINK TO THE PC";
+    }
+  });
+</script>
+</body>
+</html>

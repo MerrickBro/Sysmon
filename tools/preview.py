@@ -179,7 +179,10 @@ with sync_playwright() as pw:
     page.click("#d-procs [data-bloat-back='gamebar']")
     page.wait_for_timeout(1500)
     if "gamebar" in page.eval_on_selector_all("#d-procs [data-bloat-back]", "bs => bs.map((b) => b.dataset.bloatBack)"):
-        raise SystemExit("> LET BACK DID NOT TAKE GAME BAR OFF THE KEPT LIST")
+        page.screenshot(path=str(OUT / "bloat-let-back-failed.png"))
+        seen = page.evaluate("[lastProcSpec && lastProcSpec.bloat, detailKind, bloatOpen]")
+        served = urllib.request.urlopen(URL + "api/stats", timeout=5).read().decode()
+        raise SystemExit(f"> LET BACK DID NOT TAKE GAME BAR OFF THE KEPT LIST // PAGE {seen} // SERVER {served[served.find('bloat'):][:300]}")
     page.click("#d-procs [data-bloat-close]") if page.is_visible("#d-procs [data-bloat-close]") else page.click("#d-procs [data-bloat-open]")
     page.wait_for_timeout(300)
     if not page.is_visible("#d-procs .rows"):

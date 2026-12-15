@@ -49,7 +49,15 @@ VIEWS = [
     ("startup", "openDetail('ram', null); setTimeout(() => document.querySelector('#d-procs [data-startup-open]')?.click(), 1500)"),
     ("proc-menu", "openDetail('cpu', null); setTimeout(() => { const r = document.querySelectorAll('#d-procs [data-kill]')[1]; if (!r) return; const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + b.width * 0.4, clientY: b.top + b.height / 2 })); }, 1800)"),
     ("settings-alerts", "openSettings(); setTimeout(() => showTab(SETTINGS.findIndex((g) => g[0] === 'ALERTS')), 900)"),
+    ("filter", "openDetail('cpu', null); setTimeout(() => setOnly((lastStats.cpu.users || [])[0]?.name), 1500)", 6000),
+    ("small", None),
+    ("small-scrolled", "scrollTo(0, 99999)", 2000),
+    ("phone", "setInterval(() => { if (!cfg.phone) { cfg.phone = true; applyCfg(); } }, 200)"),
+    ("mini", "PAGE mini.html"),
+    ("settings-phone", "fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sysmon-Token': cfg.token }, body: JSON.stringify({ phone_view: true }) }).then(() => { openSettings(); setTimeout(() => { showTab(1); document.querySelector('#s-phone')?.scrollIntoView(); }, 900); })", 5000),
 ]
+SIZES = {"small": (1366, 768), "small-scrolled": (1366, 768), "phone": (390, 844), "mini": (880, 52)}
+FULL = {"phone"}
 
 
 # -= Wait for the demo server =-
@@ -73,7 +81,7 @@ def open_app(page, tries=3):
         except Exception:
             continue
         page.wait_for_timeout(6000)
-        if page.evaluate("getComputedStyle(document.body).overflow") == "hidden":
+        if page.evaluate("getComputedStyle(document.querySelector('#screen')).position") == "absolute":
             return True
     return False
 
@@ -89,6 +97,12 @@ TOUCHES = {
     "parts/bloat.py": ("bloat", "pop-ram"),
     "parts/programs.py": ("bloat", "pop-", "main", "proc-menu"),
     "parts/hardware.py": ("main", "pop-", "specs-", "row-hover"),
+    "parts/phone.py": ("settings-phone",),
+    "ui/qr.js": ("settings-phone",),
+    "ui/mini.js": ("mini",),
+    "ui/mini.css": ("mini",),
+    "ui/mini.html": ("mini",),
+    "ui/phone.html": ("phone",),
 }
 
 
@@ -128,7 +142,15 @@ with sync_playwright() as pw:
     for name, js, *wait in VIEWS:
         if ONLY and name not in ONLY:
             continue
-        page = browser.new_page(viewport={"width": 1920, "height": 1080}, permissions=["clipboard-read", "clipboard-write"])
+        w, h = SIZES.get(name, (1920, 1080))
+        page = browser.new_page(viewport={"width": w, "height": h}, permissions=["clipboard-read", "clipboard-write"])
+        if js and js.startswith("PAGE "):
+            page.goto(URL + js[5:])
+            page.wait_for_timeout(4000)
+            page.screenshot(path=str(OUT / f"{name}.png"))
+            page.close()
+            print(f"> SHOT {name}")
+            continue
         if js == "BOOT":
             page.goto(f"{URL}?theme=blue")
             try:
@@ -152,7 +174,7 @@ with sync_playwright() as pw:
         if len(wait) > 1:
             page.hover(wait[1])
             page.wait_for_timeout(600)
-        page.screenshot(path=str(OUT / f"{name}.png"))
+        page.screenshot(path=str(OUT / f"{name}.png"), full_page=name in FULL)
         page.close()
         print(f"> SHOT {name}")
     browser.close()

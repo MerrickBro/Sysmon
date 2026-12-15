@@ -35,6 +35,7 @@ from parts import startup
 from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
+from parts.phone import Phones, cookie_token, COOKIE
 
 # --== COLLECTOR ==--
 
@@ -1196,17 +1197,17 @@ def export_csv(span):
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_run", "alert_discord", "tray_temps",
+            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "presentmon", "ping_hosts", "port"}
 LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16),
           "service_min_mb": (1, 500), "hover_ms": (0, 3000), "parsec_s": (10, 600), "fps_switch_s": (0, 30), "ping_loss": (0, 100),
-          "crt_strength": (10, 100), "away_min": (1, 120)}
+          "crt_strength": (10, 100), "away_min": (1, 120), "phone_port": (1024, 65535)}
 CHOICES = {"theme": ("blue", "amber", "green", "white", "red", "purple", "pink", "cyan", "custom"), "detail_range": ("1m", "10m", "30m", "1h", "6h", "12h", "24h", "7d"), "fps_source": ("games", "focus"), "warp_style": ("soft", "dust", "edge"), "snow_when": ("december", "always"), "graph_scale": ("full", "zoom"),
-           "auto_profile_to": ("minimal", "low", "light"), "auto_profile_on": ("both", "game", "throttle")}
+           "auto_profile_to": ("minimal", "low", "light"), "auto_profile_on": ("both", "game", "throttle"), "small_screen": ("scroll", "shrink")}
 UI_KEYS = ("theme", "hotkey", "profile_hotkey", "theme_main", "theme_accent", "fill_window", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "refresh_ms", "anim_fps", "fps_ms", "auto_update", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
-           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen")
+           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "small_screen")
 
 HEX_KEYS = ("theme_main", "theme_accent")
 
@@ -1266,6 +1267,8 @@ def save_settings(data):
     log(f"SETTINGS SAVED: {', '.join(changed)}")
     if {"parsec_watch", "parsec_s"} & set(changed) and STATE.get("parsec"):
         STATE["parsec"].wake.set()
+    if {"phone_view", "phone_port"} & set(changed):
+        phone_sync()
     api = WINDOW_API.get("api")
     if api and ("monitor" in changed or "on_top" in changed):
         mon = pick_monitor(list_monitors(), CFG["monitor"])
@@ -1923,7 +1926,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/alert-test", "/api/pick-program")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/phone")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -1973,6 +1976,10 @@ class Handler(SimpleHTTPRequestHandler):
                     result = {"ok": True, "demo": True} if STATE.get("demo") else discord_post(url, "TEST // ALERTS WILL LOOK LIKE THIS")
                 elif self.path.startswith("/api/pick-program"):
                     result = pick_program()
+                elif self.path.startswith("/api/phone"):
+                    result = phone_act(str(data.get("act", "view")), str(data.get("id", "")))
+                elif self.path.startswith("/api/mini"):
+                    result = set_mini(bool(data.get("on")))
                 elif self.path.startswith("/api/elevate"):
                     log("ADMIN RIGHTS ASKED FOR FROM THE SCREEN")
                     result = {"ok": bool(IS_WIN and not is_admin() and elevate())}
@@ -2026,8 +2033,7 @@ class Handler(SimpleHTTPRequestHandler):
     # -= Push readings over one WebSocket, so the page makes no request per reading =-
     def live(self):
         key, origin = self.headers.get("Sec-WebSocket-Key"), self.headers.get("Origin") or ""
-        port = CFG["port"]
-        if not key or origin not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
+        if not key or not self.live_ok(origin):
             self.send_error(403)
             return
         accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
@@ -2036,9 +2042,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.flush()
         self.close_connection = True
         self.connection.settimeout(10)
-        sent, fps_at = None, 0
+        sent, fps_at, still_at = None, 0, time.time()
         try:
             while True:
+                if time.time() - still_at >= 5:
+                    still_at = time.time()
+                    if not self.live_still():
+                        break
                 with STATE["lock"]:
                     snap = STATE["stats"]
                     body = json.dumps({"stats": snap}).encode() if snap is not sent and snap else None
@@ -2054,8 +2064,142 @@ class Handler(SimpleHTTPRequestHandler):
         except OSError:
             pass
 
+    # -= Only the Sysmon window's own page may open the live feed =-
+    def live_ok(self, origin):
+        port = CFG["port"]
+        return origin in (f"http://127.0.0.1:{port}", f"http://localhost:{port}")
+
+    # -= Keep a live feed going =-
+    def live_still(self):
+        return True
+
     def log_message(self, *args):
         pass
+
+
+# --== PHONE VIEW ==--
+
+PHONE = {"server": None, "phones": None, "port": None, "error": None}
+PHONE_GET = ("/api/stats", "/api/live", "/api/fps", "/api/icon", "/api/history", "/api/config")
+
+
+# -= Address on the home network that phones can reach; nothing is sent =-
+def lan_address():
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
+# -= The phone list and its code, made once =-
+def phone_list():
+    if PHONE["phones"] is None:
+        PHONE["phones"] = Phones(DATA_DIR / "phones.json", str(CFG.get("phone_code") or ""))
+        if CFG.get("phone_code") != PHONE["phones"].code:
+            save_key("phone_code", PHONE["phones"].code)
+    return PHONE["phones"]
+
+
+class PhoneHandler(Handler):
+    # -= A phone that logged in with the code, from its cookie =-
+    def phone_ok(self):
+        return phone_list().check(cookie_token(self.headers.get("Cookie")), self.client_address[0])
+
+    def live_ok(self, origin):
+        host = self.headers.get("Host") or ""
+        return bool(host) and origin == f"http://{host}" and self.phone_ok()
+
+    def live_still(self):
+        return PHONE["server"] is self.server and self.phone_ok()
+
+    # -= Look only: the page, its files and the readings =-
+    def do_GET(self):
+        path = self.path.split("?", 1)[0]
+        if path.startswith("/api/"):
+            if path not in PHONE_GET:
+                return self.send_error(404)
+            if not self.phone_ok():
+                return self.send_error(403)
+            if path == "/api/config":
+                body = json.dumps({**{k: CFG[k] for k in UI_KEYS}, "phone": True}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            return super().do_GET()
+        if path in ("/", "/index.html") and not self.phone_ok():
+            self.path = "/phone.html"
+        return super().do_GET()
+
+    def do_HEAD(self):
+        self.send_error(405)
+
+    # -= The code login is the only thing a phone can send =-
+    def do_POST(self):
+        if self.path.split("?", 1)[0] != "/api/phone-login":
+            return self.send_error(404)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if not 0 <= length <= 512:
+            return self.send_error(413)
+        try:
+            data = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            data = {}
+        ip = self.client_address[0]
+        token, error = phone_list().login(ip, data.get("code") if isinstance(data, dict) else None, self.headers.get("User-Agent"))
+        log(f"PHONE LOGIN FROM {ip}: {'OK' if token else error}")
+        body = json.dumps({"ok": bool(token), "error": error}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        if token:
+            self.send_header("Set-Cookie", f"{COOKIE}={token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+# -= Start or stop the phone server to match the settings =-
+def phone_sync():
+    want, port = bool(CFG.get("phone_view")), int(CFG.get("phone_port") or 8791)
+    srv = PHONE["server"]
+    if srv and (not want or PHONE["port"] != port):
+        PHONE.update(server=None, port=None)
+        srv.shutdown()
+        srv.server_close()
+        log("PHONE VIEW OFF")
+    PHONE["error"] = None
+    if want and not PHONE["server"]:
+        phone_list()
+        try:
+            srv = ThreadingHTTPServer(("0.0.0.0", port), PhoneHandler)
+        except OSError as err:
+            PHONE["error"] = f"PORT {port} IS IN USE // PICK ANOTHER"
+            log(f"PHONE VIEW FAILED ON {port}: {err}")
+            return
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        PHONE.update(server=srv, port=port)
+        log(f"PHONE VIEW ON // {lan_address()}:{port}")
+
+
+# -= Phone view card for settings: address, code, phones; new code or log one out =-
+def phone_act(act="view", short=""):
+    phones = phone_list()
+    if act == "code":
+        save_key("phone_code", phones.renew())
+        log("PHONE CODE CHANGED")
+    elif act == "drop" and phones.drop(short):
+        log("PHONE LOGGED OUT FROM SETTINGS")
+    on = bool(PHONE["server"])
+    addr = f"{lan_address()}:{PHONE['port'] or CFG.get('phone_port')}"
+    return {"ok": True, "on": on, "want": bool(CFG.get("phone_view")), "address": addr, "url": f"http://{addr}/",
+            "code": phones.code if on else "", "phones": phones.view() if on else [], "error": PHONE["error"]}
 
 
 # -= Lines the page sends: errors always, events when debug_log is on =-
@@ -2224,10 +2368,55 @@ def open_settings():
     raise_window()
     try:
         import webview
-        for win in webview.windows:
+        set_mini(False)
+        win = WINDOW_API.get("win")
+        if win:
             win.evaluate_js("openSettings()")
     except Exception as err:
         log(f"SETTINGS FROM TRAY FAILED: {err}")
+
+
+# --== MINI STRIP ==--
+
+MINI = {"win": None}
+MINI_TITLE = "SYSMON MINI"
+MINI_SIZE = (880, 52)
+
+
+# -= Where the strip sits: top middle of Sysmon's monitor =-
+def mini_spot(mon, size=MINI_SIZE):
+    if not mon:
+        return None, None
+    return mon["x"] + (mon["w"] - size[0]) // 2, mon["y"] + 8
+
+
+# -= Open the thin always-on-top strip, or close it and bring Sysmon back =-
+def set_mini(on):
+    main = WINDOW_API.get("win")
+    if not main:
+        return {"ok": False, "error": "ONLY IN THE SYSMON APP"}
+    import webview
+    try:
+        if on and not MINI["win"]:
+            api = WINDOW_API.get("api")
+            x, y = mini_spot(api.current if api else None)
+            win = webview.create_window(MINI_TITLE, url=f"http://127.0.0.1:{CFG['port']}/mini.html", frameless=True, easy_drag=True,
+                                        on_top=True, resizable=False, width=MINI_SIZE[0], height=MINI_SIZE[1], x=x, y=y, background_color="#000000")
+            MINI["win"] = win
+            win.events.closed += lambda: MINI.update(win=None)
+            main.minimize()
+            log("MINI WINDOW ON")
+        elif not on:
+            win, MINI["win"] = MINI["win"], None
+            if win:
+                win.destroy()
+                log("MINI WINDOW OFF")
+            main.restore()
+            raise_window()
+    except Exception as err:
+        log(f"MINI WINDOW FAILED: {err}")
+        return {"ok": False, "error": "COULD NOT OPEN THE STRIP"}
+    return {"ok": True, "on": bool(MINI["win"])}
 
 
 # -= Notification area icon =-
@@ -2324,8 +2513,9 @@ def tray_loop(api):
         icon.stop()
         api.close()
     menu = pystray.Menu(
-        pystray.MenuItem("Show", lambda *_: raise_window(), default=True),
+        pystray.MenuItem("Show", lambda *_: set_mini(False) if MINI["win"] else raise_window(), default=True),
         pystray.MenuItem("Next monitor", lambda *_: api.next_monitor()),
+        pystray.MenuItem("Mini window", lambda *_: set_mini(not MINI["win"])),
         pystray.MenuItem("Settings", lambda *_: open_settings()),
         pystray.MenuItem("Quit", quit_app),
     )
@@ -2902,6 +3092,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", CFG["port"]), Handler)
     server.handle_error = lambda req, addr: None if isinstance(sys.exc_info()[1], ConnectionError) else log(f"HTTP ERROR: {traceback.format_exc().rstrip()}")
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    phone_sync()
     url = f"http://127.0.0.1:{CFG['port']}/" + ("?nolive" if args.poll else "")
     print(f"> MERRICKBRO MONITOR ONLINE AT {url}")
 

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MerrickBro Monitor</title>
 <link rel="icon" href="favicon.png">
 <link rel="stylesheet" href="style.css">
@@ -144,10 +145,11 @@
   <canvas id="fx" width="1920" height="1080"></canvas>
 </main>
 
-<div id="detail"><div class="d-head"><span id="d-title"></span><span class="spacer"></span><button id="d-info" hidden>[ I ] SPECS</button><span class="dim" id="d-range"></span></div><div class="d-body"><div class="d-main"><div id="d-grid"></div><div id="d-sens"></div></div><div id="d-procs"></div></div><div id="d-specs"><div class="sp-side"><div class="sp-box sp-holo-box"><div class="d-head"><span id="sp-part"></span></div><canvas id="sp-holo" hidden></canvas></div><div class="sp-box"><div class="d-head"><span>&gt; MAIN SPECS</span></div><div id="sp-tiles"></div></div></div><div class="sp-panel"><div class="d-head"><span id="sp-title"></span><span class="spacer"></span><button id="sp-copy">[ C ] COPY ALL SPECS</button><button id="sp-close">[ ESC ]</button></div><div id="sp-body"></div></div></div></div>
+<div id="detail"><div class="d-head"><span id="d-title"></span><button id="d-only" hidden></button><span class="spacer"></span><button id="d-info" hidden>[ I ] SPECS</button><span class="dim" id="d-range"></span></div><div class="d-body"><div class="d-main"><div id="d-grid"></div><div id="d-sens"></div></div><div id="d-procs"></div></div><div id="d-specs"><div class="sp-side"><div class="sp-box sp-holo-box"><div class="d-head"><span id="sp-part"></span></div><canvas id="sp-holo" hidden></canvas></div><div class="sp-box"><div class="d-head"><span>&gt; MAIN SPECS</span></div><div id="sp-tiles"></div></div></div><div class="sp-panel"><div class="d-head"><span id="sp-title"></span><span class="spacer"></span><button id="sp-copy">[ C ] COPY ALL SPECS</button><button id="sp-close">[ ESC ]</button></div><div id="sp-body"></div></div></div></div>
 <div id="settings"><div class="d-head"><span>&gt; SETTINGS</span><span class="spacer"></span><span class="dim">ESC TO CLOSE</span></div><div id="s-body"></div><div class="s-foot"><button id="s-update">[ CHECK FOR UPDATES ]</button><button id="s-uninstall">[ UNINSTALL ]</button><span id="s-status" class="dim"></span><span class="spacer"></span><button id="s-cancel">[ CANCEL ]</button><button id="s-save">[ SAVE ]</button><button id="s-restart">[ SAVE + RESTART ]</button></div></div>
 <div id="keys"><div class="k-panel"><div class="d-head"><span>&gt; KEYS</span><span class="spacer"></span><button id="keys-close">[ ESC ]</button></div><div id="keys-body"></div></div></div>
 <div id="toast"></div>
+<div id="scroll-hint">v MORE BELOW // SCROLL v</div>
 <div id="ask"><p id="ask-text"></p><small id="ask-sub"></small><div><button id="ask-yes">[ INSTALL ]</button><button id="ask-no">[ NOT NOW ]</button></div></div>
 <div id="bg-grid"><i></i></div>
 <div id="scan"></div>
@@ -156,6 +158,7 @@
 <script src="holo.js"></script>
 <script src="fx.js"></script>
 <script src="fun.js"></script>
+<script src="qr.js"></script>
 <script src="settings.js"></script>
 </body>
 </html>
