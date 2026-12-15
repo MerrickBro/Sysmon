@@ -288,9 +288,27 @@ function awayFrame(t) {
 }
 
 
+// -= Cut a hole in the snow over a hovered title bar button and its tip so the text stays clear =-
+function snowHole(e) {
+  const cv = snow.cv || document.getElementById("snow"), el = e.target.closest?.(".titlebar > span");
+  if (!cv) return;
+  if (e.type === "mouseout") {
+    if (!el || !el.contains(e.relatedTarget)) cv.style.clipPath = "";
+    return;
+  }
+  if (!el || !el.offsetWidth) return;
+  const r = el.getBoundingClientRect(), k = r.width / el.offsetWidth || 1, tip = el.dataset.tip ? getComputedStyle(el, "::after") : null;
+  const tw = tip ? (parseFloat(tip.width) + 40) * k : 0, th = tip ? (parseFloat(tip.height) + 34) * k : 0;
+  const w = Math.max(r.width + 16 * k, tw), x = r.left + r.width / 2 - w / 2, y = r.top - 6 * k, h = r.height + 12 * k + th;
+  cv.style.clipPath = `path(evenodd, "M0 0H${innerWidth}V${innerHeight}H0Z M${x.toFixed(1)} ${y.toFixed(1)}h${w.toFixed(1)}v${h.toFixed(1)}h${(-w).toFixed(1)}Z")`;
+}
+
+
 // --== START ==--
 
 addEventListener("mousemove", tiltMouse);
+document.querySelector(".titlebar")?.addEventListener("mouseover", snowHole);
+document.querySelector(".titlebar")?.addEventListener("mouseout", snowHole);
 document.addEventListener("mouseleave", () => { tilt.inside = false; });
 for (const ev of ["mousemove", "mousedown", "keydown", "wheel", "touchstart"]) addEventListener(ev, awayInput, { passive: true });
 setInterval(awayTick, 1000);

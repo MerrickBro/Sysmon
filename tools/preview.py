@@ -420,6 +420,15 @@ with sync_playwright() as pw:
         raise SystemExit(f"> HOT PANELS DO NOT MELT THEIR SNOW {melt}")
     page.screenshot(path=str(OUT / "snow.png"))
     print(f"> CHECK SNOW {fell[1]} FLAKES ON {fell[2]} PANELS, HOT GPU MELTS ITS PILE {gpu}")
+    page.hover("#set-btn")
+    page.wait_for_timeout(500)
+    hole = page.evaluate("document.getElementById('snow').style.clipPath")
+    page.screenshot(path=str(OUT / "snow-tip.png"))
+    page.mouse.move(960, 700)
+    page.wait_for_timeout(200)
+    if "evenodd" not in hole or page.evaluate("document.getElementById('snow').style.clipPath"):
+        raise SystemExit(f"> SNOW DOES NOT CLEAR UNDER THE SETTINGS TIP {hole!r}")
+    print("> CHECK SNOW CLEARS UNDER A HOVERED TITLE BAR BUTTON AND COMES BACK AFTER")
     page.evaluate("cfg.snow = false; applyCfg()")
     page.wait_for_timeout(300)
     if not page.evaluate("snow.cv.hidden"):

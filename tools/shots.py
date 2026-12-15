@@ -39,6 +39,7 @@ VIEWS = [
     ("boot-tube", "document.querySelector('#boot').classList.add('done'); document.body.classList.add('tube'); setTimeout(() => document.body.classList.add('tube-open'), 60)", 260),
     ("snow", "cfg.snow = true; cfg.snow_when = 'always'; setTimeout(() => snow.piles.forEach((p) => p.cols.forEach((_, i, c) => { c[i] = (9 + 5 * Math.sin(i / 4)) * snow.k; })), 400)"),
     ("snow-tilt", "cfg.snow = true; cfg.snow_when = 'always'; cfg.tilt = true; setTimeout(() => snow.piles.forEach((p) => p.cols.forEach((_, i, c) => { c[i] = (9 + 5 * Math.sin(i / 4)) * snow.k; })), 400); setInterval(() => dispatchEvent(new MouseEvent('mousemove', { clientX: 1560, clientY: 260 })), 300)"),
+    ("snow-hover", "cfg.snow = true; cfg.snow_when = 'always'; applyCfg(); snow.flakes.length = 0; setTimeout(() => { for (let i = 0; i < 400; i++) snow.flakes.push({ x: 200 + Math.random() * 500, y: Math.random() * 140, r: 2 + Math.random() * 1.5, v: 1, p: Math.random() * 6.3, f: 1 }); }, 600)", 2500, "#set-btn"),
     ("tilt", "cfg.tilt = true; setInterval(() => dispatchEvent(new MouseEvent('mousemove', { clientX: 1560, clientY: 260 })), 300)"),
     ("crt", "setInterval(() => { if (!cfg.crt_tube) { cfg.crt_tube = true; cfg.crt_strength = 70; applyCfg(); } }, 200)"),
     ("away", "cfg.away_min = 1; away.input = performance.now() - 61000; awayGame = () => false; awaySet(true)"),
@@ -99,6 +100,9 @@ with sync_playwright() as pw:
                 page.close()
                 continue
             page.wait_for_timeout(wait[0] if wait else 3500)
+        if len(wait) > 1:
+            page.hover(wait[1])
+            page.wait_for_timeout(600)
         page.screenshot(path=str(OUT / f"{name}.png"))
         page.close()
         print(f"> SHOT {name}")
