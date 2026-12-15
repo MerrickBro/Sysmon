@@ -25,6 +25,12 @@ def wait_server(limit=60):
     raise SystemExit("> DEMO SERVER NEVER ANSWERED")
 
 
+# -= Right-click where a row is now; the list redraws too often for a stable element click =-
+def right_click(page, sel):
+    box = page.evaluate(f"(() => {{ const r = document.querySelector({sel!r}).getBoundingClientRect(); return [r.left + r.width * 0.3, r.top + r.height / 2]; }})()")
+    page.mouse.click(box[0], box[1], button="right")
+
+
 # --== SHOTS ==--
 
 wait_server()
@@ -196,7 +202,7 @@ with sync_playwright() as pw:
         raise SystemExit("> PROGRAM LIST DID NOT COME BACK AFTER CLOSING STARTUP")
     print(f"> CHECK STARTUP LISTS {len(st)}, SWITCHES {first} OFF AND BACK ON, CLOSES")
     pname = page.locator("#d-procs [data-kill]").nth(1).get_attribute("data-kill")
-    page.locator(f"#d-procs [data-kill='{pname}']").first.click(button="right")
+    right_click(page, f"#d-procs [data-kill='{pname}']")
     page.wait_for_timeout(300)
     if not page.is_visible("#pmenu") or page.eval_on_selector_all("#pmenu [data-mode]", "bs => bs.map((b) => b.dataset.mode)") != ["eco", "low", "normal"]:
         raise SystemExit("> RIGHT-CLICK MENU DID NOT OPEN WITH THREE MODES")
@@ -206,10 +212,10 @@ with sync_playwright() as pw:
     page.wait_for_timeout(1500)
     if not page.evaluate("!!document.querySelector('#d-procs .mtag')"):
         raise SystemExit("> ECO TAG DID NOT SHOW IN THE LIST")
-    page.locator(f"#d-procs [data-kill='{pname}']").first.click(button="right")
+    right_click(page, f"#d-procs [data-kill='{pname}']")
     page.click("#pmenu [data-mode='normal']")
     page.wait_for_function(f"!lastStats?.procs?.modes?.[{pname!r}]", timeout=5000)
-    page.locator(f"#d-procs [data-kill='{pname}']").first.click(button="right")
+    right_click(page, f"#d-procs [data-kill='{pname}']")
     page.keyboard.press("Escape")
     page.wait_for_timeout(200)
     if page.is_visible("#pmenu") or not page.evaluate("detailOpen()"):
