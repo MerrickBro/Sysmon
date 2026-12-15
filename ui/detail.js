@@ -1209,7 +1209,7 @@ $("#detail").addEventListener("click", (e) => {
   if (e.target.closest("#d-info")) return openSpecs();
   const rg = e.target.closest("[data-range]");
   if (rg) return cycleRange(rg.dataset.range);
-  if (e.target.closest("#d-procs .bl, #d-procs [data-bloat-open]")) return onDetailProcClick(e);
+  if (e.target.closest("#d-procs .bl, #d-procs [data-bloat-open], #d-procs [data-startup-open]")) return onDetailProcClick(e);
   if (e.target.closest("input, label, button, .p-login")) return;
   return e.target.closest("#d-procs") ? onDetailProcClick(e) : closeDetail();
 });
