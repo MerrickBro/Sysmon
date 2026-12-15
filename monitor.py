@@ -1157,19 +1157,22 @@ def save_settings(data):
 PROFILE_KEYS = ["refresh_ms", "anim_fps", "fps_ms",
                 "icons", "drive_leds", "fan_spin", "peak_ticks", "key_flash",
                 "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "dial_sweep", "power_on", "pop_open", "draw_in", "theme_fade", "hologram",
-                "neon_bloom", "holo_heat", "breathe", "grid_drift", "haze", "liquid_ram", "warp_stars", "snow", "tilt",
+                "neon_bloom", "holo_heat", "breathe", "liquid_ram", "snow", "grid_drift", "haze", "warp_stars", "tilt",
                 "roll_numbers", "crt_tube"]
 PROFILES = [
     ["MINIMAL", "READINGS EVERY 2 S // NO MOTION // NO ICONS", [2000, 0, 1000] + [0] * 27],
     ["LOW", "READINGS EVERY 1 S // 10 FPS // ICONS, DRIVE LIGHTS, FAN, PEAK MARKS, KEY FLASH", [1000, 10, 500] + [1] * 5 + [0] * 22],
     ["LIGHT", "READINGS EVERY 750 MS // 15 FPS // LOW PLUS PANEL MOTION // NO GLOW, AMBIENCE, SNOW OR TILT", [750, 15, 250] + [1] * 16 + [0] * 11],
-    ["BALANCED", "READINGS EVERY 500 MS // 25 FPS // EVERY EFFECT BUT ROLLING NUMBERS AND CRT GLASS", [500, 25, 125] + [1] * 25 + [0] * 2],
+    ["BALANCED", "READINGS EVERY 500 MS // 25 FPS // LIGHT PLUS GLOW, HOLO HEAT, BREATHING, LIQUID RAM, SNOW",
+     [500, 25, 125] + [1] * 21 + [0] * 6],
     ["HIGH", "READINGS EVERY 500 MS // 30 FPS // EVERY EFFECT BUT CRT GLASS", [500, 30, 100] + [1] * 26 + [0]],
     ["MAXIMUM", "READINGS EVERY 250 MS // 60 FPS // EVERY EFFECT BUT CRT GLASS", [250, 60, 50] + [1] * 26 + [0]],
 ]
-PROFILE_REV = 3
+PROFILE_REV = 4
+OLD_BALANCED = [500, 25, 125] + [1] * 25 + [0] * 2
 OLD_PROFILE_KEYS = {0: ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "breathe", "grid_drift", "haze", "roll_numbers"],
-                    2: ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "peak_ticks", "key_flash", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "dial_sweep", "power_on", "pop_open", "draw_in", "theme_fade", "hologram", "neon_bloom", "holo_heat", "breathe", "grid_drift", "haze", "liquid_ram", "warp_stars", "roll_numbers"]}
+                    2: ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "peak_ticks", "key_flash", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "dial_sweep", "power_on", "pop_open", "draw_in", "theme_fade", "hologram", "neon_bloom", "holo_heat", "breathe", "grid_drift", "haze", "liquid_ram", "warp_stars", "roll_numbers"],
+                    3: ["refresh_ms", "anim_fps", "fps_ms", "icons", "drive_leds", "fan_spin", "peak_ticks", "key_flash", "packet_flow", "typewriter", "spring_gauges", "smoke", "sparks", "dial_sweep", "power_on", "pop_open", "draw_in", "theme_fade", "hologram", "neon_bloom", "holo_heat", "breathe", "grid_drift", "haze", "liquid_ram", "warp_stars", "snow", "tilt", "roll_numbers", "crt_tube"]}
 
 
 # -= Profile values as numbers, from a config =-
@@ -1187,13 +1190,16 @@ def profile_index(cfg):
 def upgrade_profiles(cfg, path):
     if cfg.get("profile_rev", 0) >= PROFILE_REV:
         return None
-    keys = OLD_PROFILE_KEYS[2 if cfg.get("profile_rev", 0) >= 2 else 0]
+    rev = cfg.get("profile_rev", 0)
+    keys = OLD_PROFILE_KEYS[3 if rev >= 3 else 2 if rev >= 2 else 0]
     pick = [PROFILE_KEYS.index(k) for k in keys]
     now = [int(cfg[k]) for k in keys]
-    hit = next((p for p in PROFILES if [p[2][i] for i in pick] == now), None)
+    looks = [(p[0], p[2]) for p in PROFILES] + [("BALANCED", OLD_BALANCED)]
+    name = next((n for n, v in looks if [v[i] for i in pick] == now), None)
+    hit = next((p for p in PROFILES if p[0] == name), None)
     change = {k: (v if i < 3 else bool(v)) for i, (k, v) in enumerate(zip(PROFILE_KEYS, hit[2]))} if hit else {}
     mine = cfg.get("profile_custom") or []
-    if len(mine) == len(keys) and len(keys) != len(PROFILE_KEYS):
+    if len(mine) == len(keys) and keys != PROFILE_KEYS:
         had = dict(zip(keys, mine))
         change["profile_custom"] = [had.get(k, int(DEFAULT_CONFIG[k])) for k in PROFILE_KEYS]
     change["profile_rev"] = PROFILE_REV
@@ -2645,7 +2651,7 @@ def main():
         return
     replace_running()
     if not args.demo and (moved := upgrade_profiles(CFG, CONFIG_PATH)):
-        log(f"PROFILE {moved} NOW COVERS EVERY VISUAL")
+        log(f"PROFILE {moved} MOVED TO THE CURRENT PRESET")
     if not args.demo:
         STATE["lhm"] = LhmHost(CFG["lhm_url"])
         STATE["lhm"].start()

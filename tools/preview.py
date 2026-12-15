@@ -218,6 +218,8 @@ with sync_playwright() as pw:
     if not tank[0] or tank[1] < 100 or abs(tank[2] - tank[3]) > 0.08:
         raise SystemExit(f"> LIQUID RAM NOT FILLING TO THE LOAD {tank}")
     page.screenshot(path=str(OUT / "liquid-ram.png"), clip={"x": 0, "y": 700, "width": 960, "height": 380})
+    page.evaluate("cfg.warp_stars = true; applyCfg()")
+    page.wait_for_timeout(1500)
     stars = page.evaluate("[!!warp.cv && !warp.cv.hidden, warp.stars.length, +warp.speed.toFixed(2), document.body.classList.contains('warp'), getComputedStyle(document.querySelector('#cpu')).backgroundColor]")
     if not stars[0] or stars[1] < 100 or not stars[3] or "0.74" not in stars[4]:
         raise SystemExit(f"> WARP STARS NOT RUNNING {stars}")
@@ -387,6 +389,7 @@ with sync_playwright() as pw:
     page.wait_for_timeout(300)
     if not page.evaluate("snow.cv.hidden"):
         raise SystemExit("> SNOW STAYED AFTER SWITCHING IT OFF")
+    page.evaluate("cfg.tilt = true; applyCfg()")
     page.mouse.move(1560, 260)
     page.wait_for_timeout(700)
     page.mouse.move(1570, 262)

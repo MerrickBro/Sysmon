@@ -513,16 +513,25 @@ with tempfile.TemporaryDirectory() as tmp:
     old_low.update({k: False for k in monitor.OLD_PROFILE_KEYS[0][6:]})
     up = dict(monitor.DEFAULT_CONFIG, **old_low)
     assert monitor.upgrade_profiles(up, Path(tmp) / "up.json") == "LOW" and up["warp_stars"] is False and up["peak_ticks"] is True
-    assert monitor.PROFILES[monitor.profile_index(up)][0] == "LOW" and json.loads((Path(tmp) / "up.json").read_text())["profile_rev"] == 3
+    assert monitor.PROFILES[monitor.profile_index(up)][0] == "LOW" and json.loads((Path(tmp) / "up.json").read_text())["profile_rev"] == monitor.PROFILE_REV
     assert monitor.upgrade_profiles(up, Path(tmp) / "up.json") is None
-    rev2 = dict(monitor.DEFAULT_CONFIG, profile_rev=2, refresh_ms=250, anim_fps=60, fps_ms=50, roll_numbers=True, snow=False, tilt=False)
+    rev2 = dict(monitor.DEFAULT_CONFIG, profile_rev=2, refresh_ms=250, anim_fps=60, fps_ms=50, roll_numbers=True, snow=False, tilt=False, grid_drift=True, haze=True, warp_stars=True)
     rev2["profile_custom"] = [500, 45, 125] + [1] * 23 + [0]
     assert monitor.upgrade_profiles(rev2, Path(tmp) / "r2.json") == "MAXIMUM" and rev2["snow"] is True and rev2["tilt"] is True and rev2["crt_tube"] is False
     assert len(rev2["profile_custom"]) == len(monitor.PROFILE_KEYS) and rev2["profile_custom"][1] == 45 and rev2["profile_custom"][-1] == 0
     assert all(p[2][monitor.PROFILE_KEYS.index("crt_tube")] == 0 for p in monitor.PROFILES)
     assert monitor.system_idle() is None if not monitor.IS_WIN else isinstance(monitor.system_idle(), float)
     mixed = dict(monitor.DEFAULT_CONFIG, anim_fps=45)
-    assert monitor.upgrade_profiles(mixed, Path(tmp) / "mix.json") is None and mixed["anim_fps"] == 45 and mixed["warp_stars"] is True
+    assert monitor.upgrade_profiles(mixed, Path(tmp) / "mix.json") is None and mixed["anim_fps"] == 45 and mixed["warp_stars"] is False
+    old_bal = dict(monitor.DEFAULT_CONFIG, profile_rev=3, grid_drift=True, haze=True, warp_stars=True, tilt=True)
+    assert monitor.upgrade_profiles(old_bal, Path(tmp) / "ob.json") == "BALANCED" and old_bal["tilt"] is False and old_bal["snow"] is True
+    assert monitor.PROFILES[monitor.profile_index(old_bal)][0] == "BALANCED"
+    own = dict(monitor.DEFAULT_CONFIG, profile_rev=3, tilt=True, anim_fps=40)
+    assert monitor.upgrade_profiles(own, Path(tmp) / "own.json") is None and own["tilt"] is True and own["profile_rev"] == monitor.PROFILE_REV
+    keep = dict(monitor.DEFAULT_CONFIG, profile_rev=3, profile_custom=[500, 40, 125] + [1] * 19 + [0, 0, 1, 1, 0, 0, 0, 0])
+    monitor.upgrade_profiles(keep, Path(tmp) / "keep.json")
+    mix = dict(zip(monitor.PROFILE_KEYS, keep["profile_custom"]))
+    assert mix["tilt"] == 0 and mix["liquid_ram"] == 1 and mix["warp_stars"] == 1 and mix["snow"] == 0
     view = monitor.settings_view()
     assert view["profiles"]["keys"] == monitor.PROFILE_KEYS and view["config"]["profile_hotkey"] == "ctrl+alt+p"
     auto = monitor.AUTO
