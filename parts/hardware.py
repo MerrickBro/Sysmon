@@ -351,6 +351,19 @@ def pick(sensors, group, *names, agg=None):
     return None
 
 
+# -= Name of the sensor pick would use, upper case =-
+def pick_name(sensors, group, *names, agg=None):
+    pool = [s for s in sensors if s["group"].lower().startswith(group.lower()) and s["value"] is not None]
+    if agg:
+        hits = [s for s in pool if re.search(agg, s["name"], re.I)]
+        return f"{len(hits)} CORES, FASTEST" if hits else None
+    for pattern in names:
+        for s in pool:
+            if re.search(pattern, s["name"], re.I):
+                return str(s["name"]).upper()
+    return None
+
+
 # -= Find a data sensor in MB =-
 def pick_mb(sensors, *names):
     for pattern in names:

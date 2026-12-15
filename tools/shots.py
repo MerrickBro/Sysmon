@@ -45,6 +45,10 @@ VIEWS = [
     ("tilt", "cfg.tilt = true; setInterval(() => dispatchEvent(new MouseEvent('mousemove', { clientX: 1560, clientY: 260 })), 300)"),
     ("crt", "setInterval(() => { if (!cfg.crt_tube) { cfg.crt_tube = true; cfg.crt_strength = 70; applyCfg(); } }, 200)"),
     ("away", "cfg.away_min = 1; away.input = performance.now() - 61000; awayGame = () => false; awaySet(true)"),
+    ("row-hover", "document.querySelector('.p-gpu .row[data-k=\"temp\"]')", 500, ".p-gpu .row[data-k=\"temp\"]"),
+    ("startup", "openDetail('ram', null); setTimeout(() => document.querySelector('#d-procs [data-startup-open]')?.click(), 1500)"),
+    ("proc-menu", "openDetail('cpu', null); setTimeout(() => { const r = document.querySelectorAll('#d-procs [data-kill]')[1]; if (!r) return; const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + b.width * 0.4, clientY: b.top + b.height / 2 })); }, 1800)"),
+    ("settings-alerts", "openSettings(); setTimeout(() => showTab(SETTINGS.findIndex((g) => g[0] === 'ALERTS')), 900)"),
 ]
 
 
@@ -79,11 +83,12 @@ def open_app(page, tries=3):
 ALL = ("ui/style.css", "ui/app.js", "ui/index.html", "monitor.py", "parts/core.py", "requirements.txt")
 TOUCHES = {
     "ui/fun.js": ("main", "boot", "snow", "tilt", "crt", "away"),
-    "ui/detail.js": ("pop-", "specs-", "bloat", "graph-hover"),
+    "ui/detail.js": ("pop-", "specs-", "bloat", "graph-hover", "startup", "proc-menu"),
     "ui/settings.js": ("settings", "keys"),
+    "parts/startup.py": ("startup",),
     "parts/bloat.py": ("bloat", "pop-ram"),
-    "parts/programs.py": ("bloat", "pop-", "main"),
-    "parts/hardware.py": ("main", "pop-", "specs-"),
+    "parts/programs.py": ("bloat", "pop-", "main", "proc-menu"),
+    "parts/hardware.py": ("main", "pop-", "specs-", "row-hover"),
 }
 
 

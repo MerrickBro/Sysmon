@@ -586,6 +586,38 @@ function renderHw(id, data, warn, hot) {
     if (raw == null) setText($(".v", row), text);
     else roll(`${id}.${k}`, raw, (v) => setText($(".v", row), `${fix(v)}${unit}`));
   }
+  if (rowHover?.id === id) markRow(data);
+}
+
+// --== ROW HOVER MARKS ==--
+
+let rowHover = null;
+const ROW_LONG = { temp: "temp", clock: "clock", fan: "rpm" };
+
+// -= Lowest, average and highest of the last 10 minutes as marks on the hovered bar, with the sensor's name =-
+function markRow(data) {
+  const { id, k, row } = rowHover, list = (long[`${id}.${ROW_LONG[k]}`] || []).filter((v) => v != null);
+  const pct = (v) => k === "temp" ? v : (v / peak[`${id}${k === "clock" ? "Clock" : "Fan"}`]) * 100;
+  const bar = $(".bar", row);
+  if (!bar.querySelector(".mk")) bar.insertAdjacentHTML("beforeend", '<b class="mk lo"></b><b class="mk hi"></b><b class="mk avg"></b>');
+  let hv = $(".hv", row);
+  if (!hv) { $(".k", row).insertAdjacentHTML("afterend", '<span class="hv"></span>'); hv = $(".hv", row); }
+  const src = data?.src?.[k] || { temp: "TEMPERATURE", clock: "CLOCK", fan: "FAN" }[k];
+  row.classList.add("hov");
+  if (list.length < 2) { bar.classList.remove("marked"); setText(hv, src); return; }
+  const lo = Math.min(...list), hi = Math.max(...list), avg = list.reduce((a, b) => a + b, 0) / list.length;
+  for (const [cls, v] of [["lo", lo], ["hi", hi], ["avg", avg]]) bar.querySelector(`.mk.${cls}`).style.left = `${Math.max(0, Math.min(100, pct(v)))}%`;
+  bar.classList.add("marked");
+  setText(hv, `${src}  LO ${fix(lo)} // AVG ${fix(avg)} // HI ${fix(hi)}`);
+}
+
+// -= Start or stop marks as the mouse moves over the CPU and GPU rows =-
+function onRowHover(e) {
+  const row = e.target.closest(".p-cpu .row[data-k], .p-gpu .row[data-k]");
+  if (row === rowHover?.row) return;
+  if (rowHover) { rowHover.row.classList.remove("hov"); $(".bar", rowHover.row).classList.remove("marked"); }
+  rowHover = row ? { id: row.closest(".panel").id, k: row.dataset.k, row } : null;
+  if (rowHover) markRow(lastStats?.[rowHover.id]);
 }
 
 // -= Top RAM user and fastest riser =-
@@ -809,6 +841,7 @@ function recordLong(s) {
   const c = s.cpu || {}, g = s.gpu || {}, n = s.net || {};
   pushLong("cpu.load", c.load); pushLong("cpu.temp", c.temp); pushLong("cpu.clock", c.clock); pushLong("cpu.power", c.power); pushLong("cpu.cool", c.cool); pushLong("gpu.cool", g.cool);
   pushLong("gpu.load", g.load); pushLong("gpu.temp", g.temp); pushLong("gpu.clock", g.clock); pushLong("gpu.power", g.power);
+  pushLong("cpu.rpm", c.fan); pushLong("gpu.rpm", g.fan);
   pushLong("gpu.hot", g.hotspot); pushLong("gpu.fan", g.fan_pct); pushLong("gpu.mem", g.mem_clock); pushLong("gpu.enc", g.enc); pushLong("gpu.dec", g.dec);
   pushLong("net.down", n.down); pushLong("net.up", n.up);
   pushLong("fps", s.fps?.status === "on" ? s.fps.fps ?? 0 : null);
@@ -1495,6 +1528,7 @@ $("#setup").addEventListener("click", onSetupClick);
 $("#ask-yes").addEventListener("click", () => onAsk(true));
 $("#ask-no").addEventListener("click", () => onAsk(false));
 document.addEventListener("click", (e) => { if (!e.target.closest(".p-fps")) $("#fps-pick").classList.remove("open"); });
+document.addEventListener("mouseover", onRowHover);
 $(".p-proc").addEventListener("mouseenter", () => { procHover = true; });
 $(".p-proc").addEventListener("mouseleave", () => { procHover = false; if (lastProcs) renderProcs(...lastProcs); });
 wake();

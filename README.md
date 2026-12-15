@@ -177,9 +177,12 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `show_throttle`, `show_frozen` | Show the THROTTLING label and the FROZEN tag in the top bar (default on). Throttling still goes to the alert log, and both still go to sysmon.log. |
 | `alerts.commit` | Committed memory as a % of the commit limit (RAM plus page files) that raises a COMMIT LIMIT alert (default 90, `0` = off). When the limit is reached Windows refuses new memory and programs crash, even if RAM is not full. The RAM popout shows it as COMMITTED. |
 | `alert_toasts` | Show a Windows notification when an alert starts: one per alert, and not again for the same alert for 10 minutes (default off). It comes from the tray icon, so it needs `tray` on. |
+| `alert_run` | A program to run when an alert starts (.exe, .bat, .cmd or .ps1), same 10 minute rule as notifications. It gets `SYSMON_ALERT`, `SYSMON_VALUE`, `SYSMON_UNIT`, `SYSMON_APP` and `SYSMON_LINE` in its environment. Empty means off. |
+| `alert_discord` | A Discord channel webhook link. When an alert starts, Sysmon posts only the alert line, like `GPU THROTTLE // 80°C // GAME`. Settings has a SEND TEST button. Empty means off. |
 | `alerts.ping_loss` | Packet loss % over the last minute that raises a PING LOSS alert for that target (default 25, `0` = off). |
 | `cpu_limit` | CPU temperature limit for the THROTTLING label (default 0 = auto: 95°C Tctl on AMD, 100°C on Intel). The GPU label uses nvidia-smi throttle reasons (thermal or hardware slowdown; power limit only shows in the GPU popout). |
 | `tray` | `true` = tray icon only, no taskbar button. |
+| `tray_temps` | Two more tray icons that show the CPU and GPU temps as numbers, warmer colours as they heat (default off). Needs `tray` on. |
 | `ram_label` | Text beside RAM, like `DDR4-3800`. Blank shows the size. |
 | `board_label` | Override the motherboard name. |
 | `cpu_fan` | Exact LHM fan name for the CPU fan, like `Fan #2`. |

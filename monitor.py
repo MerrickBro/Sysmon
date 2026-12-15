@@ -31,6 +31,7 @@ from parts.hardware import *
 from parts.network import *
 from parts.programs import *
 from parts import bloat
+from parts import startup
 from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
@@ -225,6 +226,8 @@ class Collector:
             if edge is not None:
                 self.cpu_throt = edge >= limit - (4 if self.cpu_throt else 1)
             cpu.update({"tctl": tctl, "limit": limit, "throttle": edge is not None and self.cpu_throt})
+            cpu["src"] = {"temp": pick_name(s, "temp", r"tdie", r"tctl", r"package", r"core \(", r"core max", r"core average", r"."),
+                          "clock": pick_name(s, "clock", agg=r"^core #\d+$") or pick_name(s, "clock", r"core")}
 
         board_temp = None
         if board_hw:
@@ -232,8 +235,11 @@ class Collector:
             board_temp = pick(s, "temp", r"system|motherboard|mainboard", r".")
             fan_pat = re.escape(cfg["cpu_fan"]) if cfg["cpu_fan"] else None
             cpu["fan"] = (pick(s, "fan", fan_pat) if fan_pat else None) or pick(s, "fan", r"cpu", r"#1|fan 1", r"pump") or None
+            fan_name = ((pick_name(s, "fan", fan_pat) if fan_pat else None) or pick_name(s, "fan", r"cpu", r"#1|fan 1", r"pump")) if cpu["fan"] else None
             if not cpu["fan"]:
-                cpu["fan"] = next((x["value"] for x in s if x["group"].lower().startswith("fan") and x["value"]), None)
+                hit = next((x for x in s if x["group"].lower().startswith("fan") and x["value"]), None)
+                cpu["fan"], fan_name = (hit["value"], str(hit["name"]).upper()) if hit else (None, None)
+            cpu.setdefault("src", {})["fan"] = fan_name
 
         gpu = None
         if gpu_hw:
@@ -250,6 +256,8 @@ class Collector:
                    "fan_pct": pick(s, "control", r"gpu fan", r"."),
                    "mem_clock": pick(s, "clock", r"gpu memory", r"memory"),
                    "vram_used": used, "vram_total": total}
+            gpu["src"] = {"temp": pick_name(s, "temp", r"gpu core", r"^gpu$", r"."), "clock": pick_name(s, "clock", r"gpu core", r"core", r"."),
+                          "fan": pick_name(s, "fan", r".")}
             gpu["limits"], gpu["throttle"] = self.gpu_limits.read()
             gpu["enc"], gpu["dec"] = self.gpu_limits.read_video()
         hw_mark("sensors")
@@ -450,9 +458,11 @@ class DemoCollector(Collector):
             "host": {"board": "ASUS ROG STRIX B550-XE", "board_temp": 42, "hostname": "MERRICK-PC", "uptime": 3600 * 5 + self.t},
             "fps": {"fps": int(w(119, 14)), "app": "game.exe", "hz": 240, "status": "on", "apps": [{"name": "game.exe", "fps": int(w(119, 14))}, {"name": "obs64.exe", "fps": int(w(60, 1))}, {"name": "Discord.exe", "fps": int(w(30, 2))}, {"name": "Spotify.exe", "fps": int(w(40, 60)) if self.t % 30 < 12 else 0}]},
             "cpu": {"name": "Ryzen 9 5900X", "load": w(27, 10), "temp": w(61, 3), "tctl": 71, "limit": 95, "throttle": self.t % 40 < 12, "clock": w(4675, 60), "power": w(92.9, 6), "fan": 1000, "cores": 24,
+                    "src": {"temp": "CORE (TCTL/TDIE)", "clock": "12 CORES, FASTEST", "fan": "FAN #1"},
                     "threads": [max(0, w(25, 50)) for _ in range(16)],
                     "users": [{"name": "game.exe", "pct": w(14, 4)}, {"name": "chrome.exe", "pct": w(5, 3)}, {"name": "Discord.exe", "pct": 2.1}, {"name": "Spotify.exe", "pct": 1.2}, {"name": "explorer.exe", "pct": 0.4}, {"name": "svc:dps", "pct": 0.3}]},
             "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": w(92, 2), "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "fan_pct": w(62, 4), "mem_clock": 2000,
+                    "src": {"temp": "GPU CORE", "clock": "GPU CORE", "fan": "GPU FAN"},
                     "limits": ["POWER"] if self.t % 40 >= 12 else ["POWER", "THERMAL"], "throttle": self.t % 40 < 12, "vram_used": 5943, "vram_total": 16368, "enc": max(0, round(w(34, 16))), "dec": max(0, round(w(6, 8))),
                     "users": [{"name": "game.exe", "pct": w(88, 6), "vram": 4.1 * 2**30}, {"name": "dwm.exe", "pct": 3.2, "vram": 310 * 2**20}, {"name": "chrome.exe", "pct": 1.4, "vram": 520 * 2**20}, {"name": "Discord.exe", "pct": 0.6, "vram": 140 * 2**20}]},
             "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800", "swap_used": w(2.1, 0.2) * 2**30, "swap_total": 8 * 2**30, "procs": 214,
@@ -460,7 +470,7 @@ class DemoCollector(Collector):
             "self": {"cpu": w(1.6, 0.4), "mem": 412 * 2**20, "ms": w(62, 8)},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
                     "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("MerSysmon.exe", 96))], "suspended": ["Spotify.exe"],
-                    "growers": [{"name": "Discord.exe", "grew": 412 * 2**20, "per_h": 430 * 2**20, "now": 1210 * 2**20}, {"name": "chrome.exe", "grew": 655 * 2**20, "per_h": 655 * 2**20, "now": 3480 * 2**20}], "growers_mins": 58, "bloat": bloat.view(demo=True),
+                    "growers": [{"name": "Discord.exe", "grew": 412 * 2**20, "per_h": 430 * 2**20, "now": 1210 * 2**20}, {"name": "chrome.exe", "grew": 655 * 2**20, "per_h": 655 * 2**20, "now": 3480 * 2**20}], "growers_mins": 58, "bloat": bloat.view(demo=True), "modes": MODES.view(),
                     "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svc:dps", 96, 0, 1), ("svc:wuauserv", 61, 0, 1), ("svc:audiosrv", 24, 0, 1), ("svc:other", 410, 0, 52), ("MerSysmon.exe", 210, 0, 9))]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1],
                     "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1), "loss": 0}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8), "loss": 3.4 if self.t % 40 < 15 else 0}],
@@ -939,13 +949,69 @@ def toast_text(name, value, limit, unit, app):
 # -= One Windows notification when an alert starts, never twice in ten minutes for the same alert =-
 def alert_toast(name, value, limit, unit, app, now, cfg):
     last = TOAST["last"].get(name)
-    if not cfg.get("alert_toasts") or STATE.get("demo") or (last is not None and now - last < TOAST_GAP):
+    toast, acts = cfg.get("alert_toasts"), cfg.get("alert_run") or cfg.get("alert_discord")
+    if not (toast or acts) or STATE.get("demo") or (last is not None and now - last < TOAST_GAP):
         return None
     TOAST["last"][name] = now
     title, body = toast_text(name, value, limit, unit, app)
+    if acts:
+        threading.Thread(target=alert_actions, args=(name, value, unit, app, cfg), daemon=True).start()
+    if not toast:
+        return None
     log(f"WINDOWS NOTIFICATION: {title}")
     threading.Thread(target=TOAST["send"] or send_toast, args=(title, body), daemon=True).start()
     return title, body
+
+
+# -= The one line Discord and the program get, like GPU THROTTLE // 80°C // GAME =-
+def alert_line(name, value, unit, app):
+    parts = [name, f"{round(value)}{unit}" if value is not None else None, re.sub(r"(?i)[.]exe$", "", app).upper() if app else None]
+    return " // ".join(p for p in parts if p)
+
+
+# -= Run the user's program and post to their Discord channel when an alert starts =-
+def alert_actions(name, value, unit, app, cfg):
+    line = alert_line(name, value, unit, app)
+    prog = str(cfg.get("alert_run") or "").strip()
+    if prog:
+        env = {**os.environ, "SYSMON_ALERT": name, "SYSMON_VALUE": "" if value is None else str(round(value, 1)), "SYSMON_UNIT": unit, "SYSMON_APP": app or "", "SYSMON_LINE": line}
+        cmd = ["powershell", "-NoProfile", "-File", prog] if prog.lower().endswith(".ps1") else [prog]
+        try:
+            subprocess.Popen(cmd, env=env, cwd=str(Path(prog).parent) if Path(prog).parent.is_dir() else None)
+            log(f"ALERT RAN {Path(prog).name}")
+        except OSError as err:
+            log(f"ALERT RUN FAILED {prog}: {err}")
+    if cfg.get("alert_discord"):
+        discord_post(cfg["alert_discord"], line)
+
+
+# -= True for a Discord channel webhook link =-
+def discord_hook(url):
+    try:
+        u = urllib.parse.urlsplit(str(url).strip())
+    except ValueError:
+        return False
+    return u.scheme == "https" and u.hostname in ("discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com") and u.path.startswith("/api/webhooks/")
+
+
+# -= Post one line to a Discord webhook =-
+def discord_post(url, line):
+    if not discord_hook(url):
+        log("DISCORD POST SKIPPED: NOT A WEBHOOK LINK")
+        return {"ok": False, "error": "NOT A DISCORD WEBHOOK LINK"}
+    body = json.dumps({"content": f"**SYSMON** // {line}", "allowed_mentions": {"parse": []}}).encode()
+    req = urllib.request.Request(str(url).strip(), data=body, headers={"Content-Type": "application/json", "User-Agent": f"Sysmon/{APP_VERSION}"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            ok = 200 <= resp.status < 300
+    except urllib.error.HTTPError as err:
+        log(f"DISCORD POST FAILED: HTTP {err.code}")
+        return {"ok": False, "error": f"DISCORD SAID {err.code}"}
+    except (urllib.error.URLError, OSError) as err:
+        log(f"DISCORD POST FAILED: {err}")
+        return {"ok": False, "error": "COULD NOT REACH DISCORD"}
+    log("DISCORD POST SENT")
+    return {"ok": ok}
 
 
 # -= Show it through the tray icon, which Windows lists as Sysmon =-
@@ -1075,11 +1141,62 @@ class MemTrace:
         log("MEMORY TRACE GREW // " + ", ".join(f"{k} +{mb(g)} ({mb(base.get(k, 0))} > {mb(d[k])})" for g, k in grew if g > 262144))
 
 
+# --== CSV EXPORT ==--
+
+# -= The user's Downloads folder =-
+def downloads_dir():
+    if IS_WIN:
+        try:
+            shell = ctypes.windll.shell32
+            out = ctypes.c_wchar_p()
+            guid = (ctypes.c_byte * 16)(*bytes.fromhex("90e24d373f126545916439c4925e467b"))
+            if shell.SHGetKnownFolderPath(guid, 0, None, ctypes.byref(out)) == 0:
+                path = Path(out.value)
+                ctypes.windll.ole32.CoTaskMemFree(out)
+                return path
+        except (OSError, AttributeError):
+            pass
+    return Path.home() / "Downloads"
+
+
+# -= Write history and alerts as two CSV files in Downloads =-
+def export_csv(span):
+    import csv
+    if span not in History.TIERS:
+        return {"ok": False, "error": "UNKNOWN RANGE"}
+    h = HISTORY.get(span)
+    keys = sorted(k for k, v in h["series"].items() if any(x is not None for x in v))
+    stamp = time.strftime("%Y-%m-%d %H%M")
+    folder = downloads_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    hist_path, alert_path = folder / f"Sysmon history {span} {stamp}.csv", folder / f"Sysmon alerts {span} {stamp}.csv"
+    first = h["end"] - h["n"] * h["step"]
+    when = lambda t: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))
+    rows = 0
+    with open(hist_path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(["time"] + keys)
+        for i in range(h["n"]):
+            vals = [h["series"][k][i] if i < len(h["series"][k]) else None for k in keys]
+            if all(v is None for v in vals):
+                continue
+            w.writerow([when(first + i * h["step"])] + ["" if v is None else v for v in vals])
+            rows += 1
+    alerts = [a for a in HISTORY.alert_list() if a["start"] >= first]
+    with open(alert_path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(["start", "end", "alert", "peak", "unit", "top program"])
+        for a in reversed(alerts):
+            w.writerow([when(a["start"]), when(a["end"]) if a.get("end") else "STILL ON", a["name"], None if a.get("peak") is None else round(a["peak"], 1), a.get("unit"), a.get("app") or ""])
+    log(f"CSV EXPORT {span}: {rows} rows, {len(alerts)} alerts")
+    return {"ok": True, "folder": str(folder), "files": [hist_path.name, alert_path.name], "rows": rows, "alerts": len(alerts)}
+
+
 # --== SETTINGS ==--
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts",
+            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_run", "alert_discord", "tray_temps",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "presentmon", "ping_hosts", "port"}
@@ -1106,6 +1223,10 @@ def clean_value(key, value, default):
     if key in HEX_KEYS:
         value = str(value).strip().lower()
         return value if re.fullmatch(r"#[0-9a-f]{6}", value) else default
+    if key == "alert_discord" and str(value).strip() and not discord_hook(value):
+        raise ValueError("NOT A DISCORD WEBHOOK LINK")
+    if key == "alert_run":
+        return str(value).strip().strip('"')[:260]
     if isinstance(default, str):
         return str(value).strip()[:200]
     if isinstance(default, list):
@@ -1802,7 +1923,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/alert-test", "/api/pick-program")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -1835,6 +1956,23 @@ class Handler(SimpleHTTPRequestHandler):
                         result = bloat.let_back(str(data.get("key", "")), demo=not watch)
                     else:
                         result = bloat.bye(watch, [str(k) for k in data.get("keys") or []], bool(data.get("keep")), demo=not watch)
+                elif self.path.startswith("/api/mode"):
+                    result = MODES.set(STATE.get("procs"), str(data.get("name", "")), str(data.get("mode", "")))
+                elif self.path.startswith("/api/startup"):
+                    demo = bool(STATE.get("demo"))
+                    if data.get("act") == "toggle":
+                        result = startup.toggle(str(data.get("id", "")), bool(data.get("on")), demo=demo)
+                    elif data.get("act") == "about":
+                        result = startup.about(str(data.get("exe", "")), demo=demo)
+                    else:
+                        result = {**startup.items(demo=demo), "admin": bool(demo or is_admin())}
+                elif self.path.startswith("/api/export"):
+                    result = export_csv(str(data.get("range", "24h")))
+                elif self.path.startswith("/api/alert-test"):
+                    url = str(data.get("url") or CFG.get("alert_discord") or "")
+                    result = {"ok": True, "demo": True} if STATE.get("demo") else discord_post(url, "TEST // ALERTS WILL LOOK LIKE THIS")
+                elif self.path.startswith("/api/pick-program"):
+                    result = pick_program()
                 elif self.path.startswith("/api/elevate"):
                     log("ADMIN RIGHTS ASKED FOR FROM THE SCREEN")
                     result = {"ok": bool(IS_WIN and not is_admin() and elevate())}
@@ -2093,6 +2231,88 @@ def open_settings():
 
 
 # -= Notification area icon =-
+# -= Ask for a program to run on alerts, through the window's file picker =-
+def pick_program():
+    win = WINDOW_API.get("win")
+    if not win:
+        return {"ok": False, "error": "TYPE THE PATH INSTEAD"}
+    import webview
+    kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None) or webview.OPEN_DIALOG
+    got = win.create_file_dialog(kind, file_types=("Programs (*.exe;*.bat;*.cmd;*.ps1)", "All files (*.*)"))
+    if not got:
+        return {"ok": False, "error": "NOTHING PICKED"}
+    return {"ok": True, "path": str(got[0] if isinstance(got, (list, tuple)) else got)}
+
+
+# --== TRAY TEMPS ==--
+
+# -= One tray icon picture: a two-digit number, warmer as it heats =-
+def temp_icon(value, warn, hot):
+    from PIL import Image, ImageDraw, ImageFont
+    size = 64
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    col = (255, 150, 150) if value is not None and value >= hot else (255, 224, 176) if value is not None and value >= warn else (176, 224, 255)
+    text = "--" if value is None else str(min(99, max(0, int(round(value)))))
+    font = None
+    for name in ("consolab.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"):
+        try:
+            font = ImageFont.truetype(name, 58)
+            break
+        except OSError:
+            continue
+    font = font or ImageFont.load_default()
+    box = d.textbbox((0, 0), text, font=font)
+    d.text(((size - (box[2] - box[0])) / 2 - box[0], (size - (box[3] - box[1])) / 2 - box[1]), text, font=font, fill=col)
+    return img
+
+
+class TrayTemps:
+    def __init__(self):
+        self.icons = {}
+        self.shown = {}
+
+    # -= Start or stop the two icons as the setting changes, and redraw them every 2 s =-
+    def loop(self):
+        while True:
+            try:
+                self.tick()
+            except Exception as err:
+                log(f"TRAY TEMPS: {err}")
+                time.sleep(20)
+            time.sleep(2)
+
+    # -= One pass =-
+    def tick(self):
+        if not CFG.get("tray_temps") or not CFG.get("tray"):
+            for icon in self.icons.values():
+                icon.stop()
+            self.icons, self.shown = {}, {}
+            return
+        import pystray
+        s = STATE.get("stats") or {}
+        for part in ("cpu", "gpu"):
+            value = (s.get(part) or {}).get("temp")
+            warn, hot = (CFG.get("temp_warn") or {}).get(part, 75), (CFG.get("temp_hot") or {}).get(part, 85)
+            num = None if value is None else int(round(value))
+            tip = f"{part.upper()} TEMP // {'--' if num is None else num}°C"
+            icon = self.icons.get(part)
+            if icon is None:
+                icon = pystray.Icon(f"MerrickBroSysmon{part.upper()}", temp_icon(value, warn, hot), tip,
+                                    pystray.Menu(pystray.MenuItem("Show", lambda *_: raise_window(), default=True)))
+                self.icons[part] = icon
+                icon.run_detached()
+                self.shown[part] = num
+                continue
+            if self.shown.get(part) != num:
+                icon.icon = temp_icon(value, warn, hot)
+                icon.title = tip
+                self.shown[part] = num
+
+
+TRAY_TEMPS = TrayTemps()
+
+
 def tray_loop(api):
     try:
         import pystray
@@ -2259,6 +2479,7 @@ def open_window(cfg, url):
         threading.Thread(target=hotkey_loop, args=(api, win, cfg.get("hotkey"), cfg.get("profile_hotkey")), daemon=True).start()
         if IS_WIN and cfg.get("tray", True):
             threading.Thread(target=tray_loop, args=(api,), daemon=True).start()
+            threading.Thread(target=TRAY_TEMPS.loop, daemon=True).start()
         if mon and cfg["fullscreen"]:
             time.sleep(0.3)
             api.place(mon)

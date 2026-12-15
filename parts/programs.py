@@ -613,6 +613,104 @@ class GrowthWatch:
         return self.found
 
 
+# --== EFFICIENCY MODE AND PRIORITY ==--
+
+class _Throttle(ctypes.Structure):
+    _fields_ = [("version", ctypes.c_ulong), ("control", ctypes.c_ulong), ("state", ctypes.c_ulong)]
+
+
+class Modes:
+    KINDS = ("eco", "low", "normal")
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.modes = {}
+        self.done = {}
+
+    # -= Turn Windows efficiency mode on or off for one process =-
+    @staticmethod
+    def throttle(pid, on):
+        k32 = ctypes.windll.kernel32
+        k32.OpenProcess.restype = ctypes.c_void_p
+        k32.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = k32.OpenProcess(0x0200, False, pid)
+        if not handle:
+            return False
+        state = _Throttle(1, 1 if on else 0, 1 if on else 0)
+        try:
+            return bool(k32.SetProcessInformation(handle, 4, ctypes.byref(state), ctypes.sizeof(state)))
+        finally:
+            k32.CloseHandle(handle)
+
+    # -= Put one process into a mode =-
+    def apply(self, pid, mode):
+        proc = psutil.Process(pid)
+        if IS_WIN:
+            prio = {"eco": psutil.IDLE_PRIORITY_CLASS, "low": psutil.BELOW_NORMAL_PRIORITY_CLASS}.get(mode, psutil.NORMAL_PRIORITY_CLASS)
+            proc.nice(prio)
+            self.throttle(pid, mode == "eco")
+        else:
+            proc.nice({"eco": 19, "low": 10}.get(mode, 0))
+
+    # -= Set a program's mode from the right-click menu =-
+    def set(self, watch, name, mode):
+        if mode not in self.KINDS or not name:
+            return {"ok": False, "error": "UNKNOWN MODE"}
+        if name.lower() in ProcWatch.PROTECTED or name.startswith("svc:") or name == ProcTable.SELF:
+            return {"ok": False, "error": "WINDOWS NEEDS THIS ONE AS IT IS"}
+        with self.lock:
+            if mode == "normal":
+                self.modes.pop(name, None)
+            else:
+                self.modes[name] = mode
+            self.done.pop(name, None)
+        if watch is None:
+            return {"ok": True, "mode": mode, "count": 0}
+        changed, denied = 0, 0
+        for pid in watch.pids.get(name, []):
+            try:
+                self.apply(pid, mode)
+                changed += 1
+            except psutil.NoSuchProcess:
+                pass
+            except (psutil.AccessDenied, OSError):
+                denied += 1
+        with self.lock:
+            if mode != "normal":
+                self.done[name] = set(watch.pids.get(name, []))
+        log(f"MODE {name} -> {mode.upper()}: {changed} changed, {denied} denied")
+        if not changed:
+            return {"ok": False, "error": "ACCESS DENIED" if denied else "NOT RUNNING"}
+        return {"ok": True, "mode": mode, "count": changed, "denied": denied}
+
+    # -= Put new processes of a moded program into its mode; returns name -> mode =-
+    def keep(self, pids):
+        with self.lock:
+            todo = dict(self.modes)
+        for name, mode in todo.items():
+            seen = self.done.setdefault(name, set())
+            for pid in pids.get(name, []):
+                if pid in seen:
+                    continue
+                seen.add(pid)
+                try:
+                    self.apply(pid, mode)
+                except (psutil.Error, OSError):
+                    pass
+            alive = set(pids.get(name, []))
+            self.done[name] = seen & alive
+        return todo
+
+    # -= Current modes, for demo mode =-
+    def view(self):
+        with self.lock:
+            return dict(self.modes)
+
+
+MODES = Modes()
+
+
 class ProcWatch:
     SKIP = {"system idle process", "system", "registry", "memory compression", ""}
     PROTECTED = {"csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "smss.exe",
@@ -721,7 +819,7 @@ class ProcWatch:
                 "list": [{"name": n, "bytes": b} for n, b in ranked],
                 "all": [{"name": n, "bytes": b, "delta": deltas.get(n, 0), "count": len(self.pids.get(n, []))} for n, b in top_rows(full)],
                 "growers": self.growth.read(cur, now), "growers_mins": self.growth.mins(now),
-                "suspended": frozen, "bloat": bloat.view(cur)}
+                "suspended": frozen, "bloat": bloat.view(cur), "modes": MODES.keep(self.pids)}
 
 
 # --== FROZEN APPS ==--
