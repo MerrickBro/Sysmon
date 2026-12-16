@@ -35,7 +35,7 @@ VIEWS = [
     ("graph-hover", "openDetail('cpu', null); setTimeout(() => { graphHover = 0.62; }, 1500)"),
     ("specs-copy", "openDetail('cpu', null); setTimeout(() => document.querySelector('#d-info') && document.querySelector('#d-info').click(), 1200); setTimeout(() => document.querySelector('#sp-copy') && document.querySelector('#sp-copy').click(), 2400)"),
     ("settings-find", "openSettings(); setTimeout(() => { if (typeof findSettings === 'function') findSettings('temp'); }, 900)"),
-    ("settings-reset", "openSettings(); setTimeout(() => { showTab(6); const i = document.querySelector('[data-key=\"alerts.cpu_temp\"]'); if (i) i.value = 80; const b = document.querySelector('.s-group.on .s-reset'); if (b) b.click(); }, 900)"),
+    ("settings-reset", "openSettings(); setTimeout(() => { showTab(SETTINGS.findIndex((g) => g[0] === 'ALERTS')); const i = document.querySelector('[data-key=\"alerts.cpu_temp\"]'); if (i) i.value = 80; const b = document.querySelector('.s-group.on .s-reset'); if (b) b.click(); }, 900)"),
     ("keys", "if (typeof toggleKeys === 'function') toggleKeys(true)"),
     ("boot", "BOOT"),
     ("boot-tube", "document.querySelector('#boot').classList.add('done'); document.body.classList.add('tube'); setTimeout(() => document.body.classList.add('tube-open'), 60)", 260),
