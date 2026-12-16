@@ -11,8 +11,8 @@ const SLIDERS = [
 ];
 let customValues = null;
 const TAB_ICONS = { PROFILE: "person", DISPLAY: "screen", SPEED: "gauge", MOTION: "wave", PROGRAMS: "window", TEMPERATURES: "thermo", ALERTS: "alert", SOURCES: "plug", LABELS: "tag" };
-const ROW_HEADS = { alert_run: "WHEN AN ALERT FIRES", overlay: "IN-GAME OVERLAY", phone_view: "ON YOUR PHONE" };
-const ROW_NOTES = { alert_discord: "DISCORD ONLY GETS THE ALERT LINE, LIKE GPU THROTTLE // 80°C // GAME", overlay_items: "WORKS IN BORDERLESS AND WINDOWED GAMES. GAMES IN EXCLUSIVE FULLSCREEN DRAW OVER IT. IT NEVER TAKES CLICKS OR FOCUS." };
+const ROW_HEADS = { alert_offline: "EVENTS AND NOTIFICATIONS", alert_run: "WHEN AN ALERT FIRES", overlay: "IN-GAME OVERLAY", phone_view: "ON YOUR PHONE" };
+const ROW_NOTES = { alert_toasts: "PUBLIC IP ASKS 1.1.1.1 EVERY 10 MIN AND NEVER LOGS OR POSTS THE ADDRESS // NEW PROGRAM NEEDS ADMIN", alert_discord: "DISCORD ONLY GETS THE ALERT LINE, LIKE GPU THROTTLE // 80°C // GAME", overlay_items: "WORKS IN BORDERLESS AND WINDOWED GAMES. GAMES IN EXCLUSIVE FULLSCREEN DRAW OVER IT. IT NEVER TAKES CLICKS OR FOCUS." };
 const TICK_ROWS = { overlay_items: [["fps", "FPS"], ["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["ping", "PING"]] };
 const PRIVACY = "NO TRACKING. NO ACCOUNT. ONLINE ONLY FOR UPDATES, YOUR PINGS, PARSEC FRIENDS AND A DISCORD LINK YOU ADD.";
 const SETTINGS = [
@@ -115,7 +115,10 @@ const SETTINGS = [
     ["alerts.ping_loss", "PING LOSS % (0 = OFF)", "num", 0, 100, 1],
     ["show_throttle", "THROTTLING WARNING", "bool"],
     ["show_frozen", "FROZEN APP WARNING", "bool"],
-    ["alert_toasts", "WINDOWS NOTIFICATION ON ALERT (NEEDS TRAY ICON)", "bool"],
+    ["alert_offline", "CONNECTION LOST", "bool"],
+    ["alert_ip", "PUBLIC IP CHANGED", "bool"],
+    ["alert_new_net", "NEW PROGRAM GOES ONLINE", "bool"],
+    ["alert_toasts", "WINDOWS NOTIFICATION (NEEDS TRAY)", "bool"],
     ["alert_run", "RUN A PROGRAM", "program"],
     ["alert_discord", "POST TO DISCORD", "webhook"],
   ]],
@@ -262,7 +265,7 @@ function renderSettings() {
   const groups = SETTINGS.map(([title, rows], i) => `<section class="s-group" data-group="${i}"><h3>&gt; ${title}</h3>${i ? "" : profileHtml()}<div class="s-rows">${rows.map((r) =>
     (ROW_HEADS[r[0]] ? `<h4 class="s-sub">${ROW_HEADS[r[0]]}</h4>` : "")
     + `<label class="s-row" data-row="${r[0]}"><span class="s-k"><span class="s-lab">${r[1]}</span>${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`
-    + (ROW_NOTES[r[0]] ? `<div class="s-note">${ROW_NOTES[r[0]]}</div>` : "")).join("")}</div>${title === "ALERTS" ? exportHtml() : ""}${title === "DISPLAY" ? '<div class="s-phone" id="s-phone"></div>' : ""}<button class="s-reset" data-reset="${i}">[ RESET THIS TAB ]</button></section>`).join("");
+    + (ROW_NOTES[r[0]] ? `<div class="s-note">${ROW_NOTES[r[0]]}</div>` : "")).join("")}</div>${title === "ALERTS" ? exportHtml() : ""}${title === "PROFILE" ? fileHtml() : ""}${title === "DISPLAY" ? '<div class="s-phone" id="s-phone"></div>' : ""}<button class="s-reset" data-reset="${i}">[ RESET THIS TAB ]</button></section>`).join("");
   const find = `<label class="s-find"><span>&gt;</span><input id="s-find" type="text" spellcheck="false" autocomplete="off" placeholder="FIND A SETTING"></label>`;
   $("#s-body").innerHTML = `<nav id="s-tabs">${find}${tabs}<div class="s-privacy">${PRIVACY}</div><span class="hint dim">/ TO FIND // UP / DOWN TO SWITCH</span></nav><div id="s-groups"><div id="s-found"></div>${groups}</div>`;
   resetArm = null;
@@ -291,6 +294,11 @@ function exportHtml() {
   return `<div class="s-export"><h4 class="s-sub">EXPORT</h4><div class="s-row"><span class="s-k"><span class="s-lab">HISTORY AND ALERTS AS CSV</span></span><span class="s-act"><select id="s-export-range">${ranges.map(([v, t]) => `<option value="${v}"${v === "24h" ? " selected" : ""}>${t}</option>`).join("")}</select><button class="s-btn hi" data-export>EXPORT CSV</button></span></div><div class="s-note">SAVES TO YOUR DOWNLOADS FOLDER // OPENS IN EXCEL OR SHEETS</div></div>`;
 }
 
+// -= Settings as a file, to carry a setup to another PC =-
+function fileHtml() {
+  return `<div class="s-export"><h4 class="s-sub">SETTINGS FILE</h4><div class="s-row"><span class="s-k"><span class="s-lab">MOVE YOUR SETUP TO ANOTHER PC</span></span><span class="s-act"><button class="s-btn hi" data-file-out>EXPORT</button><button class="s-btn" data-file-in>IMPORT</button></span></div><div class="s-note">EXPORT SAVES TO DOWNLOADS // PASSWORDS, LINKS AND THIS PC'S HARDWARE PICKS STAY OUT OF THE FILE</div></div>`;
+}
+
 // -= Post to Sysmon with the token =-
 async function sysPost(path, body) {
   try {
@@ -313,6 +321,18 @@ async function onAlertAction(btn) {
     setText($("#s-status"), "SENDING A TEST TO DISCORD...");
     const r = await sysPost("/api/alert-test", { url });
     return setText($("#s-status"), r.ok ? "TEST SENT // CHECK THE CHANNEL" : `DISCORD TEST: ${r.error || "FAILED"}`);
+  }
+  if ("fileOut" in btn.dataset) {
+    const r = await sysPost("/api/export-settings", {});
+    return setText($("#s-status"), r.ok ? `SAVED ${r.count} SETTINGS TO ${String(r.folder || "DOWNLOADS").toUpperCase()}` : `EXPORT: ${r.error || "FAILED"}`);
+  }
+  if ("fileIn" in btn.dataset) {
+    const r = await sysPost("/api/import-settings", {});
+    if (!r.ok) return setText($("#s-status"), r.error === "NOTHING PICKED" ? "NOTHING PICKED" : `IMPORT: ${r.error || "FAILED"}`);
+    await reloadCfg();
+    settingsData = await (await fetch("/api/settings", { cache: "no-store" })).json();
+    renderSettings();
+    return setText($("#s-status"), `IMPORTED ${r.changed.length} CHANGE${r.changed.length === 1 ? "" : "S"}${r.skipped.length ? ` // ${r.skipped.length} LEFT OUT` : ""}${r.restart ? " // RESTART TO FINISH" : ""}`);
   }
   if ("export" in btn.dataset) {
     setText($("#s-status"), "EXPORTING...");
@@ -627,7 +647,7 @@ function onSettingsClick(e) {
   }
   const ph = e.target.closest("[data-phone-code], [data-phone-drop]");
   if (ph) { e.preventDefault(); return phoneAct(ph); }
-  const act = e.target.closest("[data-pick-program], [data-send-test], [data-export]");
+  const act = e.target.closest("[data-pick-program], [data-send-test], [data-export], [data-file-out], [data-file-in]");
   if (act) { e.preventDefault(); return onAlertAction(act); }
   if (e.target.closest("#s-update")) return checkUpdate();
   if (e.target.closest("#s-uninstall")) return askUninstall();

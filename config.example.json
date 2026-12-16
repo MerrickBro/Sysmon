@@ -109,6 +109,9 @@
   "away_min": 10,
   "show_frozen": true,
   "alert_toasts": false,
+  "alert_offline": true,
+  "alert_ip": false,
+  "alert_new_net": false,
   "alert_run": "",
   "alert_discord": ""
 }
