@@ -636,6 +636,7 @@ print("HISTORY SAVE OK")
 from parts import bloat
 seen = bloat.running({"Widgets.exe": 100, "WidgetService.exe": 20, "GameBar.exe": 7, "chrome.exe": 999})
 assert [r["key"] for r in seen] == ["widgets", "gamebar"] and seen[0]["bytes"] == 120 and seen[1]["warn"] and not seen[1]["on"], seen
+assert bloat.BY_KEY["edge"]["exes"] == ["msedge.exe"] and not bloat.BY_KEY["edge"]["on"] and not any("webview" in e for b in bloat.BLOAT for e in b["exes"]), "Edge is listed unticked, and the WebView2 that Sysmon runs in is never on the list"
 assert all(b["what"] and b["url"].startswith("https://") and b["exes"] == [e.lower() for e in b["exes"]] for b in bloat.BLOAT)
 assert not bloat.bye(None, ["nope"], False, demo=True)["ok"]
 done = bloat.bye(None, ["widgets", "gamebar"], True, demo=True)
