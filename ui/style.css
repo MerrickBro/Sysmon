@@ -704,7 +704,7 @@ body:not(.bloom) .gauge g.tips { display: none; }
 .s-tog { width: 110px; color: var(--dim) !important; }
 .s-tog.on { color: var(--ok) !important; border-color: var(--ok) !important; }
 .s-ticks { display: flex; gap: 6px; }
-.s-row[data-row="panels"], .s-row[data-row="alert_toasts"], .s-row[data-row="alert_fan"], .s-row[data-row="about_web"] { grid-column: 1 / -1; }
+.s-row[data-row="panels"], .s-row[data-row="alert_toasts"], .s-row[data-row="alert_fan"] { grid-column: 1 / -1; }
 .s-lay { display: grid; grid-template-columns: 640px 1fr; gap: 50px; margin: 8px 0 22px; }
 .s-map { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; height: 360px; }
 .s-map > i { border-bottom: 2px dashed var(--frame); }
@@ -819,6 +819,37 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-procs .bl-h em { font-style: normal; color: var(--dim); }
 #d-procs .mtag { font-style: normal; font-size: 13px; color: var(--ok); border: 1px solid var(--ok); padding: 0 5px; margin-left: 8px; vertical-align: 2px; }
 #d-procs .mtag-low { color: var(--warn); border-color: var(--warn); }
+
+/* --== RANKINGS ==-- */
+#d-grid[data-layout="ranks"] { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto; align-content: start; }
+#d-grid .rk-card { background: var(--panel); border: 2px solid var(--frame); padding: 22px 26px; display: flex; flex-direction: column; min-width: 0; }
+#d-grid .rk-top { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
+#d-grid .rk-top .k { color: var(--ok); }
+#d-grid .rk-top .n { color: var(--bright); font-size: 26px; overflow: hidden; text-overflow: ellipsis; }
+#d-grid .rk-top .r { margin-left: auto; color: var(--muted); font-size: 18px; }
+#d-grid .rk-big { font-size: 60px; line-height: 1; color: var(--bright); margin: 16px 0 4px; }
+#d-grid .rk-big em { font-style: normal; font-size: 24px; color: var(--muted); margin-left: 14px; }
+#d-grid .rk-none { color: var(--dim); margin: 18px 0; }
+#d-grid .rk-hist { display: flex; align-items: flex-end; gap: 3px; height: 96px; margin: 14px 0 6px; border-bottom: 2px solid var(--line); }
+#d-grid .rk-hist i { flex: 1; background: var(--track); }
+#d-grid .rk-hist i.me { background: var(--ok); box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.6); min-height: 30%; }
+#d-grid .rk-ax, #d-grid .rk-bar small { display: flex; justify-content: space-between; color: var(--dim); font-size: 16px; }
+#d-grid .rk-near { margin-top: 12px; font-size: 18px; }
+#d-grid .rk-near div { display: flex; justify-content: space-between; gap: 20px; padding: 5px 0; border-bottom: 2px dashed var(--line); color: var(--muted); }
+#d-grid .rk-near div.me { color: var(--ok); }
+#d-grid .rk-near b { font-weight: normal; }
+#d-grid .rk-near span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#d-grid .rk-links { display: flex; gap: 12px; margin-top: 14px; }
+#d-grid .rk-links button, #d-grid .rk-foot button { font: inherit; font-size: 16px; color: var(--muted); background: transparent; border: 2px dashed var(--frame); padding: 3px 12px; cursor: pointer; }
+#d-grid .rk-links button:hover, #d-grid .rk-foot button:hover:not(:disabled) { color: var(--bright); border-color: var(--frame-hi); }
+#d-grid .rk-bar { margin-top: 14px; font-size: 18px; color: var(--muted); }
+#d-grid .rk-bar > div { position: relative; height: 14px; margin: 8px 0 4px; background: var(--track); }
+#d-grid .rk-bar > div i { position: absolute; top: -5px; width: 8px; height: 24px; margin-left: -4px; background: var(--ok); box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.6); }
+#d-grid .rk-foot { grid-column: 1 / -1; display: flex; gap: 18px; align-items: center; color: var(--dim); font-size: 18px; }
+#d-grid .rk-foot button { font-size: 18px; border-style: solid; color: var(--text); padding: 6px 16px; }
+#d-grid .rk-foot button:disabled { opacity: 0.4; cursor: default; }
+#d-grid .rk-msg { grid-column: 1 / -1; font-size: 26px; padding: 30px 0; }
+#d-grid .rk-msg small { display: block; font-size: 18px; color: var(--dim); margin-top: 10px; }
 
 /* --== WHAT IS THIS ==-- */
 #what { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 32; width: 1100px; max-height: 900px; overflow-y: auto; display: none; flex-direction: column; gap: 8px;

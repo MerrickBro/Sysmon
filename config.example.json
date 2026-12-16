@@ -98,6 +98,7 @@
   "cores_card": true,
   "panels": ["clock", "fps", "procs", "cpu", "gpu", "ram", "net", "storage"],
   "game_history": true,
+  "rankings": false,
   "batteries": true,
   "fps_switch_s": 2,
   "show_throttle": true,

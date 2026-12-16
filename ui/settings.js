@@ -111,6 +111,7 @@ const SETTINGS = [
     ["game_history", "GAME HISTORY (G)", "bool"],
     ["batteries", "BATTERY LEVELS", "bool"],
     ["about_web", "WEB TEXT IN THE ? CARD", "bool"],
+    ["rankings", "HARDWARE RANKINGS (K)", "bool"],
   ]],
   ["TEMPERATURES", [
     ["temp_warn.cpu", "CPU WARN °C", "num", 30, 110, 1],

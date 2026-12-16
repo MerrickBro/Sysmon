@@ -34,6 +34,7 @@ from parts import bloat
 from parts import startup
 from parts import services
 from parts import about
+from parts import ranks
 from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
@@ -1464,7 +1465,7 @@ LOCAL_KEYS = {"monitor", "port", "obs_url", "obs_password", "parsec_watch", "ale
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "about_web", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "sleep_hidden", "sleep_after_s", "alert_toasts", "alert_offline", "alert_fan", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
+            "hover_card", "hover_ms", "about_web", "rankings", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "sleep_hidden", "sleep_after_s", "alert_toasts", "alert_offline", "alert_fan", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
             "overlay", "overlay_show", "overlay_hotkey", "overlay_corner", "overlay_size", "overlay_items",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
@@ -2187,6 +2188,38 @@ def bloat_post(data):
     return out
 
 
+# -= CPU, GPU and specs rows the rankings read =-
+def ranks_parts():
+    snap, specs = STATE.get("stats") or {}, STATE.get("specs")
+    try:
+        ram = (specs.view() or {}).get("ram") if specs else None
+    except Exception:
+        ram = None
+    return (snap.get("cpu") or {}).get("name") or "", (snap.get("gpu") or {}).get("name") or "", ram
+
+
+# -= The rankings screen, or off =-
+def ranks_view():
+    return ranks.view(*ranks_parts()) if CFG.get("rankings") else {"off": True}
+
+
+# -= Update the list, or open one part on another ranking site =-
+def ranks_post(data):
+    if not CFG.get("rankings"):
+        return {"ok": False, "error": "RANKINGS ARE OFF"}
+    if data.get("act") == "update":
+        return ranks.update()
+    cpu, gpu, _ = ranks_parts()
+    kind = "gpu" if data.get("kind") == "gpu" else "cpu"
+    url = ranks.link(str(data.get("site", "")), kind, gpu if kind == "gpu" else cpu)
+    if not url:
+        return {"ok": False, "error": "NO SUCH SITE"}
+    if STATE.get("procs"):
+        import webbrowser
+        webbrowser.open(url)
+    return {"ok": True, "url": url}
+
+
 WHAT = {}
 
 
@@ -2313,6 +2346,14 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/api/ranks"):
+            body = json.dumps(ranks_view()).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.startswith("/api/readings"):
             body = json.dumps(TALLY.view()).encode()
             self.send_response(200)
@@ -2398,7 +2439,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/sleep", "/api/phone", "/api/what")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/sleep", "/api/phone", "/api/what", "/api/ranks")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -2427,6 +2468,8 @@ class Handler(SimpleHTTPRequestHandler):
                     result = bloat_post(data)
                 elif self.path.startswith("/api/what"):
                     result = what_post(data)
+                elif self.path.startswith("/api/ranks"):
+                    result = ranks_post(data)
                 elif self.path.startswith("/api/mode"):
                     result = MODES.set(STATE.get("procs"), str(data.get("name", "")), str(data.get("mode", "")))
                 elif self.path.startswith("/api/startup"):
