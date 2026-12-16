@@ -135,6 +135,8 @@ const SETTINGS = [
     ["alert_new_net", "NEW PROGRAM GOES ONLINE", "bool"],
     ["alerts.battery_low", "BATTERY LOW % (0 = OFF)", "num", 0, 100, 1],
     ["alert_fan", "A FAN STOPS WHILE THE PC IS HOT (70°C OR MORE)", "bool"],
+    ["health_log", "HEALTH RECORDING (H)", "bool"],
+    ["alert_health", "ALERT WHEN HEALTH DRIFTS", "bool"],
     ["alert_toasts", "WINDOWS NOTIFICATION (NEEDS THE TRAY ICON)", "bool"],
     ["alert_run", "RUN A PROGRAM", "program"],
     ["alert_discord", "POST TO DISCORD", "webhook"],
