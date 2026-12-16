@@ -535,6 +535,7 @@ function openDetail(kind, arg = null) {
   if (onPhone()) return;
   closeSpecs(true);
   detailKind = [kind, arg];
+  if (typeof sysPost === "function") sysPost("/api/look", { kind });
   verAsk = null;
   procsOrder = [];
   procFind = "";
@@ -569,6 +570,7 @@ function keepRange(r) {
 // -= Close detail =-
 function closeDetail() {
   closeSpecs(true);
+  if (detailKind && typeof sysPost === "function") sysPost("/api/look", { kind: null });
   detailKind = null;
   graphHover = null;
   bloatOpen = false;

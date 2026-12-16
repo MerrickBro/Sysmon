@@ -45,6 +45,51 @@ from parts.battery import Batteries
 from parts.phone import Phones, cookie_token, COOKIE
 from parts import overlay as ov
 
+# --== WHO IS WATCHING ==--
+
+WATCH = {"live": 0, "phone": 0, "asked": 0.0, "look": None, "tick": threading.Condition(), "wake": threading.Event()}
+REST_MS = 2000
+SLOW_EVERY = 4
+LOOKS = {"net": "net", "disk": "storage", "gpu": "gpu"}
+
+
+# -= True while a page, a phone, the mini window, the overlay or fan control needs fresh readings =-
+def watched(cfg, now=None):
+    return WATCH["live"] + WATCH["phone"] > 0 or (now or time.time()) - WATCH["asked"] < 10 or bool(cfg.get("overlay")) or bool(FANS.set)
+
+
+# -= A viewer arrived: cut a long rest short =-
+def now_watching(asked=False):
+    if not watched(CFG):
+        WATCH["wake"].set()
+    if asked:
+        WATCH["asked"] = time.time()
+
+
+# -= Panels that are off the main screen and not open in the pop-out, so their readings can come less often =-
+def slow_panels(cfg, now=None):
+    if not cfg.get("rest_hidden", True) or WATCH["phone"] or (now or time.time()) - WATCH["asked"] < 10:
+        return set()
+    return set(LOOKS.values()) - set(cfg.get("panels") or LOOKS.values()) - {LOOKS.get(WATCH["look"])}
+
+
+# -= Hand a new snapshot to everything that shows it =-
+def publish(snap):
+    with STATE["lock"]:
+        STATE["stats"] = snap
+    with WATCH["tick"]:
+        WATCH["tick"].notify_all()
+
+
+# -= Wait for the next reading: the set pace, or a slower one while nothing is watching =-
+def rest(cfg, spent=0.0):
+    delay = max(cfg["refresh_ms"], 250) / 1000
+    if cfg.get("rest_unwatched", True) and not watched(cfg):
+        delay = max(delay, REST_MS / 1000)
+    WATCH["wake"].wait(max(0.05, delay - spent))
+    WATCH["wake"].clear()
+
+
 # --== COLLECTOR ==--
 
 class Collector:
@@ -285,11 +330,13 @@ class Collector:
         cpu_users = self.cpu_users.read(self.table)
         own = {"cpu": next((u["pct"] for u in cpu_users if u["name"] == ProcTable.SELF), 0.0),
                "mem": sum(self.table.rows[p][1] for p in self.table.own if p in self.table.rows)}
-        gpu_users = self.gpu_users.read(self.procs.pid_names()) if gpu else None
+        self.turn = getattr(self, "turn", 0) + 1
+        slow = slow_panels(cfg) if self.turn % SLOW_EVERY else set()
+        gpu_users = self.seldom("gpu", slow, lambda: self.gpu_users.read(self.procs.pid_names())) if gpu else None
         mark("procs")
-        net = {**self.network(), "ping": self.pinger.read(), "users": self.net_users.read(self.procs.pid_names()), "users_status": self.net_users.status}
+        net = {**self.seldom("net", slow, lambda: {**self.network(), "users": self.net_users.read(self.procs.pid_names())}), "ping": self.pinger.read(), "users_status": self.net_users.status}
         mark("net")
-        disks = self.storage()
+        disks = self.seldom("storage", slow, self.storage)
         mark("disks")
         self.lap = lap
 
@@ -406,6 +453,13 @@ class Collector:
             out["more"] = max(0, len(svcs) - 12)
         return out
 
+    # -= A reading for one panel: fresh, or the last one while that panel is out of sight =-
+    def seldom(self, panel, slow, read):
+        kept = self.__dict__.setdefault("kept", {})
+        if panel not in slow or panel not in kept:
+            kept[panel] = read()
+        return kept[panel]
+
     # -= Page file use and committed memory against the commit limit =-
     def swap(self):
         try:
@@ -430,7 +484,6 @@ class Collector:
         threading.Thread(target=IP_WATCH.loop, args=(self.cfg,), daemon=True).start()
         diag = Diag()
         while True:
-            delay = max(self.cfg["refresh_ms"], 250) / 1000
             t0 = time.perf_counter()
             try:
                 snap = self.collect()
@@ -443,8 +496,7 @@ class Collector:
                 snap["self"] = {**(snap.get("self") or {}), "ms": sum(self.recent) / len(self.recent)}
             add_cooling(snap)
             add_app(snap)
-            with STATE["lock"]:
-                STATE["stats"] = snap
+            publish(snap)
             if snap.get("ok"):
                 try:
                     HISTORY.add(snap, self.cfg)
@@ -457,7 +509,7 @@ class Collector:
                     diag.tick(self, snap, ms)
                 except Exception as err:
                     diag.error("HISTORY/DIAG", err)
-            time.sleep(max(0.05, delay - ms / 1000))
+            rest(self.cfg, ms / 1000)
 
 
 # --== DEMO DATA ==--
@@ -539,10 +591,9 @@ class DemoCollector(Collector):
             snap = self.collect()
             add_cooling(snap)
             add_app(snap)
-            with STATE["lock"]:
-                STATE["stats"] = snap
+            publish(snap)
             HISTORY.add(snap, self.cfg)
-            time.sleep(max(self.cfg["refresh_ms"], 250) / 1000)
+            rest(self.cfg)
 
 
 # --== DIAGNOSTICS ==--
@@ -1466,7 +1517,7 @@ LOCAL_KEYS = {"monitor", "port", "obs_url", "obs_password", "parsec_watch", "ale
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "about_web", "rankings", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "sleep_hidden", "sleep_after_s", "alert_toasts", "alert_offline", "alert_fan", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
+            "hover_card", "hover_ms", "about_web", "rankings", "rest_unwatched", "rest_hidden", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "sleep_hidden", "sleep_after_s", "alert_toasts", "alert_offline", "alert_fan", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
             "overlay", "overlay_show", "overlay_hotkey", "overlay_corner", "overlay_size", "overlay_items",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
@@ -2294,6 +2345,7 @@ class Handler(SimpleHTTPRequestHandler):
     # -= Serve stats or files =-
     def do_GET(self):
         if self.path.startswith("/api/stats"):
+            now_watching(asked=True)
             with STATE["lock"]:
                 body = json.dumps(STATE["stats"]).encode()
             self.send_response(200)
@@ -2447,7 +2499,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/sleep", "/api/phone", "/api/what", "/api/ranks")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/sleep", "/api/phone", "/api/what", "/api/ranks", "/api/look")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -2478,6 +2530,9 @@ class Handler(SimpleHTTPRequestHandler):
                     result = what_post(data)
                 elif self.path.startswith("/api/ranks"):
                     result = ranks_post(data)
+                elif self.path.startswith("/api/look"):
+                    WATCH["look"] = str(data.get("kind") or "")[:20] or None
+                    result = {"ok": True}
                 elif self.path.startswith("/api/mode"):
                     result = MODES.set(STATE.get("procs"), str(data.get("name", "")), str(data.get("mode", "")))
                 elif self.path.startswith("/api/startup"):
@@ -2572,6 +2627,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.close_connection = True
         self.connection.settimeout(10)
         sent, fps_at, still_at = None, 0, time.time()
+        who = "live" if type(self) is Handler else "phone"
+        now_watching()
+        WATCH[who] += 1
         try:
             while True:
                 if time.time() - still_at >= 5:
@@ -2589,9 +2647,13 @@ class Handler(SimpleHTTPRequestHandler):
                     fps_at = now
                     self.wfile.write(ws_frame(json.dumps({"fps": fps_view()}).encode()))
                 self.wfile.flush()
-                time.sleep(0.025)
+                with WATCH["tick"]:
+                    if STATE["stats"] is sent:
+                        WATCH["tick"].wait(CFG["fps_ms"] / 1000 if CFG["fps_ms"] < CFG["refresh_ms"] else 1.0)
         except OSError:
             pass
+        finally:
+            WATCH[who] -= 1
 
     # -= Only the Sysmon window's own page may open the live feed =-
     def live_ok(self, origin):

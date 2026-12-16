@@ -87,6 +87,7 @@ jobs:
           python tests/v229.py
           python tests/v234.py
           python tests/v235.py
+          python tests/v237.py
           node tests/panels.js
 
       - name: Stamp version
@@ -119,7 +120,7 @@ jobs:
           Get-ChildItem ui, ui/fonts | Format-Table Name, Length | Out-String | Write-Host
 
       - name: Build
-        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name Sysmon --icon assets\sysmon.ico --add-data "ui;ui" --add-data "ui/version.txt;ui" --add-data "ui/fonts/3270-Regular.ttf;ui/fonts" --add-data "assets;assets" --collect-all webview --hidden-import pystray._win32 monitor.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name Sysmon --icon assets\sysmon.ico --add-data "ui;ui" --add-data "ui/version.txt;ui" --add-data "ui/fonts/3270-Regular.ttf;ui/fonts" --add-data "assets;assets" --collect-all webview --hidden-import pystray._win32 --exclude-module PIL._avif --exclude-module PIL._webp --exclude-module PIL._imagingcms --exclude-module setuptools --exclude-module pkg_resources --exclude-module PyInstaller --exclude-module pefile --exclude-module pydoc_data monitor.py
 
       - name: Fetch PresentMon and LibreHardwareMonitor
         shell: pwsh
