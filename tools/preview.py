@@ -40,7 +40,7 @@ with sync_playwright() as pw:
     for name, w, h in SHOTS:
         page = browser.new_page(viewport={"width": w, "height": h})
         page.on("requestfailed", lambda r: print(f"> REQUEST FAILED {r.url} {r.failure}"))
-        page.goto(f"{URL}?noboot&theme={name.split('-')[0]}")
+        page.goto(f"{URL}?noboot&theme={name.split('-')[0]}", timeout=90000)
         page.wait_for_timeout(8000)
         page.screenshot(path=str(OUT / f"{name}.png"))
         page.close()
@@ -225,10 +225,10 @@ with sync_playwright() as pw:
         raise SystemExit(f"> STARTUP LIST LOOKS WRONG {st}")
     first = next(r[0] for r in st if r[1])
     page.click(f"#d-procs [data-startup-toggle='{first}']")
-    page.wait_for_function(f"!document.querySelector(`#d-procs [data-startup-toggle='{first}']`).classList.contains('on')", timeout=4000)
+    page.wait_for_function(f"!document.querySelector(`#d-procs [data-startup-toggle='{first}']`).classList.contains('on')", timeout=15000, polling=200)
     page.screenshot(path=str(OUT / "startup-open.png"))
     page.click(f"#d-procs [data-startup-toggle='{first}']")
-    page.wait_for_function(f"document.querySelector(`#d-procs [data-startup-toggle='{first}']`).classList.contains('on')", timeout=4000)
+    page.wait_for_function(f"document.querySelector(`#d-procs [data-startup-toggle='{first}']`).classList.contains('on')", timeout=15000, polling=200)
     page.click("#d-procs [data-startup-close]")
     page.wait_for_timeout(300)
     if not page.is_visible("#d-procs .rows"):
