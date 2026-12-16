@@ -325,3 +325,40 @@ assert monitor.sleep_post(True)["ok"] is False, "no window, no sleep"
 assert (Path(monitor.UI_DIR) / "sleep.html").exists() and "<script" not in (Path(monitor.UI_DIR) / "sleep.html").read_text()
 assert monitor.window_seen() is True
 print("SLEEP WHILE HIDDEN OK")
+
+
+# --== CASE FANS OFF ==--
+
+assert FanControl.can_stop("System Fan #2") and FanControl.can_stop("Fan #3") and not FanControl.can_stop("CPU Fan") and not FanControl.can_stop("Pump Fan") and not FanControl.can_stop("GPU Fan 1")
+assert not FanControl.can_stop("Fan #1", cpu_fan="FAN #1") and not FanControl.can_stop("") and not FanControl.can_stop("AIO Pump") and not FanControl.can_stop("CPU OPT")
+off, orders = FanControl(), []
+off.checked = True
+off.send = lambda url, sid, value: orders.append((sid, value)) or True
+ok = {"fan_control": True, "lhm_url": "http://127.0.0.1:1/data.json"}
+assert off.apply("/c/1", 0, ok, {"/c/1"}) == {"ok": True, "pct": 30}, "0 is the floor unless the fan may stop"
+assert off.apply("/c/1", 0, ok, {"/c/1"}, stop=True) == {"ok": True, "pct": 0} and orders[-1] == ("/c/1", 0) and off.apply("/c/1", 10, ok, {"/c/1"}, stop=True)["pct"] == 30
+off.apply("/c/1", 0, ok, {"/c/1"}, stop=True)
+warm = {"lhm": True, "cpu": {"temp": 70}, "gpu": {"temp": 60}}
+assert off.tick(warm, ok) is None and off.tick({**warm, "cpu": {"temp": 76}}, ok) == "hot" and not off.set and orders[-1] == ("/c/1", None), "a stopped fan is handed back at 75"
+off.apply("/c/1", 40, ok, {"/c/1"})
+assert off.tick({**warm, "cpu": {"temp": 80}}, ok) is None, "running fans keep the 85 limit"
+off.release(ok)
+monitor.STATE["demo"], monitor.CFG["fan_control"] = True, True
+monitor.STATE["stats"] = {"fans": [{"ctl": "/demo/control/0", "name": "CPU Fan", "stop": False}, {"ctl": "/demo/control/1", "name": "Fan #2", "stop": True}]}
+assert monitor.fans_post({"act": "set", "id": "/demo/control/0", "pct": 0})["pct"] == 30 and monitor.fans_post({"act": "set", "id": "/demo/control/1", "pct": 0})["pct"] == 0
+assert monitor.fans_post({"act": "set", "id": "/nope", "pct": 0})["ok"] is False
+monitor.FANS.release(monitor.CFG, demo=True)
+monitor.CFG["fan_control"] = False
+seen = monitor.DemoCollector(monitor.CFG).collect()["fans"]
+assert [f["stop"] for f in seen] == [False, True, False, False, False], seen
+watch_cfg = {"alert_fan": True}
+monitor.FAN_SEEN.clear()
+told = []
+class Quiet:
+    def event(self, *a):
+        told.append(a)
+spin = {"cpu": {"temp": 72}, "gpu": {"temp": 40}, "fans": [{"name": "Fan #2", "rpm": 900, "manual": None}]}
+stop = {"cpu": {"temp": 72}, "gpu": {"temp": 40}, "fans": [{"name": "Fan #2", "rpm": 0, "manual": 0}]}
+monitor.fan_watch(spin, watch_cfg, 0, Quiet())
+assert monitor.fan_watch(stop, watch_cfg, 10, Quiet()) == [] and monitor.fan_watch(stop, watch_cfg, 100, Quiet()) == [] and not told, "a fan switched off on purpose is not a stopped-fan alert"
+print("CASE FANS OFF OK")
