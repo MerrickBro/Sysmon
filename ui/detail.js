@@ -672,7 +672,34 @@ function renderParsec(p) {
 }
 
 // -= Releases with their changes; switch only where the build supports it =-
-let verCache = null, verAt = 0, verAsk = null, verLoad = null;
+let verCache = null, verAt = 0, verAsk = null, verLoad = null, verOpen = null;
+const verMore = {};
+
+// -= Open or close one release's longer write-up, fetching each change's text once =-
+function versionOpen(tag) {
+  verOpen = verOpen === tag ? null : tag;
+  const row = (verCache?.list || []).find((r) => r.tag === verOpen);
+  for (const pr of row?.prs || []) {
+    if (verMore[pr]) continue;
+    verMore[pr] = { wait: true };
+    fetch(`/api/versions?pr=${pr}`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({ ok: false, error: "NO LINK" })).then((d) => {
+      if (d.ok) verMore[pr] = d; else { delete verMore[pr]; verMore[`e${pr}`] = d.error || "NO LINK"; }
+      if (detailKind?.[0] === "versions") renderVersions();
+    });
+  }
+  renderVersions();
+}
+
+// -= The opened release's write-ups as lines =-
+function versionMore(r) {
+  if (!(r.prs || []).length) return '<div class="vd dim">NO LONGER NOTES FOR THIS ONE</div>';
+  return r.prs.map((pr) => {
+    const d = verMore[pr];
+    if (!d || d.wait) return `<div class="vd dim">${d ? "LOADING..." : esc(verMore[`e${pr}`] || "LOADING...")}</div>`;
+    const lines = d.lines.length ? d.lines.map(([k, x]) => `<div class="${k === "h" ? "vh" : ""}">${esc(x.toUpperCase())}</div>`).join("") : '<div class="dim">NOTHING MORE WAS WRITTEN</div>';
+    return `<div class="vd">${r.prs.length > 1 ? `<div class="vt">&gt; ${esc(d.title.toUpperCase())}</div>` : ""}${lines}</div>`;
+  }).join("");
+}
 async function renderVersions() {
   const want = detailKind;
   if (!verCache || Date.now() - verAt > 60000) {
@@ -689,9 +716,10 @@ async function renderVersions() {
   const rows = (v.list || []).slice(0, 40).map((r) => {
     const act = r.running ? '<span class="ok">RUNNING</span>' : r.switch ? `<button data-switch="${esc(r.tag)}">${verAsk === r.tag ? "[ SURE? RESTARTS ]" : "[ SWITCH ]"}</button>` : "<span></span>";
     const notes = (r.notes || []).length ? r.notes.map((n) => `<div>${esc(n.toUpperCase())}</div>`).join("") : '<div class="dim">NO NOTES</div>';
-    return `<div class="vr${r.running ? " here" : ""}"><span>${esc(r.tag.toUpperCase())}</span><span>${esc(r.date)}</span><span class="vn">${notes}</span>${act}</div>`;
+    const open = verOpen === r.tag;
+    return `<div class="vr${r.running ? " here" : ""}${open ? " open" : ""}" data-ver="${esc(r.tag)}"><span>${open ? "v" : "&gt;"} ${esc(r.tag.toUpperCase())}</span><span>${esc(r.date)}</span><span class="vn">${notes}${open ? versionMore(r) : ""}</span>${act}</div>`;
   });
-  const foot = v.hold ? `HELD AT ${esc(v.hold.toUpperCase())} // AUTO UPDATE PAUSED UNTIL YOU SWITCH TO THE NEWEST OR UPDATE` : v.exe ? "SWITCH WORKS FOR V2.11.0 AND NEWER, WHICH CAN ALL SWITCH BACK" : "SWITCHING NEEDS THE SYSMON.EXE BUILD";
+  const foot = v.hold ? `HELD AT ${esc(v.hold.toUpperCase())} // AUTO UPDATE PAUSED UNTIL YOU SWITCH TO THE NEWEST OR UPDATE` : v.exe ? "CLICK A VERSION FOR THE FULL NOTES // SWITCH WORKS FOR V2.11.0 AND NEWER, WHICH CAN ALL SWITCH BACK" : "CLICK A VERSION FOR THE FULL NOTES // SWITCHING NEEDS THE SYSMON.EXE BUILD";
   renderTable("versions", VER_HEAD, rows, v.error ? `CAN'T REACH GITHUB // ${esc(v.error)}` : "NO RELEASES", foot);
 }
 const VER_HEAD = `<div class="vr lh"><span>VERSION</span><span>DATE</span><span>CHANGES</span><span></span></div>`;
@@ -1482,7 +1510,7 @@ $("#detail").addEventListener("click", (e) => {
   const rg = e.target.closest("[data-range]");
   if (rg) return cycleRange(rg.dataset.range);
   if (e.target.closest("#d-procs .bl, #d-procs [data-bloat-open], #d-procs [data-startup-open]")) return onDetailProcClick(e);
-  if (e.target.closest("input, label, button, .p-login")) return;
+  if (e.target.closest("input, label, button, .p-login, [data-ver], [data-game], [data-games-days]")) return;
   return e.target.closest("#d-procs") ? onDetailProcClick(e) : closeDetail();
 });
 $("#alert-btn").addEventListener("click", () => openDetail("alerts"));
@@ -1498,8 +1526,10 @@ $("#d-grid").addEventListener("mouseleave", () => hoverAt(null));
 $("#d-grid").addEventListener("click", (e) => {
   const sw = e.target.closest("[data-switch]");
   if (sw) return versionAct(sw.dataset.switch);
-  if (detailKind === "readings" && e.target.closest(".p-foot")) return resetTally();
-  if (detailKind === "games") {
+  const vr = detailKind?.[0] === "versions" && e.target.closest("[data-ver]");
+  if (vr) return versionOpen(vr.dataset.ver);
+  if (detailKind?.[0] === "readings" && e.target.closest(".p-foot")) return resetTally();
+  if (detailKind?.[0] === "games") {
     const tab = e.target.closest("[data-games-days]"), row = e.target.closest("[data-game]");
     if (tab) return gamesGo(Number(tab.dataset.gamesDays));
     if (row) return gamesGo(null, row.dataset.game);
