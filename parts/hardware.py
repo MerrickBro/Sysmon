@@ -23,17 +23,34 @@ from parts.core import APP_DIR, CFG, DATA_DIR, FROZEN, IS_WIN, log, num
 # --== LIBREHARDWAREMONITOR ==--
 
 LHM_SEEN = [0.0]
+LHM_MISS = [0.0, None, False]
+LHM_RETRY_S = 3
 
 
-# -= Fetch LHM tree, noting when it last answered =-
-def fetch_lhm(url):
+# -= Fetch LHM tree, noting when it last answered; with wait_out, a miss is retried in the background so the caller never waits on it twice =-
+def fetch_lhm(url, wait_out=False):
+    if wait_out and LHM_MISS[1] == url and LHM_MISS[0]:
+        if time.time() >= LHM_MISS[0] and not LHM_MISS[2]:
+            LHM_MISS[2] = True
+            threading.Thread(target=lhm_retry, args=(url,), daemon=True).start()
+        return None
     try:
         with urllib.request.urlopen(url, timeout=0.8) as resp:
             tree = json.loads(resp.read().decode("utf-8", "replace"))
         LHM_SEEN[0] = time.time()
+        LHM_MISS[0] = 0.0
         return tree
     except Exception:
+        LHM_MISS[:2] = [time.time() + LHM_RETRY_S, url]
         return None
+
+
+# -= One background try at a sensor program that did not answer =-
+def lhm_retry(url):
+    try:
+        fetch_lhm(url)
+    finally:
+        LHM_MISS[2] = False
 
 
 # -= 0 when Windows trusts the file's signature, else the WinVerifyTrust error code =-

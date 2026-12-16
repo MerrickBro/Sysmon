@@ -62,6 +62,8 @@ const SETTINGS = [
     ["fps_switch_s", "GAMES FIRST: SWITCH AFTER (S)", "num", 0, 30, 1],
     ["parsec_s", "PARSEC CHECK EVERY (S)", "num", 10, 600, 5],
     ["debug_log", "DEBUG LOG (VERBOSE)", "bool"],
+    ["rest_unwatched", "SLOWER READINGS WHILE UNWATCHED", "bool"],
+    ["rest_hidden", "SLOWER READINGS FOR HIDDEN PANELS", "bool"],
     ["memory_trace", "MEMORY TRACE (RESTART)", "bool"],
   ]],
   ["MOTION", [
