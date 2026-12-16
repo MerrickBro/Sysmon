@@ -15,6 +15,7 @@ DROP = re.compile(r"\((r|tm|c)\)|[®™]|@.*$|\b\d+th gen\b|\b\d+-core\b|\b(?:du
 JUNK = re.compile(r"\((r|tm|c)\)|[®™]|@.*$|\b(?:dual|quad|six|eight|twelve|sixteen|\d+)[- ]core\b|\b(cpu|processor)\b", re.I)
 TAGS = {"super", "ti", "xt", "xtx", "max", "pro", "ultra", "laptop", "mobile", "d", "s"}
 RAM_SPEEDS = {"DDR3": (1066, 2400), "DDR4": (2133, 4400), "DDR5": (4800, 8000)}
+BUILD_WEIGHTS = {"cpu": 40, "gpu": 40, "ram": 20}
 RAM_TIERS = ((0.75, "TOP"), (0.5, "HIGH"), (0.25, "MID"), (0, "ENTRY"))
 SITES = {
     "geekbench": ("GEEKBENCH", {"cpu": "https://browser.geekbench.com/search?q={q}", "gpu": "https://browser.geekbench.com/search?k=v6_compute&q={q}"}),
@@ -145,7 +146,7 @@ def ram_place(gb, kind, speed):
     fast = max(0.0, min(1.0, (speed - lo) / (hi - lo))) if hi and speed else None
     both = size if fast is None else (size + fast) / 2
     return {"found": True, "gb": gb, "kind": kind or "", "speed": speed or 0, "size_at": round(size, 3), "speed_at": None if fast is None else round(fast, 3),
-            "lo": lo, "hi": hi, "tier": next(t for cut, t in RAM_TIERS if both >= cut)}
+            "lo": lo, "hi": hi, "score": round(both * 100), "tier": next(t for cut, t in RAM_TIERS if both >= cut)}
 
 
 # -= Installed GB, DDR generation and MT/s from the specs rows =-
@@ -168,9 +169,18 @@ def view(cpu, gpu, ram_rows=None):
         return {**out, "missing": True}
     out.update({"date": data["date"], "source": str(data.get("source", "BLENDER OPEN DATA")).upper(), "cpu": place(data["cpu"], cpu), "gpu": place(data["gpu"], gpu),
                 "sites": [[k, v[0]] for k, v in SITES.items()]})
-    both = [out[k]["slower"] for k in ("cpu", "gpu") if out[k]["found"]]
-    out["build"] = round(sum(both) / 2) if len(both) == 2 else None
+    out.update(build(out))
     return out
+
+
+# -= One rating for the whole PC out of 100: CPU and GPU by rank, RAM by its size and speed =-
+def build(out):
+    if not (out["cpu"]["found"] and out["gpu"]["found"]):
+        return {"build": None, "parts": []}
+    parts = [["CPU", out["cpu"]["slower"], BUILD_WEIGHTS["cpu"]], ["GPU", out["gpu"]["slower"], BUILD_WEIGHTS["gpu"]]]
+    if out["ram"]["found"]:
+        parts.append(["RAM", out["ram"]["score"], BUILD_WEIGHTS["ram"]])
+    return {"build": round(sum(p[1] * p[2] for p in parts) / sum(p[2] for p in parts)), "parts": parts}
 
 
 # -= Address of one part on another ranking site =-
