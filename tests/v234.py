@@ -50,6 +50,7 @@ rows = {10: ("svc:sysmain", 96 * 2**20), 11: ("svc:other", 40 * 2**20), 12: ("sv
 services.CFG["svc_kept"] = {}
 assert monitor.DEFAULT_CONFIG["svc_kept"] == {} and "svc_kept" not in monitor.EDITABLE, "undo records are never a setting"
 assert not {n.lower() for e in services.EXTRA for n in e["names"]} & monitor.ServiceMap.CRITICAL, "nothing Windows needs is on the list"
+assert services.BY_KEY["delltech"]["names"] == ["DellTechHub"] and not services.BY_KEY["delltech"]["on"] and not services.BY_KEY["dellsupport"]["on"], "maker services are listed and unticked"
 assert all(e["what"] == e["what"].upper() and e["names"] for e in services.EXTRA) and len(services.BY_KEY) == len(services.EXTRA)
 view = services.view(rows)
 got = {r["key"]: r for r in view["running"]}

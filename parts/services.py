@@ -21,6 +21,10 @@ EXTRA = [
     {"key": "remotereg", "label": "REMOTE REGISTRY", "names": ["RemoteRegistry"], "what": "LETS OTHER PCS EDIT THE REGISTRY", "on": True},
     {"key": "wmp", "label": "MEDIA PLAYER SHARING", "names": ["WMPNetworkSvc"], "what": "SHARES MUSIC OVER THE NETWORK", "on": True},
     {"key": "search", "label": "WINDOWS SEARCH", "names": ["WSearch"], "what": "INDEXES FILES", "on": False, "note": "START MENU SEARCH GETS SLOWER"},
+    {"key": "delltech", "label": "DELL TECHHUB", "names": ["DellTechHub"], "what": "BACKGROUND HELPER FOR DELL'S APPS", "on": False,
+     "term": "Dell Core Services", "note": "DELL UPDATES AND MYDELL USE IT"},
+    {"key": "dellsupport", "label": "DELL SUPPORTASSIST", "names": ["SupportAssistAgent", "Dell SupportAssist Remediation", "DellClientManagementService", "DDVDataCollector", "DDVRulesProcessor", "DDVCollectorSvcApi"],
+     "what": "DELL'S CHECKUPS AND DATA COLLECTION", "on": False, "term": "Dell SupportAssist", "note": "DELL SUPPORT TOOLS STOP WORKING"},
     {"key": "spooler", "label": "PRINT SPOOLER", "names": ["Spooler"], "what": "QUEUES PRINT JOBS", "on": False, "note": "NEEDED TO PRINT"},
 ]
 BY_KEY = {e["key"]: e for e in EXTRA}
