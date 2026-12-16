@@ -823,6 +823,12 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-range .rg.on { color: var(--ok); }
 #d-grid[data-layout="log"] { display: flex; flex-direction: column; gap: 0; background: var(--panel); border: 2px solid var(--frame); padding: 16px 26px; overflow: hidden; font-size: 22px; }
 #d-grid .lr { display: grid; grid-template-columns: 300px 1fr 200px 160px 1fr; gap: 18px; padding: 9px 0; border-bottom: 1px dashed var(--frame); color: var(--muted); }
+#d-grid .tl { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr 1fr; gap: 18px; padding: 9px 0; border-bottom: 1px dashed var(--frame); color: var(--bright); }
+#d-grid .tl span { text-align: right; }
+#d-grid .tl span:first-child { text-align: left; color: var(--text); }
+#d-grid .tl.lh { color: var(--dim); font-size: 18px; border-bottom: 2px solid var(--frame); }
+#d-grid .tl.lh span:first-child { color: var(--dim); }
+#d-grid[data-layout="six"]:has(.d-card.cores) { grid-template-rows: 1fr 1fr 0.55fr; }
 #d-grid .lr.lh { color: var(--dim); font-size: 18px; border-bottom: 2px solid var(--frame); }
 #d-grid .lr.live { color: var(--hot); }
 #d-grid .lr span:nth-child(2) { color: var(--bright); }

@@ -28,6 +28,7 @@ const DETAIL = {
       { k: "CLOCK", key: "cpu.clock", fmt: (v) => `${fix(v)} MHz`, c: "--ok" },
       { k: "POWER", key: "cpu.power", fmt: (v) => `${fix(v, 1)} W`, c: "--up" },
       { k: "COOLING", key: "cpu.cool", fmt: coolFmt, c: "--hot", span: 2, idle: false, now: s.cpu?.cool != null ? coolFmt(s.cpu.cool) : "IDLE", mm: coolNote(s.cooling?.cpu) },
+      ...coresCard(s.cpu || {}),
     ],
   }),
   gpu: (s) => ({
@@ -74,6 +75,7 @@ const DETAIL = {
   obs: (s) => obsSpec(s.obs || {}),
   fps: (s) => fpsSpec(s),
   alerts: () => ({ title: "> ALERT LOG", sensors: null, log: true, cards: [] }),
+  readings: () => ({ title: "> ALL READINGS :: LOWEST, AVERAGE, HIGHEST", sensors: null, log: true, custom: renderTally, cards: [] }),
   versions: () => ({ title: "> VERSIONS", sensors: null, log: true, custom: renderVersions, cards: [] }),
   parsec: (s) => ({ title: `> PARSEC${s.parsec?.up?.length ? ` :: ${s.parsec.up.map((u) => u.user.toUpperCase()).join(", ")} ON` : ""}`, sensors: null, log: true, custom: () => renderParsec(s.parsec || {}), cards: [] }),
 };
@@ -120,8 +122,115 @@ function fpsOrder(names) {
   return fpsSlots;
 }
 
+// -= Load per thread, with a temperature per core where the CPU reports one =-
+function coresCard(c) {
+  const t = c.threads || [], temps = c.core_temps || [];
+  if (cfg.cores_card === false || t.length < 2) return [];
+  const per = temps.length ? Math.max(1, Math.round(t.length / temps.length)) : 0;
+  const busy = t.indexOf(Math.max(...t)), hot = temps.indexOf(Math.max(...temps));
+  return [{ k: "CORES", wide: true, cls: "cores", draw: (ctx, cv) => drawCores(ctx, cv, t, temps, per),
+    now: temps.length ? `HOTTEST ${fix(temps[hot])}°C // CORE ${hot + 1}` : `BUSIEST ${fix(t[busy])}% // THREAD ${busy + 1}`,
+    mm: temps.length ? "LOAD PER THREAD // TEMPERATURE PER CORE" : "LOAD PER THREAD // THIS CPU REPORTS ONE TEMPERATURE, NOT ONE PER CORE" }];
+}
+
+// -= One cell per thread: a bar for load, its number and its core's temperature =-
+function drawCores(ctx, cv, t, temps, per) {
+  const w = cv.width, h = cv.height, rows = t.length > 16 ? 2 : 1, cols = Math.ceil(t.length / rows), gap = 8;
+  const cw = (w - gap * (cols - 1)) / cols, ch = (h - gap * (rows - 1)) / rows, px = Math.max(12, Math.min(18, Math.floor(cw / 5.2)));
+  ctx.font = canvasFont(px);
+  ctx.textBaseline = "top";
+  t.forEach((v, i) => {
+    const x = (i % cols) * (cw + gap), y = Math.floor(i / cols) * (ch + gap), temp = per ? temps[Math.floor(i / per)] : null;
+    const top = y + px + 10, bh = Math.max(4, ch - px - 14), fill = Math.max(2, (Math.min(100, v) / 100) * bh);
+    ctx.fillStyle = color("--field");
+    ctx.fillRect(x, top, cw, bh);
+    ctx.fillStyle = color(v >= 90 ? "--hot" : v >= 70 ? "--warn" : "--text");
+    ctx.globalAlpha = 0.8;
+    ctx.fillRect(x, top + bh - fill, cw, fill);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = color("--frame");
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, top + 0.5, cw - 1, bh - 1);
+    ctx.textAlign = "left";
+    ctx.fillStyle = color("--muted");
+    ctx.fillText(`${fix(v)}%`, x + 2, y + 2);
+    if (temp != null) {
+      ctx.textAlign = "right";
+      ctx.fillStyle = color(temp >= (cfg.temp_hot?.cpu ?? 85) ? "--hot" : temp >= (cfg.temp_warn?.cpu ?? 70) ? "--warn" : "--bright");
+      ctx.fillText(`${fix(temp)}°`, x + cw - 2, y + 2);
+    }
+  });
+}
+
+// -= Lowest, average and highest of every reading since the last reset =-
+let tallyData = null, tallyAt = 0;
+const TALLY_UNITS = [[/\.(temp|hot)$/, (v) => `${fix(v)}°C`], [/\.(load|fan|enc|dec|act)$/, (v) => `${fix(v)}%`], [/\.(clock|mem)$/, (v) => `${fix(v)} MHZ`], [/\.power$/, (v) => `${fix(v, 1)} W`],
+  [/\.cool$/, (v) => `${fix(v, 2)}°C/W`], [/^net\.|\.(read|write)$/, (v) => rate(v).join(" ").toUpperCase()], [/^ram\.(used|swap|commit)$|\.used$/, (v) => gb(v)], [/^fps/, (v) => `${fix(v)} FPS`], [/^ping\./, (v) => `${fix(v)} MS`],
+  [/^obs\.kbps$/, (v) => `${fix(v)} KBPS`], [/^obs\.frame$/, (v) => `${fix(v, 1)} MS`], [/^obs\.cpu$/, (v) => `${fix(v, 1)}%`]];
+const TALLY_NAMES = { "gpu.hot": "GPU HOT SPOT", "gpu.mem": "GPU MEMORY CLOCK", "gpu.enc": "GPU ENCODER", "gpu.dec": "GPU DECODER", "cpu.cool": "CPU COOLING", "gpu.cool": "GPU COOLING", "ram.swap": "PAGE FILE", "ram.commit": "COMMITTED", fps: "FPS" };
+const tallyName = (k) => TALLY_NAMES[k] || (k.startsWith("fpsapp.") ? `FPS ${prog(k.slice(7))}` : k.replace(/\./g, " ").toUpperCase());
+async function renderTally() {
+  const want = detailKind;
+  if (Date.now() - tallyAt > 900) {
+    tallyAt = Date.now();
+    try { tallyData = await (await fetch("/api/readings", { cache: "no-store" })).json(); } catch {}
+    if (detailKind !== want) return;
+  }
+  const d = tallyData || { rows: [], since: Date.now() / 1000 };
+  const rows = d.rows.map((r) => {
+    const f = (TALLY_UNITS.find(([re]) => re.test(r.key)) || [0, (v) => fix(v, 1)])[1];
+    return `<div class="tl"><span>${esc(tallyName(r.key))}</span><span>${r.now == null ? "-" : f(r.now)}</span><span>${f(r.min)}</span><span>${f(r.avg)}</span><span>${f(r.max)}</span></div>`;
+  });
+  const mins = Math.max(0, Math.round((Date.now() / 1000 - d.since) / 60));
+  const since = new Date(d.since * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toUpperCase();
+  const head = `<div class="tl lh"><span>READING</span><span>NOW</span><span>LOWEST</span><span>AVERAGE</span><span>HIGHEST</span></div>`;
+  renderTable("readings", head, rows, "NO READINGS YET", `COUNTED SINCE ${since} (${mins < 60 ? `${mins} MIN` : `${Math.floor(mins / 60)} H ${mins % 60} MIN`}) // PRESS X OR CLICK HERE TO START AGAIN`);
+}
+
+// -= Start the count again =-
+async function resetTally() {
+  await sysPost("/api/readings", {});
+  tallyAt = 0;
+  renderTally();
+  toast("READINGS RESET", "COUNTING FROM NOW");
+}
+
+// -= Frame times of the followed app, asked for only while the FPS pop-out is open =-
+let frameTrace = null, frameAt = 0;
+async function loadFrames() {
+  if (Date.now() - frameAt < 400) return;
+  frameAt = Date.now();
+  try { frameTrace = await (await fetch("/api/frames", { cache: "no-store" })).json(); } catch { frameTrace = null; }
+}
+
+// -= Frame time line with each hitch marked =-
+function drawFrames(ctx, cv) {
+  const tr = frameTrace, w = cv.width, h = cv.height;
+  grid(ctx, w, h, 24);
+  if (!tr?.cols?.length) return;
+  const top = Math.max(20, tr.worst * 1.2), n = tr.cols.length, fmt = (v) => `${fix(v, v < 10 ? 1 : 0)} MS`;
+  series(ctx, w, h, tr.cols, top, color("--text"), tint("--glow-rgb", 0.06), n, 2);
+  axis(ctx, w, h, top, fmt);
+  const hot = color("--hot");
+  let lastX = -999, low = false;
+  for (const s of tr.stutters) {
+    const x = w - (s.ago / 60) * w;
+    low = Math.abs(x - lastX) < 90 && !low;
+    lastX = x;
+    ctx.save();
+    ctx.globalAlpha = 0.14;
+    ctx.fillStyle = hot;
+    ctx.fillRect(x - 7, 0, 14, h);
+    ctx.restore();
+    tagBox(ctx, w, x, h - 3 - (s.ms / top) * (h - 8) + (low ? 30 : 0), fmt(s.ms), hot, 16, false);
+  }
+}
+
 function fpsSpec(s) {
   const f = s.fps || {}, live = f.apps || [];
+  const traced = cfg.frame_time !== false && !onPhone();
+  if (traced) loadFrames();
+  const tr = traced && f.app && frameTrace?.app === f.app && frameTrace.secs >= 3 ? frameTrace : null;
   const keys = new Set(live.filter((a) => a.fps >= 1).map((a) => `fpsapp.${a.name}`));
   for (const k of Object.keys(long)) if (k.startsWith("fpsapp.")) keys.add(k);
   if (histData?.range === detailRange) for (const k of Object.keys(histData.series)) if (k.startsWith("fpsapp.") && histData.series[k].some((v) => v != null)) keys.add(k);
@@ -143,8 +252,19 @@ function fpsSpec(s) {
       empty: { missing: "PRESENTMON NOT FOUND", admin: "RUN SYSMON AS ADMIN FOR FPS", error: "PRESENTMON FAILED" }[f.status] || "NO APPS DRAWING FRAMES",
       info: live.map((a) => [prog(a.name), `${fix(a.fps)} FPS`, a.name === f.app ? "ok" : ""]),
     },
-    cards: apps.map((name) => ({ k: prog(name), key: `fpsapp.${name}`, fmt, c: fpsTint[name], mm: stats(`fpsapp.${name}`), now: now[name] != null ? fmt(now[name]) : "IDLE", idle: true })),
+    cards: traceCards(apps.map((name) => ({ name, k: prog(name), key: `fpsapp.${name}`, fmt, c: fpsTint[name], mm: stats(`fpsapp.${name}`), now: now[name] != null ? fmt(now[name]) : "IDLE", idle: true })), tr),
   };
+}
+
+// -= Put the followed app first and wide, with its frame time card under it =-
+function traceCards(cards, tr) {
+  const mine = tr && cards.find((c) => c.name === tr.app);
+  if (!mine) return cards;
+  const n = tr.stutters.length, rest = cards.filter((c) => c !== mine);
+  mine.span = 2;
+  mine.mm = `AVG ${fix(tr.avg)} // 1% LOW ${fix(tr.low1)} // 0.1% LOW ${fix(tr.low01)} // ${n ? `${n} STUTTER${n === 1 ? "" : "S"}` : "NO STUTTERS"} IN THE LAST MINUTE`;
+  const ft = { k: "FRAME TIME", span: 2, draw: drawFrames, now: `${fix(tr.now, 1)} MS`, mm: `EACH FRAME, LAST MINUTE // SPIKES ARE THE HITCHES YOU FEEL // WORST ${fix(tr.worst)} MS` };
+  return [mine, ...rest.slice(0, 1), ft, ...rest.slice(1, 4)];
 }
 
 // -= OBS view: lag graphs and session totals =-
@@ -732,10 +852,12 @@ async function renderDetail() {
   box.dataset.layout = spec.layout || "";
   if (box._html) { box.innerHTML = ""; box._html = ""; }
   renderDetailProcs(spec.procs);
-  if (box.children.length !== spec.cards.length) {
+  const sig = spec.cards.map((c) => `${c.span || 1}${c.wide ? "w" : ""}`).join("");
+  if (box.children.length !== spec.cards.length || box._sig !== sig) {
+    box._sig = sig;
     dropCanvases(box);
     drawInAt = performance.now();
-    box.innerHTML = spec.cards.map((c) => `<div class="d-card${c.wide ? " wide" : ""}${c.span === 2 ? " span2" : ""}${c.wrap ? " wrap" : ""}"><div class="d-top"><span class="k"></span><span class="d-mm"></span><span class="d-now"></span></div><div class="bar d-meter"><i></i></div><div class="graph-wrap"><canvas></canvas></div><div class="d-legend"></div></div>`).join("");
+    box.innerHTML = spec.cards.map((c) => `<div class="d-card${c.wide ? " wide" : ""}${c.span === 2 ? " span2" : ""}${c.wrap ? " wrap" : ""}${c.cls ? ` ${c.cls}` : ""}"><div class="d-top"><span class="k"></span><span class="d-mm"></span><span class="d-now"></span></div><div class="bar d-meter"><i></i></div><div class="graph-wrap"><canvas></canvas></div><div class="d-legend"></div></div>`).join("");
   }
   spec.cards.forEach((card, i) => {
     const el = box.children[i];
@@ -793,6 +915,7 @@ function drawDetailCards() {
     const cv = $("canvas", box.children[i]), ctx = fitCanvas(cv);
     ctx.clearRect(0, 0, cv.width, cv.height);
     if (card.map) return paintMap(ctx, cv);
+    if (card.draw) return card.draw(ctx, cv);
     grid(ctx, cv.width, cv.height, 24);
     const [raw, span] = card.key ? srcOf(card.key) : [[], 2];
     const data = card.idle ? idleZero(raw) : raw;
@@ -1309,6 +1432,7 @@ $("#d-grid").addEventListener("mouseleave", () => hoverAt(null));
 $("#d-grid").addEventListener("click", (e) => {
   const sw = e.target.closest("[data-switch]");
   if (sw) return versionAct(sw.dataset.switch);
+  if (detailKind === "readings" && e.target.closest(".p-foot")) return resetTally();
   const b = e.target.closest("[data-act]");
   if (b) parsecAct(b.dataset.act);
 });

@@ -99,6 +99,8 @@ const SETTINGS = [
     ["graph_scale", "USED / TOTAL GRAPHS", "choice", [["full", "0 TO MAX"], ["zoom", "ZOOMED RANGE"]]],
     ["detail_range", "POPOUT GRAPH RANGE", "choice", [["1m", "1 MIN"], ["10m", "10 MIN"], ["30m", "30 MIN"], ["1h", "1 H"], ["6h", "6 H"], ["12h", "12 H"], ["24h", "24 H"], ["7d", "7 DAYS"]]],
     ["show_specs", "SPECS BUTTON IN POP-OUTS", "bool"],
+    ["frame_time", "FRAME TIME GRAPH IN FPS POP-OUT", "bool"],
+    ["cores_card", "CORES CARD IN CPU POP-OUT", "bool"],
   ]],
   ["TEMPERATURES", [
     ["temp_warn.cpu", "CPU WARN °C", "num", 30, 110, 1],

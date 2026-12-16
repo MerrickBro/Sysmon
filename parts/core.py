@@ -132,6 +132,8 @@ DEFAULT_CONFIG = {
     "graph_scale": "full",
     "parsec_s": 30,
     "fps_source": "games",
+    "frame_time": True,
+    "cores_card": True,
     "fps_switch_s": 2,
     "show_throttle": True,
     "show_specs": True,
