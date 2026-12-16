@@ -177,7 +177,11 @@ with sync_playwright() as pw:
         raise SystemExit("> ESC DID NOT CLOSE ONLY THE ? CARD")
     print("> CHECK THE ? CARD SHOWS FACTS, COST AND WEB TEXT, AND ESC CLOSES ONLY THE CARD")
     page.click("#d-procs [data-bloat-go]")
-    page.wait_for_timeout(1800)
+    try:
+        page.wait_for_function("!lastProcSpec.bloat.running.some((x) => ['widgets', 'gamebar'].includes(x.key))", timeout=15000, polling=200)
+    except Exception:
+        pass
+    page.wait_for_timeout(600)
     if bloat_left := page.evaluate("lastProcSpec.bloat.running.map((x) => x.key).filter((k) => ['widgets', 'gamebar'].includes(k))"):
         raise SystemExit(f"> BYE BYE LEFT {bloat_left} RUNNING")
     page.click("#d-procs .ph [data-bloat-open]")
