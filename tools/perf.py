@@ -19,17 +19,22 @@ URL = f"http://127.0.0.1:{PORT}"
 PHASE_S = float(os.environ.get("PERF_SECONDS", "30"))
 
 
-# -= CPU seconds and memory of a process and everything it started =-
+# -= CPU seconds per process and total memory of a process and everything it started =-
 def usage(root):
-    cpu, mem = 0.0, 0
+    cpu, mem = {}, 0
     for p in [root] + root.children(recursive=True):
         try:
             t = p.cpu_times()
-            cpu += t.user + t.system
+            cpu[p.pid] = t.user + t.system
             mem += getattr(p.memory_full_info(), "uss", 0) or p.memory_info().rss
         except psutil.Error:
             continue
     return cpu, mem / 2**20
+
+
+# -= CPU seconds spent between two looks, by the processes alive at both =-
+def spent(a, b):
+    return sum(b[pid] - a[pid] for pid in a if pid in b)
 
 
 # -= Milliseconds until the backend answers with a good snapshot =-
@@ -90,10 +95,10 @@ def measure(src):
         c0, _ = usage(root)
         time.sleep(PHASE_S)
         c1, mem = usage(root)
-        out["alone_cpu"] = round((c1 - c0) / PHASE_S * 100, 2)
+        out["alone_cpu"] = round(spent(c0, c1) / PHASE_S * 100, 2)
         frames = watch(PHASE_S)
         c2, _ = usage(root)
-        out.update({"watched_cpu": round((c2 - c1) / PHASE_S * 100, 2), "frames": frames, "mem_mb": round(mem, 1)})
+        out.update({"watched_cpu": round(spent(c1, c2) / PHASE_S * 100, 2), "frames": frames, "mem_mb": round(mem, 1)})
         with urllib.request.urlopen(f"{URL}/api/stats", timeout=5) as res:
             out["snap_ms"] = round((json.loads(res.read()).get("self") or {}).get("ms") or 0, 1)
         return out

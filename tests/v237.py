@@ -79,7 +79,32 @@ first = time.perf_counter() - began
 began = time.perf_counter()
 assert all(hardware.fetch_lhm("http://127.0.0.1:9/data.json", wait_out=True) is None for _ in range(50)) and time.perf_counter() - began < 0.05, "a miss is not retried at once"
 hardware.LHM_MISS[0] = time.time() - 1
-assert hardware.fetch_lhm("http://127.0.0.1:9/data.json", wait_out=True) is None and hardware.LHM_MISS[0] > time.time() + 2, "it is retried after the wait"
+began = time.perf_counter()
+assert hardware.fetch_lhm("http://127.0.0.1:9/data.json", wait_out=True) is None and time.perf_counter() - began < 0.05, "the retry runs in the background"
+for _ in range(50):
+    if not hardware.LHM_MISS[2] and hardware.LHM_MISS[0] > time.time() + 1:
+        break
+    time.sleep(0.1)
+assert not hardware.LHM_MISS[2] and hardware.LHM_MISS[0] > time.time() + 1, "a failed retry sets the next wait"
+import http.server
+class Fake(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"Children": []}')
+    def log_message(self, *a):
+        pass
+web = http.server.HTTPServer(("127.0.0.1", 0), Fake)
+threading.Thread(target=web.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{web.server_port}/data.json"
+hardware.LHM_MISS[:] = [time.time() - 1, url, False]
+assert hardware.fetch_lhm(url, wait_out=True) is None
+for _ in range(50):
+    if not hardware.LHM_MISS[0]:
+        break
+    time.sleep(0.1)
+assert hardware.fetch_lhm(url, wait_out=True) == {"Children": []}, "readings come back once the sensor program answers"
+web.shutdown()
 print(f"SENSOR WAIT OK, ONE MISS TOOK {first * 1000:.0f} MS")
 
 
