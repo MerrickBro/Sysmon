@@ -86,6 +86,7 @@ jobs:
         run: |
           python tests/v229.py
           python tests/v234.py
+          python tests/v235.py
           node tests/panels.js
 
       - name: Stamp version

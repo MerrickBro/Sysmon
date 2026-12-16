@@ -102,6 +102,7 @@ const DETAIL = {
   alerts: () => ({ title: "> ALERT LOG", sensors: null, log: true, cards: [] }),
   games: () => ({ title: "> GAMES", sensors: null, log: true, custom: renderGames, cards: [] }),
   readings: () => ({ title: "> ALL READINGS :: LOWEST, AVERAGE, HIGHEST", sensors: null, log: true, custom: renderTally, cards: [] }),
+  ranks: () => ({ title: "> RANKINGS", sensors: null, log: true, custom: renderRanks, cards: [] }),
   versions: () => ({ title: "> VERSIONS", sensors: null, log: true, custom: renderVersions, cards: [] }),
   parsec: (s) => ({ title: `> PARSEC${s.parsec?.up?.length ? ` :: ${s.parsec.up.map((u) => u.user.toUpperCase()).join(", ")} ON` : ""}`, sensors: null, log: true, custom: () => renderParsec(s.parsec || {}), cards: [] }),
 };
@@ -188,6 +189,67 @@ function drawCores(ctx, cv, t, temps, per) {
       ctx.fillText(`${fix(temp)}°`, x + cw - 2, y + 2);
     }
   });
+}
+
+// --== RANKINGS ==--
+let ranksData = null, ranksAt = 0, ranksBusy = false;
+
+// -= Bars of the spread with this part's bar lit =-
+const ranksHist = (hist, at) => `<div class="rk-hist">${hist.map((v, i) => `<i${i === at ? ` class="me"` : ""} style="height:${Math.max(3, Math.round(v * 100))}%"></i>`).join("")}</div>`;
+
+// -= One CPU or GPU card =-
+function ranksCard(kind, p, sites) {
+  const head = `<div class="rk-top"><span class="k">&gt; ${kind.toUpperCase()}</span><span class="n">${esc((p.name || "-").toUpperCase())}</span>${p.found ? `<span class="r">#${p.rank.toLocaleString("en-US")} OF ${p.of.toLocaleString("en-US")}</span>` : ""}</div>`;
+  const links = `<div class="rk-links">${sites.map(([k, t]) => `<button data-rank-site="${k}" data-rank-kind="${kind}">${t}</button>`).join("")}</div>`;
+  if (!p.found) return `<div class="rk-card">${head}<div class="rk-none">NOT IN THE LIST</div>${links}</div>`;
+  return `<div class="rk-card">${head}<div class="rk-big">${p.slower}%<em>OF ${kind.toUpperCase()}S ARE SLOWER</em></div>${ranksHist(p.hist, p.at)}`
+    + `<div class="rk-ax"><span>SLOWEST</span><span>MEDIAN SCORE ${p.score.toLocaleString("en-US")} // ${p.runs.toLocaleString("en-US")} RUNS</span><span>FASTEST</span></div>`
+    + `<div class="rk-near">${p.near.map((n) => `<div${n.me ? ` class="me"` : ""}><span>#${n.rank} ${esc(n.name.toUpperCase())}</span><b>${n.score.toLocaleString("en-US")}</b></div>`).join("")}</div>${links}</div>`;
+}
+
+// -= A track with a marker, for the RAM and build cards =-
+const ranksBar = (label, at, lo, hi) => `<div class="rk-bar"><span>${label}</span><div><i style="left:${Math.round(at * 100)}%"></i></div><small><span>${lo}</span><span>${hi}</span></small></div>`;
+
+// -= The rankings screen: CPU and GPU against the list, RAM on fixed scales, and the build =-
+async function renderRanks() {
+  const want = detailKind, box = $("#d-grid");
+  if (!ranksData || Date.now() - ranksAt > 5000) {
+    ranksAt = Date.now();
+    try { ranksData = await (await fetch("/api/ranks", { cache: "no-store" })).json(); } catch {}
+    if (detailKind !== want) return;
+  }
+  const d = ranksData || {};
+  let html = `<div class="rk-msg dim">READING...</div>`;
+  if (d.off) html = `<div class="rk-msg">RANKINGS ARE OFF<small>TURN THEM ON IN SETTINGS &gt; PROGRAMS &gt; HARDWARE RANKINGS</small></div>`;
+  else if (ranksData) {
+    const m = d.ram || {}, sites = d.sites || [];
+    const ram = !m.found ? `<div class="rk-card"><div class="rk-top"><span class="k">&gt; RAM</span></div><div class="rk-none">NOT READ YET</div></div>`
+      : `<div class="rk-card"><div class="rk-top"><span class="k">&gt; RAM</span><span class="n">${m.gb} GB${m.kind ? ` ${m.kind}` : ""}${m.speed ? `-${m.speed}` : ""}</span><span class="r">SCORED ON SIZE AND SPEED</span></div>`
+        + `<div class="rk-big">${m.tier}</div>${ranksBar("SIZE", m.size_at, "4 GB", "128 GB")}${m.speed_at == null ? "" : ranksBar(`SPEED FOR ${m.kind}`, m.speed_at, m.lo, m.hi)}</div>`;
+    const build = `<div class="rk-card"><div class="rk-top"><span class="k">&gt; BUILD</span><span class="r">CPU AND GPU RANKS COMBINED</span></div>`
+      + (d.build == null ? `<div class="rk-none">NEEDS BOTH THE CPU AND THE GPU IN THE LIST</div>` : `<div class="rk-big">${d.build}%<em>OF BUILDS ARE SLOWER</em></div>${ranksBar("", d.build / 100, "SLOWEST", "FASTEST")}`) + `</div>`;
+    html = (d.missing ? `<div class="rk-card"><div class="rk-none">NO LIST YET // PRESS UPDATE LIST</div></div><div class="rk-card"></div>` : ranksCard("cpu", d.cpu, sites) + ranksCard("gpu", d.gpu, sites)) + ram + build
+      + `<div class="rk-foot"><button data-rank-update${ranksBusy ? " disabled" : ""}>[ UPDATE LIST ]</button><span>${d.date ? `${d.source || ""} // LIST FROM ${d.date}` : ""}</span></div>`;
+  }
+  box.dataset.layout = "ranks";
+  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+}
+
+// -= Update the list or open a part on another site =-
+async function ranksClick(e) {
+  const up = e.target.closest("[data-rank-update]"), site = e.target.closest("[data-rank-site]");
+  if (up && !ranksBusy) {
+    ranksBusy = true;
+    renderRanks();
+    const r = await sysPost("/api/ranks", { act: "update" });
+    ranksBusy = false;
+    ranksAt = 0;
+    toast(r.ok ? (r.changed ? "LIST UPDATED" : "LIST IS UP TO DATE") : "COULD NOT UPDATE THE LIST", r.ok ? `FROM ${r.date}` : r.error || "");
+    renderRanks();
+  } else if (site) {
+    const r = await sysPost("/api/ranks", { act: "open", site: site.dataset.rankSite, kind: site.dataset.rankKind });
+    toast(r.ok ? "OPENED" : "COULD NOT OPEN THE PAGE", r.ok ? "IN YOUR BROWSER" : r.error || "");
+  }
 }
 
 // -= Game history: totals per game, or one game's sessions =-
@@ -1595,6 +1657,7 @@ $("#d-grid").addEventListener("click", (e) => {
   const vr = detailKind?.[0] === "versions" && e.target.closest("[data-ver]");
   if (vr) return versionOpen(vr.dataset.ver);
   if (detailKind?.[0] === "readings" && e.target.closest(".p-foot")) return resetTally();
+  if (detailKind?.[0] === "ranks") return ranksClick(e);
   if (detailKind?.[0] === "games") {
     const tab = e.target.closest("[data-games-days]"), row = e.target.closest("[data-game]");
     if (tab) return gamesGo(Number(tab.dataset.gamesDays));

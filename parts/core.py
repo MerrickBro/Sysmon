@@ -137,6 +137,7 @@ DEFAULT_CONFIG = {
     "cores_card": True,
     "panels": ["clock", "fps", "procs", "cpu", "gpu", "ram", "net", "storage"],
     "game_history": True,
+    "rankings": False,
     "batteries": True,
     "fps_switch_s": 2,
     "show_throttle": True,
