@@ -455,7 +455,7 @@ async function renderLog() {
   }
   const when = (t) => new Date(t * 1000).toLocaleString([], { weekday: "short", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).toUpperCase();
   const dur = (a, b) => { const m = Math.round((b - a) / 60); return m < 1 ? `${Math.max(1, Math.round(b - a))} S` : m < 60 ? `${m} MIN` : `${fix(m / 60, 1)} H`; };
-  const rows = alertCache.map((e) => `<div class="lr${e.end ? "" : " live"}"><span>${when(e.start)}</span><span>${esc(e.name)}</span><span>${fix(e.peak)}${esc(e.unit)}</span><span>${e.end ? dur(e.start, e.end) : "NOW"}</span><span>${e.app ? prog(e.app) : "-"}</span></div>`);
+  const rows = alertCache.map((e) => `<div class="lr${e.end ? "" : " live"}"><span>${when(e.start)}</span><span>${esc(e.name)}</span><span>${e.peak == null ? "-" : fix(e.peak) + esc(e.unit)}</span><span>${!e.end ? "NOW" : e.peak == null ? "-" : dur(e.start, e.end)}</span><span>${e.app ? prog(e.app) : "-"}</span></div>`);
   const live = alertCache.filter((e) => !e.end).length;
   const foot = alertCache.length ? `${alertCache.length} ALERT${alertCache.length === 1 ? "" : "S"} // NEWEST FIRST${live ? ` // ${live} STILL ON` : ""} // SCROLL FOR OLDER` : "ALERTS STAY HERE AFTER THEY END";
   renderTable("alerts", `<div class="lr lh"><span>WHEN</span><span>WHAT</span><span>PEAK</span><span>LASTED</span><span>RUNNING</span></div>`, rows, "NO ALERTS YET", foot);

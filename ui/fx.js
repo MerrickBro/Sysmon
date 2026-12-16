@@ -230,9 +230,9 @@ function drawLiquid(t) {
   ctx.fill();
   ctx.beginPath();
   for (let x = 0; x <= w; x += 6) x ? ctx.lineTo(x, surf(x)) : ctx.moveTo(x, surf(x));
-  ctx.strokeStyle = liquidRgba(ok, 0.8);
+  ctx.strokeStyle = liquidRgba(ok, 0.5);
   ctx.lineWidth = 2.5;
-  ctx.shadowColor = liquidRgba(ok, 0.9);
+  ctx.shadowColor = liquidRgba(ok, 0.6);
   ctx.shadowBlur = 10;
   ctx.stroke();
   ctx.shadowBlur = 0;

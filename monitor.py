@@ -414,6 +414,7 @@ class Collector:
         self.hangs.start()
         threading.Thread(target=self.parsec.loop, daemon=True).start()
         threading.Thread(target=self.pinger.loop, args=(lambda: self.last_ip,), daemon=True).start()
+        threading.Thread(target=IP_WATCH.loop, args=(self.cfg,), daemon=True).start()
         diag = Diag()
         while True:
             delay = max(self.cfg["refresh_ms"], 250) / 1000
@@ -434,6 +435,7 @@ class Collector:
             if snap.get("ok"):
                 try:
                     HISTORY.add(snap, self.cfg)
+                    NET_SEEN.tick((snap.get("net") or {}).get("users"), self.cfg, time.time())
                     diag.tick(self, snap, ms)
                 except Exception as err:
                     diag.error("HISTORY/DIAG", err)
@@ -874,6 +876,8 @@ class History:
         for p in (s.get("net") or {}).get("ping") or []:
             if loss and p.get("sent", 10) >= 10:
                 tests.append((f"PING LOSS {p['name']}", round(p.get("loss") or 0, 1), loss, "%"))
+        down = offline_for((s.get("net") or {}).get("ping") or []) if cfg.get("alert_offline", True) else None
+        tests.append(("CONNECTION LOST", down, 0, " S"))
         for name, value, limit, unit in tests:
             ev = self.open.get(name)
             margin = (1 if unit == "%" and name.startswith("DRIVE") else 2) if ev is not None and limit else 0
@@ -905,6 +909,15 @@ class History:
                 del self.closing[name]
                 log(f"ALERT END {name} peak {ev['peak']}{ev['unit']} after {ev['end'] - ev['start']:.0f} s")
 
+    # -= Log a one-off happening, such as a new public address, as an alert that has already ended =-
+    def event(self, name, app, body, cfg, now=None, private=None):
+        now = now or time.time()
+        with self.lock:
+            self.alerts.append({"name": name, "start": now, "end": now, "peak": None, "unit": "", "app": app})
+            del self.alerts[:-300]
+        log(f"ALERT EVENT {name} ({app or '-'})")
+        return event_toast(name, app, body, cfg, now, private)
+
     # -= Newest first =-
     def alert_list(self):
         with self.lock:
@@ -934,12 +947,24 @@ HISTORY = History()
 
 TOAST = {"last": {}, "send": None}
 TOAST_GAP = 600
+OFFLINE_AFTER = 4
+
+
+# -= Seconds with no reply from any internet ping target, or None while one still answers =-
+def offline_for(pings):
+    far = [p for p in pings if p.get("name") != "ROUTER"] or pings
+    fails = [p.get("fails") for p in far]
+    if not fails or any(f is None or f < OFFLINE_AFTER for f in fails):
+        return None
+    return min(fails)
 
 
 # -= Title and line for an alert that just started =-
 def toast_text(name, value, limit, unit, app):
     who = f" Top user: {re.sub(r'(?i)[.]exe$', '', app).upper()}." if app else ""
     shown = f"{round(value)}{unit}"
+    if name == "CONNECTION LOST":
+        return name, f"No reply from the internet for {round(value)} seconds."
     if name.endswith("THROTTLE"):
         return f"{name.split()[0]} THROTTLING", f"Windows is slowing it down to cool it ({shown}).{who}"
     if name.startswith("DRIVE"):
@@ -963,6 +988,125 @@ def alert_toast(name, value, limit, unit, app, now, cfg):
     log(f"WINDOWS NOTIFICATION: {title}")
     threading.Thread(target=TOAST["send"] or send_toast, args=(title, body), daemon=True).start()
     return title, body
+
+
+# -= Notification and actions for a one-off happening; private text stays on this PC =-
+def event_toast(name, app, body, cfg, now, private=None):
+    key = f"{name}:{app or ''}"
+    last = TOAST["last"].get(key)
+    toast, acts = cfg.get("alert_toasts"), cfg.get("alert_run") or cfg.get("alert_discord")
+    if not (toast or acts) or STATE.get("demo") or (last is not None and now - last < TOAST_GAP):
+        return None
+    TOAST["last"][key] = now
+    if acts:
+        threading.Thread(target=alert_actions, args=(name, None, "", app, cfg), daemon=True).start()
+    if not toast:
+        return None
+    text = f"{body} {private}" if private else body
+    log(f"WINDOWS NOTIFICATION: {name}")
+    threading.Thread(target=TOAST["send"] or send_toast, args=(name, text), daemon=True).start()
+    return name, text
+
+
+# --== NETWORK HAPPENINGS ==--
+
+IP_URL = "https://1.1.1.1/cdn-cgi/trace"
+IP_EVERY = 600
+
+
+# -= The public address out of Cloudflare's trace text =-
+def trace_ip(text):
+    import ipaddress
+    for line in str(text).splitlines():
+        if line.startswith("ip="):
+            try:
+                return str(ipaddress.ip_address(line[3:].strip()))
+            except ValueError:
+                return None
+    return None
+
+
+# -= Ask Cloudflare which address the internet sees us as =-
+def fetch_ip():
+    req = urllib.request.Request(IP_URL, headers={"User-Agent": "Sysmon"})
+    try:
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            return trace_ip(resp.read(4096).decode("ascii", "replace"))
+    except (OSError, ValueError):
+        return None
+
+
+# -= Watches the public address and tells when it changes; the address is never logged or posted =-
+class IpWatch:
+    def __init__(self, fetch=fetch_ip):
+        self.fetch, self.ip, self.at = fetch, None, 0
+
+    def tick(self, cfg, now, hist=None):
+        if not cfg.get("alert_ip"):
+            self.ip = None
+            return None
+        if now - self.at < IP_EVERY:
+            return None
+        self.at = now
+        ip = self.fetch()
+        if not ip:
+            return None
+        old, self.ip = self.ip, ip
+        if old and old != ip:
+            (hist or HISTORY).event("PUBLIC IP CHANGED", None, "Your internet address is new.", cfg, now, private=f"Was {old}, now {ip}.")
+            return ip
+        return None
+
+    def loop(self, cfg):
+        while True:
+            try:
+                self.tick(cfg, time.time())
+            except Exception as err:
+                log(f"IP WATCH ERROR: {err}")
+            time.sleep(30)
+
+
+# -= Remembers every program that has used the network, and tells the first time a new one does =-
+class NetSeen:
+    SKIP = re.compile(r"^(SYSTEM|PID \d+|svc:.*)$")
+
+    def __init__(self, path=None):
+        self.path, self.names, self.loaded, self.fresh = path, set(), False, False
+
+    def load(self):
+        self.loaded = True
+        try:
+            self.names = set(json.loads(self.path.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            self.names, self.fresh = set(), True
+
+    def save(self):
+        try:
+            self.path.write_text(json.dumps(sorted(self.names)), encoding="utf-8")
+        except OSError as err:
+            log(f"NET SEEN SAVE FAILED: {err}")
+
+    def tick(self, users, cfg, now, hist=None):
+        if not cfg.get("alert_new_net"):
+            return []
+        if not self.loaded:
+            self.load()
+        live = {u["name"].lower() for u in users or [] if (u.get("down") or u.get("up")) and not self.SKIP.match(u["name"])}
+        new = sorted(live - self.names)
+        if not new:
+            return []
+        self.names |= live
+        self.save()
+        if self.fresh:
+            self.fresh = False
+            return []
+        for name in new[:5]:
+            (hist or HISTORY).event("NEW PROGRAM ONLINE", name, "First time this program has used the network.", cfg, now)
+        return new
+
+
+NET_SEEN = NetSeen(DATA_DIR / "net_seen.json")
+IP_WATCH = IpWatch()
 
 
 # -= The one line Discord and the program get, like GPU THROTTLE // 80°C // GAME =-
@@ -1196,9 +1340,11 @@ def export_csv(span):
 
 # --== SETTINGS ==--
 
+LOCAL_KEYS = {"monitor", "port", "obs_url", "obs_password", "parsec_watch", "alert_run", "alert_discord", "phone_view", "phone_port", "lhm_url", "presentmon", "nic", "drives", "cpu_fan"}
+
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
+            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_offline", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
             "overlay", "overlay_show", "overlay_hotkey", "overlay_corner", "overlay_size", "overlay_items",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
@@ -1283,6 +1429,56 @@ def save_settings(data):
         if mon and CFG["fullscreen"]:
             api.place(mon)
     return {"ok": True, "changed": sorted(changed), "restart": bool(RESTART_KEYS & set(changed))}
+
+
+# -= Write the settings that make sense on another PC to a file in Downloads =-
+def export_settings():
+    view = settings_view()["config"]
+    body = {"sysmon_settings": 1, "version": APP_VERSION, "config": {k: v for k, v in view.items() if k not in LOCAL_KEYS}}
+    folder = downloads_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"Sysmon settings {time.strftime('%Y-%m-%d %H%M')}.json"
+    path.write_text(json.dumps(body, indent=2), encoding="utf-8")
+    log(f"SETTINGS EXPORT: {len(body['config'])} settings")
+    return {"ok": True, "folder": str(folder), "file": path.name, "count": len(body["config"])}
+
+
+# -= Read a settings file; passwords, links, programs to run and this PC's hardware picks are never taken from it =-
+def import_settings(path):
+    try:
+        if Path(path).stat().st_size > 1_000_000:
+            return {"ok": False, "error": "NOT A SYSMON SETTINGS FILE"}
+        body = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {"ok": False, "error": "COULD NOT READ THAT FILE"}
+    got = body.get("config") if isinstance(body, dict) and body.get("sysmon_settings") else None
+    if not isinstance(got, dict):
+        return {"ok": False, "error": "NOT A SYSMON SETTINGS FILE"}
+    good, skipped = {}, []
+    for key, value in got.items():
+        if key not in EDITABLE or key in LOCAL_KEYS:
+            skipped.append(key)
+            continue
+        try:
+            good[key] = clean_value(key, value, DEFAULT_CONFIG[key])
+        except (ValueError, TypeError, AttributeError):
+            skipped.append(key)
+    result = save_settings(good)
+    log(f"SETTINGS IMPORT: {len(result['changed'])} changed, {len(skipped)} skipped")
+    return {**result, "skipped": sorted(skipped), "read": len(good)}
+
+
+# -= Ask for a settings file through the window's file picker, then take it in =-
+def pick_settings():
+    win = WINDOW_API.get("win")
+    if not win:
+        return {"ok": False, "error": "NO WINDOW TO PICK A FILE IN"}
+    import webview
+    kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None) or webview.OPEN_DIALOG
+    got = win.create_file_dialog(kind, file_types=("Sysmon settings (*.json)", "All files (*.*)"))
+    if not got:
+        return {"ok": False, "error": "NOTHING PICKED"}
+    return import_settings(str(got[0] if isinstance(got, (list, tuple)) else got))
 
 
 # --== PROFILES ==--
@@ -1934,7 +2130,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/phone")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/phone")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -1977,6 +2173,10 @@ class Handler(SimpleHTTPRequestHandler):
                         result = startup.about(str(data.get("exe", "")), demo=demo)
                     else:
                         result = {**startup.items(demo=demo), "admin": bool(demo or is_admin())}
+                elif self.path.startswith("/api/export-settings"):
+                    result = export_settings()
+                elif self.path.startswith("/api/import-settings"):
+                    result = pick_settings()
                 elif self.path.startswith("/api/export"):
                     result = export_csv(str(data.get("range", "24h")))
                 elif self.path.startswith("/api/alert-test"):

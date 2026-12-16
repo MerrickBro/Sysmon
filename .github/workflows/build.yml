@@ -79,6 +79,9 @@ jobs:
       - name: In-game overlay test
         run: python tests/v227.py
 
+      - name: Network alerts and settings file test
+        run: python tests/v228.py
+
       - name: Stamp version
         shell: pwsh
         run: |

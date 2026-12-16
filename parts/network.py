@@ -71,7 +71,8 @@ class Pinger:
                     while seen and now - seen[0][0] > 60:
                         seen.popleft()
                     lost = sum(1 for _, ok in seen if not ok)
-                    self.results[host] = {"addr": addr, "ms": ms, "loss": lost * 100 / len(seen), "sent": len(seen)}
+                    fails = 0 if ms is not None else (self.results.get(host) or {}).get("fails", 0) + 1
+                    self.results[host] = {"addr": addr, "ms": ms, "loss": lost * 100 / len(seen), "sent": len(seen), "fails": fails}
             time.sleep(1)
 
     # -= Latest results =-
