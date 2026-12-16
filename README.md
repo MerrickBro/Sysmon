@@ -63,6 +63,7 @@ The bundled tools keep their own licenses, listed in `tools/THIRD-PARTY.txt`.
 - `move.bat`: same, from a script or a Stream Deck button.
 - `I`: show which display it is on. Inside a part pop-out it opens that part's specs instead.
 - `V`: versions pop-out (also a click on the version in the title bar). Lists every release with its changes. `[ SWITCH ]` installs that build and restarts; it shows for v2.11.0 and newer, since those can switch back. Switching to an older build pauses `auto_update` until you switch to the newest or press the update tag.
+- `Ctrl+Alt+O`: show or hide the in-game overlay from inside a game, when `overlay` is on. Change it with `overlay_hotkey`.
 - `W`: mini window, a thin always-on-top strip with FPS, CPU, GPU, RAM and ping. Drag it to move it; double-click it (or `Esc`) to open Sysmon again. Also Mini window in the tray menu.
 - `S`: settings screen (also the gear symbol in the title bar or Settings in the tray menu). Changes are saved to `config.json`; ones marked `*` apply after **SAVE + RESTART**. Press `/` (or click the find box above the tabs) and type to find a setting: tabs without a match dim, the rest show how many match, and every match shows in one list you can change right there. `Esc` clears the find first. Each tab has `[ RESET THIS TAB ]` at the bottom: the first click says what would change, a second click within 5 s puts the tab back to its defaults, and nothing is kept until **SAVE**. The monitor and the OBS password stay as they are.
 - `?`: the key list (also the question mark symbol in the title bar), with the hotkeys you set. `Esc` or `?` closes it.
@@ -190,6 +191,12 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `small_screen` | How Sysmon fits a window smaller than its normal layout. `scroll` (default) puts two panels a row and the screen scrolls. `shrink` scales the whole screen down to fit. |
 | `phone_view` | Look at Sysmon from a phone or another device on your own Wi-Fi (default off). Settings > DISPLAY shows a QR code, the address and a 4-digit code; only devices that type the code can see it. The phone can look, not change anything, and nothing goes to the internet. NEW CODE logs out every phone; DISCONNECT drops one. Windows may ask once to let Sysmon through its firewall. |
 | `phone_port` | Port for the phone view (default 8791). |
+| `overlay` | In-game overlay: a few lines of readings in a corner of the game's screen, with a soft shadow and no box (default off on every profile). It never takes clicks or focus. Works in borderless and windowed games; games in exclusive fullscreen draw over it. It draws on your PC only and uses no network. |
+| `overlay_show` | `game` shows it while a game is in front (the hotkey hides it for that game), `hotkey` shows it only when you press the hotkey. |
+| `overlay_hotkey` | Shows or hides the overlay from inside the game (default `ctrl+alt+o`). Needs a restart. |
+| `overlay_corner` | `tl`, `tr`, `bl` or `br` (default `tl`, top left). |
+| `overlay_size` | Text size in percent, 75 to 150 (default 100). |
+| `overlay_items` | Which readings it shows, from `fps`, `cpu`, `gpu`, `ram`, `ping` (default the first four). |
 | `ram_label` | Text beside RAM, like `DDR4-3800`. Blank shows the size. |
 | `board_label` | Override the motherboard name. |
 | `cpu_fan` | Exact LHM fan name for the CPU fan, like `Fan #2`. |

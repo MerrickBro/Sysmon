@@ -38,6 +38,18 @@ jobs:
       - name: Install
         run: python -m pip install -r requirements.txt playwright pillow
 
+      - name: Fetch the 3270 font
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $rel = gh api repos/rbanffy/3270font/releases/tags/v3.0.1 | ConvertFrom-Json
+          $zip = $rel.assets | Where-Object { $_.name -match '\.zip$' } | Select-Object -First 1
+          Invoke-WebRequest $zip.browser_download_url -OutFile font.zip
+          Expand-Archive font.zip -DestinationPath font
+          $ttf = Get-ChildItem font -Recurse -Filter 3270-Regular.ttf | Select-Object -First 1
+          if ($ttf) { Copy-Item $ttf.FullName ui/fonts/3270-Regular.ttf } else { Write-Host "> NO 3270 FONT, THE OVERLAY SHOT USES CONSOLAS" }
+
       - name: Pick refs
         id: refs
         shell: pwsh

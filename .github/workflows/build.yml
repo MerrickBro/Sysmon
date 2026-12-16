@@ -76,6 +76,8 @@ jobs:
           node tests/qr.js
           node tests/only_prog.js
           python tests/v226.py
+      - name: In-game overlay test
+        run: python tests/v227.py
 
       - name: Stamp version
         shell: pwsh

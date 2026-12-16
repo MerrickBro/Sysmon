@@ -11,8 +11,9 @@ const SLIDERS = [
 ];
 let customValues = null;
 const TAB_ICONS = { PROFILE: "person", DISPLAY: "screen", SPEED: "gauge", MOTION: "wave", PROGRAMS: "window", TEMPERATURES: "thermo", ALERTS: "alert", SOURCES: "plug", LABELS: "tag" };
-const ROW_HEADS = { alert_run: "WHEN AN ALERT FIRES" };
-const ROW_NOTES = { alert_discord: "DISCORD ONLY GETS THE ALERT LINE, LIKE GPU THROTTLE // 80°C // GAME" };
+const ROW_HEADS = { alert_run: "WHEN AN ALERT FIRES", overlay: "IN-GAME OVERLAY", phone_view: "ON YOUR PHONE" };
+const ROW_NOTES = { alert_discord: "DISCORD ONLY GETS THE ALERT LINE, LIKE GPU THROTTLE // 80°C // GAME", overlay_items: "WORKS IN BORDERLESS AND WINDOWED GAMES. GAMES IN EXCLUSIVE FULLSCREEN DRAW OVER IT. IT NEVER TAKES CLICKS OR FOCUS." };
+const TICK_ROWS = { overlay_items: [["fps", "FPS"], ["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["ping", "PING"]] };
 const PRIVACY = "NO TRACKING. NO ACCOUNT. ONLINE ONLY FOR UPDATES, YOUR PINGS, PARSEC FRIENDS AND A DISCORD LINK YOU ADD.";
 const SETTINGS = [
   ["PROFILE", [
@@ -37,6 +38,12 @@ const SETTINGS = [
     ["away_min", "AWAY MODE AFTER (MIN)", "num", 1, 120, 1],
     ["update_check", "CHECK GITHUB FOR NEW VERSIONS", "bool"],
     ["auto_update", "AUTO UPDATE (SYSMON.EXE ONLY)", "bool"],
+    ["overlay", "IN-GAME OVERLAY", "bool"],
+    ["overlay_show", "SHOW IT", "choice", [["game", "WHEN A GAME IS RUNNING"], ["hotkey", "ONLY WITH THE HOTKEY"]]],
+    ["overlay_hotkey", "OVERLAY HOTKEY", "text"],
+    ["overlay_corner", "CORNER", "choice", [["tl", "TOP LEFT"], ["tr", "TOP RIGHT"], ["bl", "BOTTOM LEFT"], ["br", "BOTTOM RIGHT"]]],
+    ["overlay_size", "SIZE (%)", "num", 75, 150, 5],
+    ["overlay_items", "WHAT IT SHOWS", "ticks"],
     ["phone_view", "PHONE VIEW OVER WI-FI", "bool"],
     ["phone_port", "PHONE VIEW PORT", "num", 1024, 65535, 1],
   ]],
@@ -235,6 +242,10 @@ function control([key, , kind, lo, hi, step], cfgNow) {
   if (kind === "choice") return `<select data-key="${key}" data-kind="text">${lo.map(([v, t]) => `<option value="${v}"${v === val ? " selected" : ""}>${t}</option>`).join("")}</select>`;
   if (kind === "num") return `<span class="s-num"><button data-step="-${step}">-</button><input data-key="${key}" data-kind="num" type="number" min="${lo}" max="${hi}" step="${step}" value="${val}"><button data-step="${step}">+</button></span>`;
   const text = Array.isArray(val) ? val.join(", ") : val ?? "";
+  if (kind === "ticks") {
+    const on = new Set(Array.isArray(val) ? val : String(text).split(/\s*,\s*/));
+    return `<span class="s-ticks"><input data-key="${key}" data-kind="list" type="text" hidden value="${String(text).replace(/"/g, "&quot;")}">${TICK_ROWS[key].map(([v, t]) => `<button type="button" class="s-tick${on.has(v) ? " on" : ""}" data-tick="${v}">${t}</button>`).join("")}</span>`;
+  }
   if (kind === "program") return `<span class="s-act"><input data-key="${key}" data-kind="text" type="text" spellcheck="false" placeholder="NOTHING PICKED" value="${String(text).replace(/"/g, "&quot;")}"><button class="s-btn" data-pick-program>PICK PROGRAM</button></span>`;
   if (kind === "webhook") return `<span class="s-act"><input data-key="${key}" data-kind="text" type="password" spellcheck="false" placeholder="PASTE A CHANNEL WEBHOOK LINK" value="${String(text).replace(/"/g, "&quot;")}"><button class="s-btn" data-send-test>SEND TEST</button></span>`;
   if (kind === "secret") return `<input data-key="${key}" data-kind="text" type="password" spellcheck="false" value="${String(text).replace(/"/g, "&quot;")}">`;
@@ -404,6 +415,13 @@ function setControl(el, v) {
     el.value = v;
     setText(el.nextElementSibling, String(v).toUpperCase());
   } else el.value = Array.isArray(v) ? v.join(", ") : v;
+  if (el.parentElement?.classList.contains("s-ticks")) syncTicks(el);
+}
+
+// -= Light the tick buttons that match a list control =-
+function syncTicks(el) {
+  const on = new Set(el.value.split(/\s*,\s*/));
+  el.parentElement.querySelectorAll(".s-tick").forEach((b) => b.classList.toggle("on", on.has(b.dataset.tick)));
 }
 
 // -= Profile values the defaults give =-
@@ -589,6 +607,14 @@ function onSettingsClick(e) {
     const on = !tog.classList.contains("on");
     tog.classList.toggle("on", on);
     tog.textContent = on ? "[ ON  ]" : "[ OFF ]";
+    return markProfile();
+  }
+  const tick = e.target.closest(".s-tick");
+  if (tick) {
+    e.preventDefault();
+    tick.classList.toggle("on");
+    const box = tick.parentElement, picked = [...box.querySelectorAll(".s-tick.on")].map((b) => b.dataset.tick);
+    box.querySelector("input").value = picked.join(", ");
     return markProfile();
   }
   const stepBtn = e.target.closest("[data-step]");

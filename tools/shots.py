@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import time
@@ -54,10 +55,49 @@ VIEWS = [
     ("small-scrolled", "scrollTo(0, 99999)", 2000),
     ("phone", "setInterval(() => { if (!cfg.phone) { cfg.phone = true; applyCfg(); } }, 200)"),
     ("mini", "PAGE mini.html"),
+    ("overlay", "OVERLAY tl 100 fps,cpu,gpu,ram"),
+    ("overlay-all", "OVERLAY br 125 fps,cpu,gpu,ram,ping"),
+    ("settings-overlay", "fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sysmon-Token': cfg.token }, body: JSON.stringify({ overlay: true }) }).then(() => { openSettings(); setTimeout(() => { showTab(1); [...document.querySelectorAll('.s-sub')].find((h) => h.textContent === 'IN-GAME OVERLAY')?.scrollIntoView(); }, 900); })", 5000),
     ("settings-phone", "fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sysmon-Token': cfg.token }, body: JSON.stringify({ phone_view: true }) }).then(() => { openSettings(); setTimeout(() => { showTab(1); document.querySelector('#s-phone')?.scrollIntoView(); }, 900); })", 5000),
 ]
 SIZES = {"small": (1366, 768), "small-scrolled": (1366, 768), "phone": (390, 844), "mini": (880, 52)}
 FULL = {"phone"}
+
+
+# -= A made-up game scene to show the overlay on =-
+def game_scene(w, h):
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", (w, h))
+    d = ImageDraw.Draw(img)
+    for y in range(h):
+        k = y / h
+        d.line([(0, y), (w, y)], fill=(int(40 + 180 * k), int(60 + 90 * k), int(110 - 40 * k), 255))
+    d.polygon([(0, h * 0.62), (w * 0.18, h * 0.44), (w * 0.34, h * 0.58), (w * 0.52, h * 0.40), (w * 0.72, h * 0.56), (w * 0.9, h * 0.46), (w, h * 0.55), (w, h), (0, h)], fill=(52, 70, 66, 255))
+    d.polygon([(0, h * 0.74), (w * 0.3, h * 0.66), (w * 0.62, h * 0.72), (w, h * 0.64), (w, h), (0, h)], fill=(70, 96, 58, 255))
+    cx, cy = w // 2, h // 2
+    for a, b in (((cx - 18, cy), (cx - 6, cy)), ((cx + 6, cy), (cx + 18, cy)), ((cx, cy - 18), (cx, cy - 6)), ((cx, cy + 6), (cx, cy + 18))):
+        d.line([a, b], fill=(255, 255, 255, 230), width=3)
+    d.rectangle([w * 0.34, h - 70, w * 0.48, h - 52], outline=(255, 255, 255, 200), width=2)
+    d.rectangle([w * 0.34 + 4, h - 66, w * 0.44, h - 56], fill=(120, 230, 140, 230))
+    return img
+
+
+# -= The in-game overlay as Sysmon draws it, over the game scene; the before side has none =-
+def shoot_overlay(name, corner, size, items):
+    root = Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(root))
+    from parts import overlay as ov
+    w, h = SIZES.get(name, (1920, 1080))
+    scene = game_scene(w, h)
+    cfg = json.load(urllib.request.urlopen(URL + "api/config", timeout=10))
+    if "overlay_items" in cfg:
+        stats = json.load(urllib.request.urlopen(URL + "api/stats", timeout=10))
+        css = (root / "ui" / "style.css").read_text(encoding="utf-8")
+        lines = ov.rows(stats, ov.clean_items(items), cfg.get("temp_warn"), cfg.get("temp_hot"))
+        img = ov.image(lines, int(size), corner, ov.palette(css, "blue"), root / "ui" / "fonts" / "3270-Regular.ttf")
+        scene.alpha_composite(img, ov.spot({"x": 0, "y": 0, "w": w, "h": h}, corner, *img.size))
+    scene.convert("RGB").save(OUT / f"{name}.png")
+    print(f"> SHOT {name}")
 
 
 # -= Wait for the demo server =-
@@ -103,6 +143,7 @@ TOUCHES = {
     "ui/mini.css": ("mini",),
     "ui/mini.html": ("mini",),
     "ui/phone.html": ("phone",),
+    "parts/overlay.py": ("overlay",),
 }
 
 
@@ -141,6 +182,9 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="msedge", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     for name, js, *wait in VIEWS:
         if ONLY and name not in ONLY:
+            continue
+        if js and js.startswith("OVERLAY "):
+            shoot_overlay(name, *js.split()[1:])
             continue
         w, h = SIZES.get(name, (1920, 1080))
         page = browser.new_page(viewport={"width": w, "height": h}, permissions=["clipboard-read", "clipboard-write"])
