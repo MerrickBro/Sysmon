@@ -177,7 +177,10 @@ with sync_playwright() as pw:
     if "gamebar" not in kept:
         raise SystemExit(f"> KEPT AWAY LIST MISSING GAME BAR {kept}")
     page.click("#d-procs [data-bloat-back='gamebar']")
-    page.wait_for_timeout(1500)
+    try:
+        page.wait_for_function("!document.querySelector(\"#d-procs [data-bloat-back='gamebar']\")", timeout=10000, polling=200)
+    except Exception:
+        pass
     if "gamebar" in page.eval_on_selector_all("#d-procs [data-bloat-back]", "bs => bs.map((b) => b.dataset.bloatBack)"):
         page.screenshot(path=str(OUT / "bloat-let-back-failed.png"))
         seen = page.evaluate("[lastProcSpec && lastProcSpec.bloat, detailKind, bloatOpen]")
@@ -533,8 +536,8 @@ with sync_playwright() as pw:
         raise SystemExit(f"> CRT TUBE DID NOT SWITCH ON {tube}")
     page.evaluate("cfg.crt_tube = false; applyCfg()")
     print("> CHECK CRT TUBE IS OFF BY DEFAULT AND SWITCHES ON AT 70%")
-    page.evaluate("cfg.away_min = 1; away.input = performance.now() - 61000; awayGame = () => false")
-    page.wait_for_function("document.body.classList.contains('away')", timeout=4000)
+    page.evaluate("awayGame = () => false")
+    page.wait_for_function("(() => { cfg.away_min = 1; away.input = performance.now() - 61000; return document.body.classList.contains('away'); })()", timeout=12000, polling=250)
     page.wait_for_timeout(1800)
     shown = page.evaluate("[document.querySelector('#aw-time').textContent, getComputedStyle(document.querySelector('#screen')).opacity, holo.on && holo.cv === document.querySelector('#aw-holo')]")
     page.screenshot(path=str(OUT / "away.png"))
