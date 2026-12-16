@@ -135,6 +135,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
     "r r n n d d";
 }
 .titlebar { grid-area: t; }
+.panel-off { display: none !important; }
 .p-clock { grid-area: c; }
 .p-fps { grid-area: f; }
 .mid { grid-area: m; display: grid; grid-template-columns: 330px 1fr 1fr; gap: 22px; min-height: 0; }
@@ -320,6 +321,9 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .tag.alert { color: var(--red); animation: blink 1s steps(1) infinite; }
 .tag.alert:empty { display: none; }
 .tag.hung { color: var(--warn); white-space: nowrap; animation: blink 1s steps(1) infinite; }
+.tag.batt { color: var(--warn); white-space: nowrap; }
+.tag.batt.low { color: var(--hot); }
+.tag.batt:empty { display: none; }
 .tag.hung:empty, .tag.update:empty, #ver:empty, #host.gone { display: none; }
 .tag.update { color: var(--hi); cursor: pointer; }
 .tag.setup { color: var(--warn); cursor: pointer; }
@@ -699,6 +703,17 @@ body:not(.bloom) .gauge g.tips { display: none; }
 .s-tog { width: 110px; color: var(--dim) !important; }
 .s-tog.on { color: var(--ok) !important; border-color: var(--ok) !important; }
 .s-ticks { display: flex; gap: 6px; }
+.s-row[data-row="panels"], .s-row[data-row="alert_toasts"] { grid-column: 1 / -1; }
+.s-lay { display: grid; grid-template-columns: 640px 1fr; gap: 50px; margin: 8px 0 22px; }
+.s-map { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; height: 360px; }
+.s-map > i { border-bottom: 2px dashed var(--frame); }
+.s-map-mid { display: grid; gap: 8px; min-height: 0; }
+#settings .s-map button { background: var(--panel); border: 2px solid var(--frame-hi); color: var(--bright); font-size: 20px; min-width: 0; padding: 0; }
+#settings .s-map button:hover { border-color: var(--hot); color: var(--hot); }
+.s-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.s-hidden { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 40px; }
+#settings .s-btn.off { border-style: dashed; color: var(--dim); }
+#settings .s-btn.off:hover { color: var(--ok); border-color: var(--ok); }
 #settings .s-tick { min-width: 64px; padding: 4px 8px; color: var(--dim); }
 #settings .s-tick.on { color: var(--ok); border-color: var(--ok); }
 .s-num { display: flex; gap: 6px; }
@@ -823,6 +838,20 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-range .rg.on { color: var(--ok); }
 #d-grid[data-layout="log"] { display: flex; flex-direction: column; gap: 0; background: var(--panel); border: 2px solid var(--frame); padding: 16px 26px; overflow: hidden; font-size: 22px; }
 #d-grid .lr { display: grid; grid-template-columns: 300px 1fr 200px 160px 1fr; gap: 18px; padding: 9px 0; border-bottom: 1px dashed var(--frame); color: var(--muted); }
+#d-grid .gm { display: grid; grid-template-columns: 2.2fr 0.8fr 0.7fr 0.7fr 0.7fr 1fr 0.8fr 1.1fr; gap: 18px; padding: 9px 0; border-bottom: 1px dashed var(--frame); color: var(--bright); align-items: center; }
+#d-grid .gm span { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#d-grid .gm span:first-child { text-align: left; color: var(--text); position: relative; padding-bottom: 7px; }
+#d-grid .gm span:first-child i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--ok); opacity: 0.8; }
+#d-grid .gm.lh { color: var(--dim); font-size: 18px; border-bottom: 2px solid var(--frame); }
+#d-grid .gm.lh span:first-child { color: var(--dim); padding-bottom: 0; }
+#d-grid .gm.lh b { font-weight: normal; cursor: pointer; }
+#d-grid .gm.lh b.on { color: var(--ok); }
+#d-grid .gm.pick { cursor: pointer; }
+#d-grid .gm.pick:hover span:first-child { color: var(--bright); }
+#d-grid .gm.live span:last-child { color: var(--ok); }
+#d-grid .gm .warn { color: var(--warn); }
+#d-grid .gm .hot { color: var(--hot); }
+#d-grid .gm .dim { color: var(--dim); }
 #d-grid .tl { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr 1fr; gap: 18px; padding: 9px 0; border-bottom: 1px dashed var(--frame); color: var(--bright); }
 #d-grid .tl span { text-align: right; }
 #d-grid .tl span:first-child { text-align: left; color: var(--text); }

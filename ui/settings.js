@@ -10,10 +10,12 @@ const SLIDERS = [
   ["visuals", "VISUALS", 0, 27, 1, false, (v, mixed) => `${v} OF ${SLIDERS[3][3]}${mixed ? " // MIXED" : ""}`],
 ];
 let customValues = null;
-const TAB_ICONS = { PROFILE: "person", DISPLAY: "screen", SPEED: "gauge", MOTION: "wave", PROGRAMS: "window", TEMPERATURES: "thermo", ALERTS: "alert", SOURCES: "plug", LABELS: "tag" };
-const ROW_HEADS = { alert_offline: "EVENTS AND NOTIFICATIONS", alert_run: "WHEN AN ALERT FIRES", overlay: "IN-GAME OVERLAY", phone_view: "ON YOUR PHONE" };
-const ROW_NOTES = { alert_toasts: "PUBLIC IP ASKS 1.1.1.1 EVERY 10 MIN AND NEVER LOGS OR POSTS THE ADDRESS // NEW PROGRAM NEEDS ADMIN", alert_discord: "DISCORD ONLY GETS THE ALERT LINE, LIKE GPU THROTTLE // 80°C // GAME", overlay_items: "WORKS IN BORDERLESS AND WINDOWED GAMES. GAMES IN EXCLUSIVE FULLSCREEN DRAW OVER IT. IT NEVER TAKES CLICKS OR FOCUS." };
-const TICK_ROWS = { overlay_items: [["fps", "FPS"], ["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["ping", "PING"]] };
+const TAB_ICONS = { PROFILE: "person", DISPLAY: "screen", LAYOUT: "window", SPEED: "gauge", MOTION: "wave", PROGRAMS: "window", TEMPERATURES: "thermo", ALERTS: "alert", SOURCES: "plug", LABELS: "tag" };
+const ROW_HEADS = { alert_offline: "THINGS THAT HAPPEN", alert_toasts: "WHEN AN ALERT FIRES", overlay: "IN-GAME OVERLAY", phone_view: "ON YOUR PHONE" };
+const ROW_NOTES = { "alerts.battery_low": "PUBLIC IP ASKS 1.1.1.1 EVERY 10 MIN AND NEVER LOGS OR POSTS THE ADDRESS // NEW PROGRAM NEEDS ADMIN", alert_discord: "DISCORD ONLY GETS THE ALERT LINE, LIKE GPU THROTTLE // 80°C // GAME", overlay_items: "WORKS IN BORDERLESS AND WINDOWED GAMES. GAMES IN EXCLUSIVE FULLSCREEN DRAW OVER IT. IT NEVER TAKES CLICKS OR FOCUS." };
+const PANEL_NAMES = [["clock", "CLOCK"], ["fps", "FPS"], ["procs", "PROCS"], ["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["net", "NET"], ["storage", "STORAGE"]];
+const LAYOUT_PRESETS = [["EVERYTHING", PANEL_NAMES.map(([k]) => k)], ["GAMING", ["fps", "cpu", "gpu", "ram", "net"]], ["STREAMING", ["clock", "fps", "cpu", "gpu", "net"]], ["ESSENTIALS", ["cpu", "gpu", "ram"]]];
+const TICK_ROWS = { panels: PANEL_NAMES, overlay_items: [["fps", "FPS"], ["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["ping", "PING"]] };
 const PRIVACY = "NO TRACKING. NO ACCOUNT. ONLINE ONLY FOR UPDATES, YOUR PINGS, PARSEC FRIENDS AND A DISCORD LINK YOU ADD.";
 const SETTINGS = [
   ["PROFILE", [
@@ -46,6 +48,9 @@ const SETTINGS = [
     ["overlay_items", "WHAT IT SHOWS", "ticks"],
     ["phone_view", "PHONE VIEW OVER WI-FI", "bool"],
     ["phone_port", "PHONE VIEW PORT", "num", 1024, 65535, 1],
+  ]],
+  ["LAYOUT", [
+    ["panels", "PANELS ON THE MAIN SCREEN", "ticks"],
   ]],
   ["SPEED", [
     ["refresh_ms", "READINGS EVERY (MS)", "num", 250, 5000, 250],
@@ -101,6 +106,8 @@ const SETTINGS = [
     ["show_specs", "SPECS BUTTON IN POP-OUTS", "bool"],
     ["frame_time", "FRAME TIME GRAPH IN FPS POP-OUT", "bool"],
     ["cores_card", "CORES CARD IN CPU POP-OUT", "bool"],
+    ["game_history", "GAME HISTORY (G)", "bool"],
+    ["batteries", "BATTERY LEVELS", "bool"],
   ]],
   ["TEMPERATURES", [
     ["temp_warn.cpu", "CPU WARN °C", "num", 30, 110, 1],
@@ -120,7 +127,8 @@ const SETTINGS = [
     ["alert_offline", "CONNECTION LOST", "bool"],
     ["alert_ip", "PUBLIC IP CHANGED", "bool"],
     ["alert_new_net", "NEW PROGRAM GOES ONLINE", "bool"],
-    ["alert_toasts", "WINDOWS NOTIFICATION (NEEDS TRAY)", "bool"],
+    ["alerts.battery_low", "BATTERY LOW % (0 = OFF)", "num", 0, 100, 1],
+    ["alert_toasts", "WINDOWS NOTIFICATION (NEEDS THE TRAY ICON)", "bool"],
     ["alert_run", "RUN A PROGRAM", "program"],
     ["alert_discord", "POST TO DISCORD", "webhook"],
   ]],
@@ -264,13 +272,14 @@ function renderSettings() {
   PROFILES = settingsData.profiles.list;
   SLIDERS[3][3] = PROFILE_KEYS.length - 3;
   const tabs = SETTINGS.map(([title, rows], i) => `<button class="s-tab" data-tab="${i}"><span>${TAB_ICONS[title] ? `<svg class="s-ic" aria-hidden="true"><use href="#i-${TAB_ICONS[title]}"/></svg>` : ""}${title}</span><span class="dim">${rows.length}</span></button>`).join("");
-  const groups = SETTINGS.map(([title, rows], i) => `<section class="s-group" data-group="${i}"><h3>&gt; ${title}</h3>${i ? "" : profileHtml()}<div class="s-rows">${rows.map((r) =>
+  const groups = SETTINGS.map(([title, rows], i) => `<section class="s-group" data-group="${i}"><h3>&gt; ${title}</h3>${i ? "" : profileHtml()}${title === "LAYOUT" ? layoutHtml() : ""}<div class="s-rows">${rows.map((r) =>
     (ROW_HEADS[r[0]] ? `<h4 class="s-sub">${ROW_HEADS[r[0]]}</h4>` : "")
     + `<label class="s-row" data-row="${r[0]}"><span class="s-k"><span class="s-lab">${r[1]}</span>${restart.has(r[0].split(".")[0]) ? '<i title="NEEDS RESTART">*</i>' : ""}</span>${control(r, c)}</label>`
     + (ROW_NOTES[r[0]] ? `<div class="s-note">${ROW_NOTES[r[0]]}</div>` : "")).join("")}</div>${title === "ALERTS" ? exportHtml() : ""}${title === "PROFILE" ? fileHtml() : ""}${title === "DISPLAY" ? '<div class="s-phone" id="s-phone"></div>' : ""}<button class="s-reset" data-reset="${i}">[ RESET THIS TAB ]</button></section>`).join("");
   const find = `<label class="s-find"><span>&gt;</span><input id="s-find" type="text" spellcheck="false" autocomplete="off" placeholder="FIND A SETTING"></label>`;
   $("#s-body").innerHTML = `<nav id="s-tabs">${find}${tabs}<div class="s-privacy">${PRIVACY}</div><span class="hint dim">/ TO FIND // UP / DOWN TO SWITCH</span></nav><div id="s-groups"><div id="s-found"></div>${groups}</div>`;
   resetArm = null;
+  drawLayoutMap();
   showTab(settingsTab);
   customValues = null;
   markProfile();
@@ -294,6 +303,39 @@ function showTab(i) {
 function exportHtml() {
   const ranges = [["1h", "LAST HOUR"], ["24h", "LAST 24H"], ["7d", "LAST 7 DAYS"]];
   return `<div class="s-export"><h4 class="s-sub">EXPORT</h4><div class="s-row"><span class="s-k"><span class="s-lab">HISTORY AND ALERTS AS CSV</span></span><span class="s-act"><select id="s-export-range">${ranges.map(([v, t]) => `<option value="${v}"${v === "24h" ? " selected" : ""}>${t}</option>`).join("")}</select><button class="s-btn hi" data-export>EXPORT CSV</button></span></div><div class="s-note">SAVES TO YOUR DOWNLOADS FOLDER // OPENS IN EXCEL OR SHEETS</div></div>`;
+}
+
+// -= A small map of the main screen to click, and presets =-
+function layoutHtml() {
+  return `<div class="s-lay"><div class="s-map" id="s-map"></div><div class="s-lay-side"><h4 class="s-sub">PRESETS</h4><div class="s-presets">${LAYOUT_PRESETS.map(([t], i) => `<button type="button" class="s-btn" data-lay-preset="${i}">${t}</button>`).join("")}</div>
+    <div class="s-note">CLICK A PANEL ON THE MAP TO HIDE IT. THE ONES LEFT GROW TO FILL THE ROW. HIDDEN PANELS WAIT BELOW. NOTHING CHANGES UNTIL YOU SAVE.</div><div class="s-hidden" id="s-hidden"></div></div></div>`;
+}
+
+// -= Redraw the map from the ticked panels =-
+function drawLayoutMap() {
+  const input = $('#s-body [data-key="panels"]'), map = $("#s-map");
+  if (!input || !map) return;
+  const picked = input.value.split(",").map((x) => x.trim()).filter(Boolean), g = panelGrid(picked.length ? picked : PANEL_NAMES.map(([k]) => k));
+  const name = Object.fromEntries(PANEL_NAMES), mid = g.on.filter((k) => PANELS[k][2] === 1);
+  map.style.gridTemplateAreas = g.areas;
+  map.style.gridTemplateRows = g.rows.replace("40px", "14px").replace("196px", "0.62fr").replace("316px", "1fr").replace(/(^| )1fr/, "$11.3fr");
+  map.innerHTML = `<i style="grid-area:t"></i>${g.on.filter((k) => PANELS[k][2] !== 1).map((k) => `<button type="button" data-panel="${k}" style="grid-area:${PANELS[k][0]}">${name[k]}</button>`).join("")}`
+    + (mid.length ? `<div class="s-map-mid" style="grid-area:m;grid-template-columns:${g.mid.replace("330px", "0.45fr")}">${mid.map((k) => `<button type="button" data-panel="${k}">${name[k]}</button>`).join("")}</div>` : "");
+  const off = PANEL_NAMES.filter(([k]) => !g.on.includes(k));
+  $("#s-hidden").innerHTML = off.length ? `<span class="dim">HIDDEN:</span> ${off.map(([k, t]) => `<button type="button" class="s-btn off" data-panel="${k}">${t}</button>`).join("")}` : "";
+  const now = g.on.join();
+  document.querySelectorAll("[data-lay-preset]").forEach((b) => b.classList.toggle("hi", PANEL_NAMES.map(([k]) => k).filter((k) => LAYOUT_PRESETS[b.dataset.layPreset][1].includes(k)).join() === now));
+}
+
+// -= Show or hide one panel, or take a preset; the last panel cannot be hidden =-
+function layoutClick(el) {
+  const input = $('#s-body [data-key="panels"]');
+  let picked = input.value.split(",").map((x) => x.trim()).filter(Boolean);
+  if (el.dataset.layPreset != null) picked = LAYOUT_PRESETS[el.dataset.layPreset][1];
+  else if (picked.includes(el.dataset.panel)) { if (picked.length > 1) picked = picked.filter((k) => k !== el.dataset.panel); }
+  else picked = picked.concat(el.dataset.panel);
+  setControl(input, PANEL_NAMES.map(([k]) => k).filter((k) => picked.includes(k)));
+  drawLayoutMap();
 }
 
 // -= Settings as a file, to carry a setup to another PC =-
@@ -637,6 +679,7 @@ function onSettingsClick(e) {
     tick.classList.toggle("on");
     const box = tick.parentElement, picked = [...box.querySelectorAll(".s-tick.on")].map((b) => b.dataset.tick);
     box.querySelector("input").value = picked.join(", ");
+    drawLayoutMap();
     return markProfile();
   }
   const stepBtn = e.target.closest("[data-step]");
@@ -649,6 +692,8 @@ function onSettingsClick(e) {
   }
   const ph = e.target.closest("[data-phone-code], [data-phone-drop]");
   if (ph) { e.preventDefault(); return phoneAct(ph); }
+  const lay = e.target.closest("[data-panel], [data-lay-preset]");
+  if (lay) { e.preventDefault(); return layoutClick(lay); }
   const act = e.target.closest("[data-pick-program], [data-send-test], [data-export], [data-file-out], [data-file-in]");
   if (act) { e.preventDefault(); return onAlertAction(act); }
   if (e.target.closest("#s-update")) return checkUpdate();

@@ -199,7 +199,7 @@ function animGauges() {
     const lit = Math.round((panel._gCur / 100) * TICKS);
     const pk = cfg.peak_ticks === false || panel._sweepAt ? -1 : peakTick(hist[panel.id]);
     if (lit !== panel._gLit || pk !== panel._gPk) {
-      const lines = panel.querySelectorAll(".gauge line");
+      const lines = panel.querySelectorAll(".gauge svg > line");
       const on = color("--text"), tip = color("--ok"), off = color("--track"), mark = color("--warn");
       lines.forEach((l, n) => {
         const peakOnly = n === pk && n > lit - 1;
@@ -771,6 +771,9 @@ function renderHung(s) {
   gotSetup(s.setup, s.lhm);
   setText($("#ver"), s.app?.version ? s.app.version.toUpperCase() : "");
   setText($("#update"), s.app?.newer ? `[ UPDATE ${s.app.latest.toUpperCase()} ]` : "");
+  const weak = cfg.batteries !== false ? (s.batteries || []).filter((b) => b.pct <= 30 && !b.plugged).sort((x, y) => x.pct - y.pct) : [];
+  setText($("#batt"), weak.length ? `[ ${weak[0].name.toUpperCase().slice(0, 18)} ${weak[0].pct}%${weak.length > 1 ? ` +${weak.length - 1}` : ""} ]` : "");
+  $("#batt").classList.toggle("low", !!weak.length && weak[0].pct <= 15);
   $("#host").classList.toggle("gone", all.length > 0);
 }
 
@@ -1237,6 +1240,7 @@ function applyCfg() {
   document.body.classList.toggle("phone", !!cfg.phone);
   const look = `${cfg.fill_window} ${cfg.small_screen} ${!!cfg.phone}`;
   if (look !== applyCfg.look) { applyCfg.look = look; fit(); }
+  applyPanels();
   if (cfg.detail_range && cfg.detail_range !== applyCfg.range) detailRange = applyCfg.range = cfg.detail_range;
   if (typeof applyFun === "function") applyFun();
 }
@@ -1314,6 +1318,35 @@ function stageSize(iw, ih, fill, mode) {
   return { w: Math.round(Math.min(3840, Math.max(1920, iw / k))), h: Math.round(Math.min(1440, Math.max(1080, ih / k))), k };
 }
 
+// -= Grid for the panels that are shown: the rest of a row grows, and an empty row gives up its space =-
+const PANELS = { clock: ["c", ".p-clock", 0], fps: ["f", ".p-fps", 0], procs: ["p", ".p-proc", 1], cpu: ["u", "#cpu", 1], gpu: ["g", "#gpu", 1], ram: ["r", ".p-ram", 2], net: ["n", ".p-net", 2], storage: ["d", ".p-disk", 2] };
+function panelGrid(shown) {
+  const on = Object.keys(PANELS).filter((k) => shown.includes(k)), row = (n) => on.filter((k) => PANELS[k][2] === n);
+  const spread = (keys) => keys.map((k) => Array(6 / keys.length).fill(PANELS[k][0]).join(" ")).join(" ");
+  const top = row(0), mid = row(1), low = row(2), areas = ["t t t t t t"], rows = ["40px"];
+  if (top.length) { areas.push(spread(top)); rows.push(mid.length || low.length ? "196px" : "1fr"); }
+  if (mid.length) { areas.push("m m m m m m"); rows.push("1fr"); }
+  if (low.length) { areas.push(spread(low)); rows.push(mid.length ? "316px" : "1fr"); }
+  return { areas: areas.map((a) => `"${a}"`).join(" "), rows: rows.join(" "), mid: mid.length === 1 ? "1fr" : mid.map((k) => (k === "procs" ? "330px" : "1fr")).join(" "), on };
+}
+
+// -= Hide the panels the user turned off; the small-screen and phone layouts always show all =-
+function applyPanels() {
+  const screen = $("#screen"), midEl = $(".mid"), free = !screen.dataset.lay;
+  const all = Object.keys(PANELS), want = Array.isArray(cfg.panels) && cfg.panels.some((k) => PANELS[k]) ? cfg.panels : all;
+  const g = panelGrid(free ? want : all), key = `${free}|${g.on.join()}`;
+  if (applyPanels.key === key) return;
+  applyPanels.key = key;
+  for (const k of all) $(PANELS[k][1]).classList.toggle("panel-off", !g.on.includes(k));
+  const whole = g.on.length === all.length;
+  screen.style.gridTemplateAreas = free && !whole ? g.areas : "";
+  screen.style.gridTemplateRows = free && !whole ? g.rows : "";
+  midEl.style.gridTemplateColumns = free && !whole ? g.mid : "";
+  midEl.classList.toggle("panel-off", free && !g.on.some((k) => PANELS[k][2] === 1));
+  sizeEpoch++;
+  requestAnimationFrame(() => { redrawNow(); placeGlows(); });
+}
+
 // -= Main screen layout for this window: phone, scrolling or scaled =-
 const layoutMode = () => (document.body.classList.contains("phone") ? "phone" : cfg.small_screen === "shrink" ? "" : "scroll");
 
@@ -1323,6 +1356,7 @@ function fit() {
   const main = stageSize(iw, ih, fill, layoutMode()), over = stageSize(iw, ih, fill), lay = main.lay || "";
   document.documentElement.classList.toggle("scrolly", !!lay);
   if (lay) $("#screen").dataset.lay = lay; else delete $("#screen").dataset.lay;
+  applyPanels();
   for (const id of ["#screen", "#detail", "#settings", "#keys", "#away"]) {
     const { w, h, k } = id === "#screen" ? main : over, el = $(id);
     el.style.width = `${w}px`;
@@ -1491,7 +1525,7 @@ function toast(text, sub = "") {
 // -= Every key Sysmon answers to, by where it works =-
 const KEY_LIST = [
   ["ANYWHERE", [["hotkey", "MOVE SYSMON TO THE NEXT MONITOR"], ["profile_hotkey", "NEXT PROFILE"]]],
-  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["T", "ALL READINGS: LOW, AVERAGE, HIGH"], ["M", "NEXT MONITOR"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
+  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["T", "ALL READINGS: LOW, AVERAGE, HIGH"], ["G", "GAMES: TIME PLAYED AND FPS"], ["M", "NEXT MONITOR"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
   ["IN A POP-OUT", [["R", "NEXT GRAPH RANGE"], ["/", "FIND A PROGRAM"], ["I", "SPECS"], ["X", "RESET (IN ALL READINGS)"], ["C", "COPY ALL SPECS (IN SPECS)"], ["ESC", "BACK"]]],
   ["IN SETTINGS", [["/", "FIND A SETTING"], ["UP / DOWN", "SWITCH TABS"], ["ENTER", "SAVE"], ["ESC", "CLEAR THE FIND, THEN CLOSE"]]],
 ];
@@ -1557,11 +1591,16 @@ async function onKey(e) {
   if (label) pressFlash($(label));
   if (e.key === "?") return toggleKeys(true);
   if (e.key === "s" || e.key === "S") return openSettings();
+  if (typeof detailKind !== "undefined" && detailKind === "games") {
+    if (e.key === "r" || e.key === "R") return gamesGo(GAME_RANGES[(GAME_RANGES.findIndex(([n]) => n === gamesDays) + 1) % GAME_RANGES.length][0]);
+    if (e.key === "Backspace" && gamesName) return gamesGo(null, null);
+  }
   if ((e.key === "r" || e.key === "R") && typeof detailOpen === "function" && detailOpen()) return cycleRange();
   if (e.key === "a" || e.key === "A") return openDetail("alerts");
   if (e.key === "p" || e.key === "P") return openDetail("parsec");
   if (e.key === "v" || e.key === "V") return openDetail("versions");
   if (e.key === "t" || e.key === "T") return openDetail("readings");
+  if (e.key === "g" || e.key === "G") return openDetail("games");
   if ((e.key === "x" || e.key === "X") && typeof detailKind !== "undefined" && detailKind === "readings") return resetTally();
   if ((e.key === "i" || e.key === "I") && typeof detailOpen === "function" && detailOpen()) return specsOpen() ? closeSpecs() : openSpecs();
   if ((e.key === "c" || e.key === "C") && typeof specsOpen === "function" && specsOpen()) return copySpecs();

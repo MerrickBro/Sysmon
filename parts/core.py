@@ -134,6 +134,9 @@ DEFAULT_CONFIG = {
     "fps_source": "games",
     "frame_time": True,
     "cores_card": True,
+    "panels": ["clock", "fps", "procs", "cpu", "gpu", "ram", "net", "storage"],
+    "game_history": True,
+    "batteries": True,
     "fps_switch_s": 2,
     "show_throttle": True,
     "show_specs": True,
@@ -198,7 +201,7 @@ DEFAULT_CONFIG = {
     "auto_profile_to": "low",
     "auto_profile_on": "both",
     "ping_hosts": ["gateway", "1.1.1.1"],
-    "alerts": {"cpu_temp": 90, "gpu_temp": 85, "ram": 90, "commit": 90, "disk_full": 97, "ping_loss": 25},
+    "alerts": {"cpu_temp": 90, "gpu_temp": 85, "ram": 90, "commit": 90, "disk_full": 97, "ping_loss": 25, "battery_low": 15},
     "temp_warn": {"cpu": 70, "gpu": 75},
     "temp_hot": {"cpu": 85, "gpu": 85},
 }

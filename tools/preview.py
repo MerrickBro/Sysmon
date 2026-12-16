@@ -395,7 +395,7 @@ with sync_playwright() as pw:
     if page.evaluate("[document.querySelector('#s-find').value, document.querySelectorAll('#s-groups .s-group.on').length, settingsOpen()]") != ["", 1, True]:
         raise SystemExit("> ESC DID NOT CLEAR THE SETTINGS FIND FIRST")
     print(f"> CHECK SETTINGS FIND SHOWS {len(found[1])} SETTINGS IN {found[0]} TABS, ESC CLEARS IT")
-    page.evaluate("showTab(6)")
+    page.evaluate("showTab(SETTINGS.findIndex((g) => g[0] === 'ALERTS'))")
     if not page.is_visible('#s-body [data-key="alert_toasts"]') or page.evaluate("document.querySelector('[data-key=\"alert_toasts\"]').classList.contains('on')"):
         raise SystemExit("> WINDOWS NOTIFICATION SETTING MISSING OR NOT OFF BY DEFAULT")
     acts = page.evaluate("['alert_run', 'alert_discord'].map((k) => document.querySelector(`#s-body [data-key=\"${k}\"]`)?.value) .concat([!!document.querySelector('[data-pick-program]'), !!document.querySelector('[data-send-test]'), !!document.querySelector('[data-export]'), document.querySelector('.s-privacy')?.textContent || ''])")
