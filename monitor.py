@@ -1402,7 +1402,7 @@ LOCAL_KEYS = {"monitor", "port", "obs_url", "obs_password", "parsec_watch", "ale
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_offline", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
+            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_offline", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
             "overlay", "overlay_show", "overlay_hotkey", "overlay_corner", "overlay_size", "overlay_items",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
@@ -1414,7 +1414,7 @@ CHOICES = {"theme": ("blue", "amber", "green", "white", "red", "purple", "pink",
            "auto_profile_to": ("minimal", "low", "light"), "auto_profile_on": ("both", "game", "throttle"), "small_screen": ("scroll", "shrink"),
            "overlay_show": ("game", "hotkey"), "overlay_corner": ov.CORNERS}
 UI_KEYS = ("theme", "hotkey", "profile_hotkey", "theme_main", "theme_accent", "fill_window", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "refresh_ms", "anim_fps", "fps_ms", "auto_update", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
-           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "frame_time", "cores_card", "game_history", "batteries", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "small_screen",
+           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "small_screen",
            "overlay", "overlay_corner", "overlay_size", "overlay_items")
 
 HEX_KEYS = ("theme_main", "theme_accent")
@@ -1440,6 +1440,9 @@ def clean_value(key, value, default):
         return str(value).strip()[:200]
     if key == "overlay_items":
         return ov.clean_items(value)
+    if key == "panels":
+        want = {str(x).strip().lower() for x in (value.split(",") if isinstance(value, str) else list(value))}
+        return [p for p in default if p in want] or list(default)
     if isinstance(default, list):
         items = value.split(",") if isinstance(value, str) else list(value)
         return [str(x).strip() for x in items if str(x).strip()][:16]

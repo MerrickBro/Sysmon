@@ -135,6 +135,7 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
     "r r n n d d";
 }
 .titlebar { grid-area: t; }
+.panel-off { display: none !important; }
 .p-clock { grid-area: c; }
 .p-fps { grid-area: f; }
 .mid { grid-area: m; display: grid; grid-template-columns: 330px 1fr 1fr; gap: 22px; min-height: 0; }
@@ -702,6 +703,17 @@ body:not(.bloom) .gauge g.tips { display: none; }
 .s-tog { width: 110px; color: var(--dim) !important; }
 .s-tog.on { color: var(--ok) !important; border-color: var(--ok) !important; }
 .s-ticks { display: flex; gap: 6px; }
+.s-row[data-row="panels"], .s-row[data-row="alert_toasts"] { grid-column: 1 / -1; }
+.s-lay { display: grid; grid-template-columns: 640px 1fr; gap: 50px; margin: 8px 0 22px; }
+.s-map { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; height: 360px; }
+.s-map > i { border-bottom: 2px dashed var(--frame); }
+.s-map-mid { display: grid; gap: 8px; min-height: 0; }
+#settings .s-map button { background: var(--panel); border: 2px solid var(--frame-hi); color: var(--bright); font-size: 20px; min-width: 0; padding: 0; }
+#settings .s-map button:hover { border-color: var(--hot); color: var(--hot); }
+.s-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.s-hidden { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 40px; }
+#settings .s-btn.off { border-style: dashed; color: var(--dim); }
+#settings .s-btn.off:hover { color: var(--ok); border-color: var(--ok); }
 #settings .s-tick { min-width: 64px; padding: 4px 8px; color: var(--dim); }
 #settings .s-tick.on { color: var(--ok); border-color: var(--ok); }
 .s-num { display: flex; gap: 6px; }

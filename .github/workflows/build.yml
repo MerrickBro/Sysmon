@@ -83,7 +83,9 @@ jobs:
         run: python tests/v228.py
 
       - name: Frame time, readings, cores, games and batteries test
-        run: python tests/v229.py
+        run: |
+          python tests/v229.py
+          node tests/panels.js
 
       - name: Stamp version
         shell: pwsh

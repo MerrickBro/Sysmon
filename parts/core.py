@@ -134,6 +134,7 @@ DEFAULT_CONFIG = {
     "fps_source": "games",
     "frame_time": True,
     "cores_card": True,
+    "panels": ["clock", "fps", "procs", "cpu", "gpu", "ram", "net", "storage"],
     "game_history": True,
     "batteries": True,
     "fps_switch_s": 2,

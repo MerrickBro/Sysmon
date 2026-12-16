@@ -155,3 +155,12 @@ assert monitor.battery_watch(low(5, plugged=True), cfg, 8, hist2) == [] and moni
 assert [a["name"] for a in hist2.alerts] == ["BATTERY LOW", "BATTERY LOW"]
 assert monitor.DEFAULT_CONFIG["alerts"]["battery_low"] == 15 and monitor.DEFAULT_CONFIG["batteries"] is True
 print("BATTERIES OK")
+
+# --== PANELS ==--
+
+every = monitor.DEFAULT_CONFIG["panels"]
+assert every == ["clock", "fps", "procs", "cpu", "gpu", "ram", "net", "storage"] and "panels" in monitor.EDITABLE and "panels" in monitor.UI_KEYS
+assert monitor.clean_value("panels", "gpu, CPU , nope", every) == ["cpu", "gpu"], "known names, in screen order"
+assert monitor.clean_value("panels", ["ram"], every) == ["ram"]
+assert monitor.clean_value("panels", "", every) == every and monitor.clean_value("panels", ["x"], every) == every, "never an empty screen"
+print("PANELS OK")
