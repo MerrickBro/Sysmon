@@ -27,7 +27,7 @@ Windows system monitor: Python backend (`monitor.py` + `parts/`) serving a web U
 A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in `EDITABLE` (and `UI_KEYS` if the page reads it, `CHOICES` for a pick list, `LIMITS` for a number range, `RESTART_KEYS` if it only applies after restart) in `monitor.py`, a row in `SETTINGS` in `ui/settings.js`, a line in `config.example.json` and a row in the README settings table. A new visual toggle also goes into the profiles (below).
 
 - JS reads a toggle as `cfg.x !== false`. Anything that must hide or settle when it turns off cannot rely on `frame()`, which stops when `anim_fps` is 0: do it in `applyCfg()` or where the reading arrives.
-- Keys kept in `config.json` but not editable: `width`, `height`, `pawnio_skip`, `profile_custom`, `profile_rev`, `hold_version`.
+- Keys kept in `config.json` but not editable: `width`, `height`, `pawnio_skip`, `fan_control`, `profile_custom`, `profile_rev`, `hold_version`.
 - `load_config` does not check types, so a hand-edited string where a number belongs can fail at start.
 
 ## Profiles
@@ -89,3 +89,4 @@ A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in
 - Phone view (`PhoneHandler` in `monitor.py`, logins in `parts/phone.py`) is look-only: it serves a fixed list of GET paths behind a cookie and no POST but the code login. `phone_code` lives in `config.json` and `phones.json` (token hashes only) in the data dir. Keep it off by default and LAN only.
 - Mini window (`ui/mini.*`, `set_mini` in `monitor.py`) is a second pywebview window; `W`, the tray item or `/api/mini` toggles it.
 - In-game overlay: drawing and rules in `parts/overlay.py` (Pillow, testable anywhere), the Win32 layered window and `overlay_loop` in `monitor.py`. It is click-through and never takes focus; keep it off by default, out of `PROFILE_KEYS`, and off the network.
+- Fan control (`parts/fans.py`, `fans_post` in `monitor.py`) stays locked until the user agrees in the page (`fan_control`, never in `EDITABLE`, so no settings file or settings POST can turn it on). Keep the 30% floor, the 85°C release, the release in `kill_helpers` and the leftover list `fans_set.json`. It cannot be tested on CI: no runner has fans.

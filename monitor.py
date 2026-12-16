@@ -36,6 +36,7 @@ from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
 from parts.games import Games
+from parts.fans import FanControl
 from parts.battery import Batteries
 from parts.phone import Phones, cookie_token, COOKIE
 from parts import overlay as ov
@@ -308,6 +309,8 @@ class Collector:
             "kinds": self.kinds(),
             "admin": is_admin(),
             "batteries": BATTERIES.read() if cfg.get("batteries", True) else [],
+            "fans": [{**f, "manual": FANS.set.get(f["ctl"])} for f in all_fans(hw)],
+            "fan_control": bool(cfg.get("fan_control")),
         }
 
     # -= Kind of each program: game, app with a window, Windows itself, or background =-
@@ -441,6 +444,8 @@ class Collector:
                     HISTORY.add(snap, self.cfg)
                     NET_SEEN.tick((snap.get("net") or {}).get("users"), self.cfg, time.time())
                     battery_watch(snap, self.cfg, time.time())
+                    fan_watch(snap, self.cfg, time.time())
+                    FANS.tick(snap, self.cfg, HISTORY)
                     if self.cfg.get("game_history", True):
                         GAMES.tick(snap)
                     diag.tick(self, snap, ms)
@@ -492,6 +497,9 @@ class DemoCollector(Collector):
             "hung": [{"name": "Discord.exe", "secs": int(self.t % 60 / 2)}] if self.t % 120 < 60 else [],
             "titles": {"chrome.exe": "Google Chrome", "explorer.exe": "Windows Explorer", "steamwebhelper.exe": "Steam Client WebHelper", "dwm.exe": "Desktop Window Manager", "MerSysmon.exe": "MerSysmon", "svc:dps": "Diagnostic Policy Service", "svc:wuauserv": "Windows Update",
                        "svc:audiosrv": "Windows Audio", "svc:other": "Other small services"},
+            "fans": [{"name": n, "ctl": c, "manual": FANS.set.get(c), "pct": FANS.set.get(c, p), "rpm": round(r * FANS.set.get(c, p) / p) if p else r}
+                     for n, r, p, c in (("CPU Fan", 1000, 42, "/demo/control/0"), ("Fan #2", 870, 40, "/demo/control/1"), ("Fan #3", 0, 0, None), ("Pump", 2650, 100, None), ("GPU Fan", 1074, 62, "/demo/control/2"))],
+            "fan_control": bool(self.cfg.get("fan_control")),
             "batteries": [{"name": "Xbox Wireless Controller", "pct": 80}, {"name": "Headset", "pct": 30}, {"name": "MX Master 3", "pct": 9}] if self.cfg.get("batteries", True) else [],
             "kinds": {"svc:dps": "win", "svc:wuauserv": "win", "svc:audiosrv": "win", "svc:other": "win", "game.exe": "game", "chrome.exe": "app", "Discord.exe": "app", "Spotify.exe": "app", "explorer.exe": "app", "steam.exe": "app", "steamwebhelper.exe": "bg",
                       "MsMpEng.exe": "bg", "dwm.exe": "win", "svchost.exe": "win", "MerSysmon.exe": "self"},
@@ -766,6 +774,56 @@ TALLY = Tally()
 GAMES = Games()
 BATTERIES = Batteries()
 LOW_BATT = set()
+
+
+FANS = FanControl()
+FAN_SEEN = {}
+FAN_HOT = 70
+FAN_WAIT = 20
+
+
+# -= Unlock, lock or set a fan from the page. Unlock needs the page to send the words the user agreed to =-
+def fans_post(data):
+    demo = bool(STATE.get("demo"))
+    act = data.get("act")
+    if act == "unlock":
+        if data.get("agree") != "I UNDERSTAND":
+            return {"ok": False, "error": "NOT CONFIRMED"}
+        save_key("fan_control", True)
+        log("FAN CONTROL UNLOCKED BY THE USER")
+        return {"ok": True, "on": True}
+    if act == "lock":
+        FANS.release(CFG, "LOCKED", demo=demo)
+        save_key("fan_control", False)
+        return {"ok": True, "on": False}
+    if act == "set":
+        with STATE["lock"]:
+            known = {f.get("ctl") for f in (STATE.get("stats") or {}).get("fans") or [] if f.get("ctl")}
+        pct = data.get("pct")
+        return FANS.apply(str(data.get("id", "")), None if pct is None else int(pct), CFG, known, demo=demo)
+    return {"ok": False, "error": "UNKNOWN"}
+
+
+# -= Tell once when a fan that was spinning sits at 0 RPM for 20 s while the CPU or GPU is 70 C or more =-
+def fan_watch(snap, cfg, now, hist=None):
+    if not cfg.get("alert_fan"):
+        FAN_SEEN.clear()
+        return []
+    hot = max((snap.get("cpu") or {}).get("temp") or 0, (snap.get("gpu") or {}).get("temp") or 0) >= FAN_HOT
+    out = []
+    for f in snap.get("fans") or []:
+        st = FAN_SEEN.setdefault(f["name"], {"spun": False, "since": None, "told": False})
+        if f["rpm"] > 0:
+            st.update(spun=True, since=None, told=False)
+        elif st["spun"] and hot:
+            st["since"] = st["since"] or now
+            if not st["told"] and now - st["since"] >= FAN_WAIT:
+                st["told"] = True
+                (hist or HISTORY).event("FAN STOPPED", None, f"{f['name']} reads 0 RPM while the PC is hot.", cfg, now)
+                out.append(f["name"])
+        else:
+            st["since"] = None
+    return out
 
 
 # -= Tell once when a battery drops to the alert level, and again only after it has been charged =-
@@ -1402,7 +1460,7 @@ LOCAL_KEYS = {"monitor", "port", "obs_url", "obs_password", "parsec_watch", "ale
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_offline", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
+            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_offline", "alert_fan", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
             "overlay", "overlay_show", "overlay_hotkey", "overlay_corner", "overlay_size", "overlay_items",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
@@ -2247,7 +2305,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/phone")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/phone")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -2292,6 +2350,8 @@ class Handler(SimpleHTTPRequestHandler):
                         result = {**startup.items(demo=demo), "admin": bool(demo or is_admin())}
                 elif self.path.startswith("/api/readings"):
                     result = TALLY.reset()
+                elif self.path.startswith("/api/fans"):
+                    result = fans_post(data)
                 elif self.path.startswith("/api/export-settings"):
                     result = export_settings()
                 elif self.path.startswith("/api/import-settings"):
@@ -3224,6 +3284,7 @@ def is_video_reader(proc):
 
 # -= Kill our own nvidia-smi and PresentMon so they never outlive Sysmon =-
 def kill_helpers():
+    FANS.release(CFG, "SYSMON IS CLOSING", demo=bool(STATE.get("demo")))
     if STATE.get("lhm"):
         STATE["lhm"].stop()
     try:

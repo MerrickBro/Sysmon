@@ -12,7 +12,7 @@ const SLIDERS = [
 let customValues = null;
 const TAB_ICONS = { PROFILE: "person", DISPLAY: "screen", LAYOUT: "window", SPEED: "gauge", MOTION: "wave", PROGRAMS: "window", TEMPERATURES: "thermo", ALERTS: "alert", SOURCES: "plug", LABELS: "tag" };
 const ROW_HEADS = { alert_offline: "THINGS THAT HAPPEN", alert_toasts: "WHEN AN ALERT FIRES", overlay: "IN-GAME OVERLAY", phone_view: "ON YOUR PHONE" };
-const ROW_NOTES = { "alerts.battery_low": "PUBLIC IP ASKS 1.1.1.1 EVERY 10 MIN AND NEVER LOGS OR POSTS THE ADDRESS // NEW PROGRAM NEEDS ADMIN", alert_discord: "DISCORD ONLY GETS THE ALERT LINE, LIKE GPU THROTTLE // 80°C // GAME", overlay_items: "WORKS IN BORDERLESS AND WINDOWED GAMES. GAMES IN EXCLUSIVE FULLSCREEN DRAW OVER IT. IT NEVER TAKES CLICKS OR FOCUS." };
+const ROW_NOTES = { alert_fan: "PUBLIC IP ASKS 1.1.1.1 EVERY 10 MIN AND NEVER LOGS OR POSTS THE ADDRESS // NEW PROGRAM NEEDS ADMIN", alert_discord: "DISCORD ONLY GETS THE ALERT LINE, LIKE GPU THROTTLE // 80°C // GAME", overlay_items: "WORKS IN BORDERLESS AND WINDOWED GAMES. GAMES IN EXCLUSIVE FULLSCREEN DRAW OVER IT. IT NEVER TAKES CLICKS OR FOCUS." };
 const PANEL_NAMES = [["clock", "CLOCK"], ["fps", "FPS"], ["procs", "PROCS"], ["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["net", "NET"], ["storage", "STORAGE"]];
 const LAYOUT_PRESETS = [["EVERYTHING", PANEL_NAMES.map(([k]) => k)], ["GAMING", ["fps", "cpu", "gpu", "ram", "net"]], ["STREAMING", ["clock", "fps", "cpu", "gpu", "net"]], ["ESSENTIALS", ["cpu", "gpu", "ram"]]];
 const TICK_ROWS = { panels: PANEL_NAMES, overlay_items: [["fps", "FPS"], ["cpu", "CPU"], ["gpu", "GPU"], ["ram", "RAM"], ["ping", "PING"]] };
@@ -128,6 +128,7 @@ const SETTINGS = [
     ["alert_ip", "PUBLIC IP CHANGED", "bool"],
     ["alert_new_net", "NEW PROGRAM GOES ONLINE", "bool"],
     ["alerts.battery_low", "BATTERY LOW % (0 = OFF)", "num", 0, 100, 1],
+    ["alert_fan", "A FAN STOPS WHILE THE PC IS HOT (70°C OR MORE)", "bool"],
     ["alert_toasts", "WINDOWS NOTIFICATION (NEEDS THE TRAY ICON)", "bool"],
     ["alert_run", "RUN A PROGRAM", "program"],
     ["alert_discord", "POST TO DISCORD", "webhook"],

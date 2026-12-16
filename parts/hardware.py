@@ -363,6 +363,23 @@ def core_temps(sensors):
     return [found[k] for k in sorted(found)]
 
 
+# -= Every fan LHM reports: name, RPM and its control percent when one shares its number =-
+def all_fans(hw):
+    out = []
+    for h in hw:
+        fans = [s for s in h["sensors"] if s["group"].lower().startswith("fan") and s["value"] is not None]
+        ctrl = [s for s in h["sensors"] if s["group"].lower().startswith("control") and s["value"] is not None]
+        for f in fans:
+            num_of = lambda s: (re.findall(r"\d+", str(s["name"])) or [""])[-1]
+            hit = next((c for c in ctrl if num_of(c) == num_of(f)), None)
+            pct = hit["value"] if hit else None
+            name = str(f["name"]).strip()
+            if h["kind"] == "gpu" and "gpu" not in name.lower():
+                name = f"GPU {name}"
+            out.append({"name": name, "rpm": round(f["value"]), "pct": None if pct is None else round(pct), "ctl": (hit.get("id") or None) if hit else None})
+    return out[:12]
+
+
 # -= Name of the sensor pick would use, upper case =-
 def pick_name(sensors, group, *names, agg=None):
     pool = [s for s in sensors if s["group"].lower().startswith(group.lower()) and s["value"] is not None]
