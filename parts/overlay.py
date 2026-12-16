@@ -6,9 +6,8 @@ from pathlib import Path
 ITEMS = ("fps", "cpu", "gpu", "ram", "ping")
 CORNERS = ("tl", "tr", "bl", "br")
 EDGE = 16
-FONT_PX = 22
-ROW_PX = 26
-LABEL_PX = 56
+FONT_PX = 30
+FALLBACK = 0.75
 FONTS = ("consolab.ttf", "consola.ttf", "DejaVuSansMono-Bold.ttf", "DejaVuSansMono.ttf")
 BLUE = {"text": "#b0e0ff", "bright": "#dceeff", "muted": "#a3b8c4", "warn": "#ffe0b0", "hot": "#ffb0c0"}
 
@@ -98,8 +97,9 @@ def image(lines, size=100, corner="tl", colours=None, font_path=None):
     from PIL import Image, ImageDraw, ImageFilter
     k = max(75, min(150, int(size or 100))) / 100
     col = colours or palette("", "blue")
-    big, small = font(round(FONT_PX * k), font_path), font(round(FONT_PX * 0.8 * k), font_path)
-    row, label, gap, pad = round(ROW_PX * k), round(LABEL_PX * k), round(10 * k), round(8 * k)
+    px = FONT_PX * k * (1 if font_path and Path(font_path).exists() else FALLBACK)
+    big, small = font(round(px), font_path), font(round(px * 0.8), font_path)
+    row, label, gap, pad = round(px * 1.15), round(px * 2.1), round(px * 0.4), round(px * 0.3)
     meas = ImageDraw.Draw(Image.new("L", (1, 1)))
     width = lambda t, f: meas.textlength(t, font=f)
     spans = [sum(width(t, big) for t, _ in parts) + gap * (len(parts) - 1) for _, parts in lines]
