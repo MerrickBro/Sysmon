@@ -621,7 +621,7 @@ function markRow(data) {
   const lo = Math.min(...list), hi = Math.max(...list), avg = list.reduce((a, b) => a + b, 0) / list.length;
   for (const [cls, v] of [["lo", lo], ["hi", hi], ["avg", avg]]) bar.querySelector(`.mk.${cls}`).style.left = `${Math.max(0, Math.min(100, pct(v)))}%`;
   bar.classList.add("marked");
-  setText(hv.lastChild, `LO ${fix(lo)}  AVG ${fix(avg)}  HI ${fix(hi)}`);
+  setText(hv.lastChild, `LO ${fix(lo)} AVG ${fix(avg)} HI ${fix(hi)}`);
 }
 
 // -= Start or stop marks as the mouse moves over the CPU and GPU rows =-
