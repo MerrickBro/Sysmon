@@ -101,6 +101,8 @@ const SETTINGS = [
     ["show_specs", "SPECS BUTTON IN POP-OUTS", "bool"],
     ["frame_time", "FRAME TIME GRAPH IN FPS POP-OUT", "bool"],
     ["cores_card", "CORES CARD IN CPU POP-OUT", "bool"],
+    ["game_history", "GAME HISTORY (G)", "bool"],
+    ["batteries", "BATTERY LEVELS", "bool"],
   ]],
   ["TEMPERATURES", [
     ["temp_warn.cpu", "CPU WARN °C", "num", 30, 110, 1],
@@ -115,6 +117,7 @@ const SETTINGS = [
     ["alerts.commit", "COMMIT LIMIT % (0 = OFF)", "num", 0, 100, 1],
     ["alerts.disk_full", "DRIVE FULL %", "num", 10, 100, 1],
     ["alerts.ping_loss", "PING LOSS % (0 = OFF)", "num", 0, 100, 1],
+    ["alerts.battery_low", "BATTERY LOW % (0 = OFF)", "num", 0, 100, 1],
     ["show_throttle", "THROTTLING WARNING", "bool"],
     ["show_frozen", "FROZEN APP WARNING", "bool"],
     ["alert_offline", "CONNECTION LOST", "bool"],

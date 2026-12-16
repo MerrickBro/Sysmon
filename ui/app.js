@@ -771,6 +771,9 @@ function renderHung(s) {
   gotSetup(s.setup, s.lhm);
   setText($("#ver"), s.app?.version ? s.app.version.toUpperCase() : "");
   setText($("#update"), s.app?.newer ? `[ UPDATE ${s.app.latest.toUpperCase()} ]` : "");
+  const weak = cfg.batteries !== false ? (s.batteries || []).filter((b) => b.pct <= 30 && !b.plugged).sort((x, y) => x.pct - y.pct) : [];
+  setText($("#batt"), weak.length ? `[ ${weak[0].name.toUpperCase().slice(0, 18)} ${weak[0].pct}%${weak.length > 1 ? ` +${weak.length - 1}` : ""} ]` : "");
+  $("#batt").classList.toggle("low", !!weak.length && weak[0].pct <= 15);
   $("#host").classList.toggle("gone", all.length > 0);
 }
 
@@ -1491,7 +1494,7 @@ function toast(text, sub = "") {
 // -= Every key Sysmon answers to, by where it works =-
 const KEY_LIST = [
   ["ANYWHERE", [["hotkey", "MOVE SYSMON TO THE NEXT MONITOR"], ["profile_hotkey", "NEXT PROFILE"]]],
-  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["T", "ALL READINGS: LOW, AVERAGE, HIGH"], ["M", "NEXT MONITOR"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
+  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["T", "ALL READINGS: LOW, AVERAGE, HIGH"], ["G", "GAMES: TIME PLAYED AND FPS"], ["M", "NEXT MONITOR"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
   ["IN A POP-OUT", [["R", "NEXT GRAPH RANGE"], ["/", "FIND A PROGRAM"], ["I", "SPECS"], ["X", "RESET (IN ALL READINGS)"], ["C", "COPY ALL SPECS (IN SPECS)"], ["ESC", "BACK"]]],
   ["IN SETTINGS", [["/", "FIND A SETTING"], ["UP / DOWN", "SWITCH TABS"], ["ENTER", "SAVE"], ["ESC", "CLEAR THE FIND, THEN CLOSE"]]],
 ];
@@ -1557,11 +1560,16 @@ async function onKey(e) {
   if (label) pressFlash($(label));
   if (e.key === "?") return toggleKeys(true);
   if (e.key === "s" || e.key === "S") return openSettings();
+  if (typeof detailKind !== "undefined" && detailKind === "games") {
+    if (e.key === "r" || e.key === "R") return gamesGo(GAME_RANGES[(GAME_RANGES.findIndex(([n]) => n === gamesDays) + 1) % GAME_RANGES.length][0]);
+    if (e.key === "Backspace" && gamesName) return gamesGo(null, null);
+  }
   if ((e.key === "r" || e.key === "R") && typeof detailOpen === "function" && detailOpen()) return cycleRange();
   if (e.key === "a" || e.key === "A") return openDetail("alerts");
   if (e.key === "p" || e.key === "P") return openDetail("parsec");
   if (e.key === "v" || e.key === "V") return openDetail("versions");
   if (e.key === "t" || e.key === "T") return openDetail("readings");
+  if (e.key === "g" || e.key === "G") return openDetail("games");
   if ((e.key === "x" || e.key === "X") && typeof detailKind !== "undefined" && detailKind === "readings") return resetTally();
   if ((e.key === "i" || e.key === "I") && typeof detailOpen === "function" && detailOpen()) return specsOpen() ? closeSpecs() : openSpecs();
   if ((e.key === "c" || e.key === "C") && typeof specsOpen === "function" && specsOpen()) return copySpecs();

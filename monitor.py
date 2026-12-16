@@ -35,6 +35,8 @@ from parts import startup
 from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
+from parts.games import Games
+from parts.battery import Batteries
 from parts.phone import Phones, cookie_token, COOKIE
 from parts import overlay as ov
 
@@ -305,6 +307,7 @@ class Collector:
             "titles": {**self.book.read(self.procs.pids, self.table.lead), **self.services.titles(self.procs.pids)},
             "kinds": self.kinds(),
             "admin": is_admin(),
+            "batteries": BATTERIES.read() if cfg.get("batteries", True) else [],
         }
 
     # -= Kind of each program: game, app with a window, Windows itself, or background =-
@@ -437,6 +440,9 @@ class Collector:
                 try:
                     HISTORY.add(snap, self.cfg)
                     NET_SEEN.tick((snap.get("net") or {}).get("users"), self.cfg, time.time())
+                    battery_watch(snap, self.cfg, time.time())
+                    if self.cfg.get("game_history", True):
+                        GAMES.tick(snap)
                     diag.tick(self, snap, ms)
                 except Exception as err:
                     diag.error("HISTORY/DIAG", err)
@@ -486,6 +492,7 @@ class DemoCollector(Collector):
             "hung": [{"name": "Discord.exe", "secs": int(self.t % 60 / 2)}] if self.t % 120 < 60 else [],
             "titles": {"chrome.exe": "Google Chrome", "explorer.exe": "Windows Explorer", "steamwebhelper.exe": "Steam Client WebHelper", "dwm.exe": "Desktop Window Manager", "MerSysmon.exe": "MerSysmon", "svc:dps": "Diagnostic Policy Service", "svc:wuauserv": "Windows Update",
                        "svc:audiosrv": "Windows Audio", "svc:other": "Other small services"},
+            "batteries": [{"name": "Xbox Wireless Controller", "pct": 80}, {"name": "Headset", "pct": 30}, {"name": "MX Master 3", "pct": 9}] if self.cfg.get("batteries", True) else [],
             "kinds": {"svc:dps": "win", "svc:wuauserv": "win", "svc:audiosrv": "win", "svc:other": "win", "game.exe": "game", "chrome.exe": "app", "Discord.exe": "app", "Spotify.exe": "app", "explorer.exe": "app", "steam.exe": "app", "steamwebhelper.exe": "bg",
                       "MsMpEng.exe": "bg", "dwm.exe": "win", "svchost.exe": "win", "MerSysmon.exe": "self"},
             "parsec": {"status": "on", "watch": ["Friend"], "checked": time.time() - 12,
@@ -513,6 +520,7 @@ class DemoCollector(Collector):
     def loop(self):
         HISTORY.save = lambda: None
         HISTORY.fake()
+        GAMES.fake()
         while True:
             snap = self.collect()
             add_cooling(snap)
@@ -755,6 +763,24 @@ class Tally:
 
 
 TALLY = Tally()
+GAMES = Games()
+BATTERIES = Batteries()
+LOW_BATT = set()
+
+
+# -= Tell once when a battery drops to the alert level, and again only after it has been charged =-
+def battery_watch(snap, cfg, now, hist=None):
+    limit = (cfg.get("alerts") or {}).get("battery_low", 15)
+    out = []
+    for b in snap.get("batteries") or []:
+        if limit and b["pct"] <= limit and not b.get("plugged"):
+            if b["name"] not in LOW_BATT:
+                LOW_BATT.add(b["name"])
+                (hist or HISTORY).event("BATTERY LOW", None, f"{b['name']} is at {b['pct']}%.", cfg, now)
+                out.append(b["name"])
+        elif b["pct"] > limit + 5 or b.get("plugged"):
+            LOW_BATT.discard(b["name"])
+    return out
 
 
 class History:
@@ -1376,19 +1402,19 @@ LOCAL_KEYS = {"monitor", "port", "obs_url", "obs_password", "parsec_watch", "ale
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_offline", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
+            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_offline", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
             "overlay", "overlay_show", "overlay_hotkey", "overlay_corner", "overlay_size", "overlay_items",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "overlay_hotkey", "presentmon", "ping_hosts", "port"}
 LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16),
-          "service_min_mb": (1, 500), "hover_ms": (0, 3000), "parsec_s": (10, 600), "fps_switch_s": (0, 30), "ping_loss": (0, 100),
+          "service_min_mb": (1, 500), "hover_ms": (0, 3000), "parsec_s": (10, 600), "fps_switch_s": (0, 30), "ping_loss": (0, 100), "battery_low": (0, 100),
           "crt_strength": (10, 100), "away_min": (1, 120), "phone_port": (1024, 65535), "overlay_size": (75, 150)}
 CHOICES = {"theme": ("blue", "amber", "green", "white", "red", "purple", "pink", "cyan", "custom"), "detail_range": ("1m", "10m", "30m", "1h", "6h", "12h", "24h", "7d"), "fps_source": ("games", "focus"), "warp_style": ("soft", "dust", "edge"), "snow_when": ("december", "always"), "graph_scale": ("full", "zoom"),
            "auto_profile_to": ("minimal", "low", "light"), "auto_profile_on": ("both", "game", "throttle"), "small_screen": ("scroll", "shrink"),
            "overlay_show": ("game", "hotkey"), "overlay_corner": ov.CORNERS}
 UI_KEYS = ("theme", "hotkey", "profile_hotkey", "theme_main", "theme_accent", "fill_window", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "refresh_ms", "anim_fps", "fps_ms", "auto_update", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
-           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "frame_time", "cores_card", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "small_screen",
+           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "frame_time", "cores_card", "game_history", "batteries", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "small_screen",
            "overlay", "overlay_corner", "overlay_size", "overlay_items")
 
 HEX_KEYS = ("theme_main", "theme_accent")
@@ -2114,6 +2140,19 @@ class Handler(SimpleHTTPRequestHandler):
             return self.live()
         if self.path.startswith("/api/versions"):
             body = json.dumps(STATE["versions"].view()).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/api/games"):
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:
+                days = max(1, min(400, int((q.get("days") or ["30"])[0])))
+            except ValueError:
+                days = 30
+            body = json.dumps(GAMES.view(days, (q.get("name") or [None])[0]) if CFG.get("game_history", True) else {"off": True, "games": [], "sessions": []}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")

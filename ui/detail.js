@@ -75,6 +75,7 @@ const DETAIL = {
   obs: (s) => obsSpec(s.obs || {}),
   fps: (s) => fpsSpec(s),
   alerts: () => ({ title: "> ALERT LOG", sensors: null, log: true, cards: [] }),
+  games: () => ({ title: "> GAMES", sensors: null, log: true, custom: renderGames, cards: [] }),
   readings: () => ({ title: "> ALL READINGS :: LOWEST, AVERAGE, HIGHEST", sensors: null, log: true, custom: renderTally, cards: [] }),
   versions: () => ({ title: "> VERSIONS", sensors: null, log: true, custom: renderVersions, cards: [] }),
   parsec: (s) => ({ title: `> PARSEC${s.parsec?.up?.length ? ` :: ${s.parsec.up.map((u) => u.user.toUpperCase()).join(", ")} ON` : ""}`, sensors: null, log: true, custom: () => renderParsec(s.parsec || {}), cards: [] }),
@@ -90,7 +91,9 @@ function netProcs(n, s) {
   const top = Math.max(1, ...list.map((x) => x.down + x.up));
   const all = Math.max(1, list.reduce((a, x) => a + x.down + x.up, 0));
   const empty = { admin: "RUN SYSMON AS ADMIN FOR PER-PROGRAM TRAFFIC", error: "NETWORK TRACE FAILED // SEE SYSMON.LOG", off: "NETWORK TRACE OFF" }[n.users_status] || "NO TRAFFIC";
+  const batts = cfg.batteries !== false ? s.batteries || [] : [];
   return {
+    ...(batts.length ? { small: true, title: "BATTERIES", info: batts.map((b) => [b.name.toUpperCase(), `${b.pct}%${b.plugged ? " // CHARGING" : ""}`, b.plugged ? "ok" : b.pct <= 15 ? "hot" : b.pct <= 30 ? "warn" : "ok"]) } : {}),
     head: ["DOWN", "UP", "SHARE"], empty, counts: countOf(s),
     list: list.map((x) => ({ name: x.name, pct: ((x.down + x.up) / top) * 100, cols: [[rate(x.down).join(" ").replace("/s", ""), "on"], [rate(x.up).join(" ").replace("/s", ""), "on"], [`${fix(((x.down + x.up) / all) * 100)}%`]] })),
   };
@@ -160,6 +163,43 @@ function drawCores(ctx, cv, t, temps, per) {
       ctx.fillText(`${fix(temp)}°`, x + cw - 2, y + 2);
     }
   });
+}
+
+// -= Game history: totals per game, or one game's sessions =-
+let gamesData = null, gamesAt = 0, gamesDays = 30, gamesName = null;
+const GAME_RANGES = [[7, "7D"], [30, "30D"], [365, "1Y"]];
+const playTime = (s) => (s >= 3600 ? `${fix(s / 3600, 1)} H` : `${Math.max(1, Math.round(s / 60))} MIN`);
+const dayAgo = (t) => { const d = Math.floor((Date.now() / 1000 - t) / 86400); return d < 1 ? "TODAY" : d < 2 ? "YESTERDAY" : d < 14 ? `${d} DAYS AGO` : d < 60 ? `${Math.round(d / 7)} WEEKS AGO` : `${Math.round(d / 30)} MONTHS AGO`; };
+async function renderGames() {
+  const want = detailKind;
+  if (Date.now() - gamesAt > 3000) {
+    gamesAt = Date.now();
+    try { gamesData = await (await fetch(`/api/games?days=${gamesDays}${gamesName ? `&name=${encodeURIComponent(gamesName)}` : ""}`, { cache: "no-store" })).json(); } catch {}
+    if (detailKind !== want) return;
+  }
+  const d = gamesData || { games: [], sessions: [] };
+  const tabs = GAME_RANGES.map(([n, t]) => `<b data-games-days="${n}" class="${n === gamesDays ? "on" : ""}">[${t}]</b>`).join(" ");
+  const lvl = (v, warn, hot, up) => (v == null ? "dim" : (up ? v >= hot : v <= hot) ? "hot" : (up ? v >= warn : v <= warn) ? "warn" : "");
+  const perf = (g) => `<span>${g.avg == null ? "-" : fix(g.avg)}</span><span class="${lvl(g.low1, 45, 30)}">${g.low1 == null ? "-" : fix(g.low1)}</span>`;
+  if (d.off) return renderTable("games", `<div class="gm lh"><span>GAME HISTORY IS OFF</span></div>`, [], "TURN IT ON IN SETTINGS > PROGRAMS > GAME HISTORY", "");
+  if (gamesName) {
+    const when = (t) => new Date(t * 1000).toLocaleString([], { weekday: "short", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).toUpperCase();
+    const rows = (d.sessions || []).map((g) => { const u = g.fps_secs ? (g.under30 * 100) / g.fps_secs : null;
+      return `<div class="gm"><span>${when(g.start)}</span><span>${playTime(g.secs)}</span><span></span>${perf(g)}<span class="${lvl(u, 1, 5, true)}">${u == null ? "-" : `${fix(u, u < 10 ? 1 : 0)}%`}</span><span>${g.gpu == null ? "-" : `${g.gpu}°C`}</span><span></span></div>`; });
+    return renderTable("games", `<div class="gm lh"><span>${esc((d.games.find((g) => g.name === gamesName)?.title || title(gamesName)).toUpperCase())} // SESSIONS</span><span>PLAYED</span><span></span><span>AVG FPS</span><span>1% LOW</span><span>UNDER 30 FPS</span><span>GPU PEAK</span><span>${tabs}</span></div>`, rows, "NO SESSIONS IN THIS RANGE", "CLICK HERE OR PRESS BACKSPACE FOR ALL GAMES // R FOR THE NEXT RANGE");
+  }
+  const most = Math.max(1, ...d.games.map((g) => g.secs));
+  const rows = d.games.map((g) => `<div class="gm pick${g.live ? " live" : ""}" data-game="${esc(g.name)}"><span><i style="width:${Math.max(2, (g.secs / most) * 100)}%"></i>${esc(g.title ? g.title.toUpperCase() : title(g.name))}</span><span>${playTime(g.secs)}</span><span>${g.sessions}</span>${perf(g)}<span class="${lvl(g.under30, 1, 5, true)}">${g.under30 == null ? "-" : `${fix(g.under30, g.under30 < 10 ? 1 : 0)}%`}</span><span class="${lvl(g.gpu, cfg.temp_warn?.gpu ?? 75, cfg.temp_hot?.gpu ?? 85, true)}">${g.gpu == null ? "-" : `${g.gpu}°C`}</span><span class="dim">${g.live ? "PLAYING NOW" : dayAgo(g.last)}</span></div>`);
+  const foot = d.games.length ? `${playTime(d.secs)} IN ${d.count} SESSION${d.count === 1 ? "" : "S"} // CLICK A GAME FOR ITS SESSIONS // R FOR THE NEXT RANGE // KEPT ON THIS PC ONLY` : "KEPT ON THIS PC ONLY";
+  renderTable("games", `<div class="gm lh"><span>GAME</span><span>PLAYED</span><span>SESSIONS</span><span>AVG FPS</span><span>1% LOW</span><span>UNDER 30 FPS</span><span>GPU PEAK</span><span>${tabs}</span></div>`, rows, "NO GAMES PLAYED IN THIS RANGE YET // SESSIONS UNDER A MINUTE ARE NOT KEPT", foot);
+}
+
+// -= Change the range or step in and out of one game =-
+function gamesGo(days, name) {
+  gamesDays = days ?? gamesDays;
+  gamesName = name === undefined ? gamesName : name;
+  gamesAt = 0;
+  renderGames();
 }
 
 // -= Lowest, average and highest of every reading since the last reset =-
@@ -1433,6 +1473,12 @@ $("#d-grid").addEventListener("click", (e) => {
   const sw = e.target.closest("[data-switch]");
   if (sw) return versionAct(sw.dataset.switch);
   if (detailKind === "readings" && e.target.closest(".p-foot")) return resetTally();
+  if (detailKind === "games") {
+    const tab = e.target.closest("[data-games-days]"), row = e.target.closest("[data-game]");
+    if (tab) return gamesGo(Number(tab.dataset.gamesDays));
+    if (row) return gamesGo(null, row.dataset.game);
+    if (gamesName && e.target.closest(".p-foot")) return gamesGo(null, null);
+  }
   const b = e.target.closest("[data-act]");
   if (b) parsecAct(b.dataset.act);
 });

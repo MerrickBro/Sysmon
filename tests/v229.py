@@ -1,6 +1,7 @@
 import os
 import sys
 import tempfile
+import json
 from collections import deque
 from pathlib import Path
 
@@ -86,3 +87,71 @@ ryzen = [sens("Core (Tctl/Tdie)", 62), sens("CCD1 (Tdie)", 60)]
 assert monitor.core_temps(ryzen) == [], "one temperature is not a per-core list"
 assert monitor.DEFAULT_CONFIG["cores_card"] is True and "cores_card" in monitor.UI_KEYS
 print("CORE TEMPERATURES OK")
+
+# --== GAME HISTORY ==--
+
+from parts import games as gamesmod
+from parts import battery as battmod
+
+gpath = Path(os.environ["SYSMON_DATA"]) / "games.json"
+gm = gamesmod.Games(gpath)
+snap = lambda fps, kinds=None, gpu=70: {"kinds": kinds if kinds is not None else {"game.exe": "game", "chrome.exe": "app"}, "fps": {"apps": [{"name": "game.exe", "fps": fps}, {"name": "chrome.exe", "fps": 60}]}, "gpu": {"temp": gpu}, "titles": {"game.exe": "My Game"}}
+t = 10000.0
+gm.tick(snap(100), t)
+for i in range(1, 201):
+    gm.tick(snap(20 if i <= 10 else 100, gpu=70 + (i == 50) * 9), t + i)
+v = gm.view(30, now=t + 200)
+assert len(v["games"]) == 1 and v["games"][0]["name"] == "game.exe" and v["games"][0]["live"] and v["games"][0]["title"] == "My Game", v
+assert v["games"][0]["secs"] == 200 and v["games"][0]["avg"] == 96 and v["games"][0]["under30"] == 5.0 and v["games"][0]["gpu"] == 79, v["games"][0]
+assert v["games"][0]["low1"] == 20, "1% low comes from the slowest seconds"
+gm.tick(snap(0, kinds={}), t + 230)
+assert "game.exe" in gm.open, "a short gap keeps the session open"
+gm.tick(snap(0, kinds={}), t + 300)
+assert not gm.open and len(gm.sessions) == 1 and json.loads(gpath.read_text())[0]["secs"] == 200
+gm.tick(snap(100), t + 400)
+gm.tick(snap(100), t + 404)
+gm.tick(snap(0, kinds={}), t + 500)
+assert len(gm.sessions) == 1, "a session under a minute is not kept"
+gm.tick(snap(100), t + 9000)
+assert gm.open["game.exe"]["secs"] == 5.0, "a long pause between readings adds at most 5 seconds"
+again = gamesmod.Games(gpath)
+v = again.view(30, name="game.exe", now=t + 600)
+assert v["count"] == 1 and len(v["sessions"]) == 1 and v["sessions"][0]["avg"] == 96.0
+assert again.view(30, now=t + 86400 * 40)["games"] == [], "outside the range"
+demo = gamesmod.Games(gpath)
+demo.fake()
+assert [g["title"] for g in demo.view(30)["games"]][0] == "Roblox" and len(demo.view(7)["games"]) >= 1
+assert monitor.DEFAULT_CONFIG["game_history"] is True and "game_history" in monitor.EDITABLE
+print("GAME HISTORY OK")
+
+# --== BATTERIES ==--
+
+text = '﻿[{"name":"Xbox Wireless Controller","pct":80},{"name":"Headset","pct":130},{"name":"","pct":5},{"name":"Mouse","pct":"9"},{"name":"Mouse","pct":40},{"oops":1}]'
+assert battmod.parse_devices(text) == [{"name": "Mouse", "pct": 9}, {"name": "Xbox Wireless Controller", "pct": 80}], battmod.parse_devices(text)
+assert battmod.parse_devices("not json") == [] and battmod.parse_devices('{"name":"x","pct":5}') == [] and battmod.parse_devices("") == []
+asked = []
+b = battmod.Batteries(ask=lambda: asked.append(1) or [{"name": "Pad", "pct": 50}])
+b.laptop = lambda: []
+assert b.read(now=1000, wait=True) == [{"name": "Pad", "pct": 50}]
+b.read(now=1100, wait=True)
+assert len(asked) == 1, "asked every five minutes, not every reading"
+b.read(now=1400, wait=True)
+assert len(asked) == 2
+boom = battmod.Batteries(ask=lambda: 1 / 0)
+boom.laptop = lambda: []
+assert boom.read(now=1, wait=True) == [] and boom.busy is False, "a failed read is not fatal"
+
+hist2 = monitor.History.__new__(monitor.History)
+hist2.alerts, hist2.lock = [], threading.Lock()
+cfg = {"alerts": {"battery_low": 15}, "alert_toasts": False}
+low = lambda pct, plugged=False: {"batteries": [{"name": "Mouse", "pct": pct, "plugged": plugged}]}
+monitor.LOW_BATT.clear()
+assert monitor.battery_watch(low(40), cfg, 1, hist2) == []
+assert monitor.battery_watch(low(12), cfg, 2, hist2) == ["Mouse"] and monitor.battery_watch(low(11), cfg, 3, hist2) == [], "told once"
+assert monitor.battery_watch(low(18), cfg, 4, hist2) == [] and monitor.battery_watch(low(12), cfg, 5, hist2) == [], "not again until it is charged"
+assert monitor.battery_watch(low(60), cfg, 6, hist2) == [] and monitor.battery_watch(low(10), cfg, 7, hist2) == ["Mouse"]
+monitor.LOW_BATT.clear()
+assert monitor.battery_watch(low(5, plugged=True), cfg, 8, hist2) == [] and monitor.battery_watch(low(5), {"alerts": {"battery_low": 0}}, 9, hist2) == []
+assert [a["name"] for a in hist2.alerts] == ["BATTERY LOW", "BATTERY LOW"]
+assert monitor.DEFAULT_CONFIG["alerts"]["battery_low"] == 15 and monitor.DEFAULT_CONFIG["batteries"] is True
+print("BATTERIES OK")
