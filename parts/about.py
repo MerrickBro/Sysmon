@@ -18,6 +18,8 @@ from parts.programs import version_strings
 # --== WHAT IS THIS ==--
 CACHE = {}
 ANSWERS = "https://api.duckduckgo.com/?format=json&no_html=1&skip_disambig=1&q="
+WIKI = "https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&gsrsearch="
+COMMON = {"windows", "service", "services", "microsoft", "client", "helper", "update", "manager", "system"}
 SEARCH = "https://duckduckgo.com/?q="
 DEMO_TEXT = {
     "sysmain": ("SysMain watches which programs you open most and loads parts of them into memory ahead of time so they start faster. On a PC with an SSD the gain is small.", "learn.microsoft.com"),
@@ -59,7 +61,7 @@ def what(kind, key, watch=None, demo=False):
         e = services.BY_KEY.get(key)
         if not e:
             return {"ok": False, "error": "NOT ON THE LIST"}
-        out = {"ok": True, "title": e["label"], "q": f"{e['names'][0]} Windows service", "url": "", "rows": [], "pids": [], "note": ""}
+        out = {"ok": True, "title": e["label"], "q": f"{e['names'][0]} Windows service", "term": e.get("term") or e["label"].title(), "url": "", "rows": [], "pids": [], "note": ""}
         if demo:
             mb = dict(services.DEMO_RUNNING).get(key)
             out["rows"] = [["FULL NAME", f"{e['names'][0]}"], ["MADE BY", "MICROSOFT CORPORATION // SIGNED"], ["FILE", rf"C:\Windows\System32\{e['names'][0].lower()}.dll"],
@@ -83,7 +85,7 @@ def what(kind, key, watch=None, demo=False):
         b = bloat.BY_KEY.get(key)
         if not b:
             return {"ok": False, "error": "NOT ON THE LIST"}
-        out = {"ok": True, "title": b["label"], "q": f"{b['label'].title()} Windows", "url": b["url"], "rows": [], "pids": [], "note": ""}
+        out = {"ok": True, "title": b["label"], "q": f"{b['label'].title()} Windows", "term": b["label"].title(), "url": b["url"], "rows": [], "pids": [], "note": ""}
         if demo:
             out["rows"] = [["FULL NAME", b["label"].title()], ["MADE BY", "MICROSOFT CORPORATION // SIGNED"], ["FILE", rf"C:\Program Files\WindowsApps\{b['exes'][0]}"]]
             out["demo_mb"] = dict(bloat.DEMO_RUNNING).get(key)
@@ -96,11 +98,12 @@ def what(kind, key, watch=None, demo=False):
     if not exe:
         return {"ok": False, "error": "NOT ON THE LIST"}
     item = next((x for x in startup.items(demo=demo).get("items", []) if x["exe"].lower() == exe.lower()), None)
-    out = {"ok": True, "title": re.sub(r"\.(exe|lnk)$", "", exe, flags=re.I).upper(), "q": f"what is {exe}", "url": "", "rows": [], "pids": [], "note": ""}
+    out = {"ok": True, "title": re.sub(r"\.(exe|lnk)$", "", exe, flags=re.I).upper(), "q": f"what is {exe}", "term": re.sub(r"\.(exe|lnk)$", "", exe, flags=re.I), "url": "", "rows": [], "pids": [], "note": ""}
     if item:
         cost = "" if item.get("cpu") is None else f"{item['cpu']:.1f} S CPU // {(item.get('disk') or 0) / 2**20:.1f} MB DISK" + (f" // {item['impact']}" if item.get("impact") else "")
         out["boot"] = cost
-        out["q"] = f"what is {item['what'].title()} {exe}" if item.get("what") and item["what"] != out["title"] else out["q"]
+        if item.get("what") and item["what"] != out["title"]:
+            out["q"], out["term"] = f"what is {item['what'].title()} {exe}", item["what"].title()
     if demo:
         out["rows"] = [["FULL NAME", (item or {}).get("what", out["title"])], ["MADE BY", "EXAMPLE INC. // SIGNED"], ["FILE", rf"C:\Program Files\{out['title'].title()}\{exe}"]]
         out["demo_mb"] = 88
@@ -185,9 +188,15 @@ def page_summary(page):
     return ""
 
 
+# -= True when a found text is about the thing asked for =-
+def about_it(term, title, text):
+    words = [w for w in re.findall(r"[a-z0-9]{4,}", term.lower()) if w not in COMMON]
+    return bool(words) and all(w in f"{title} {text}".lower() for w in words[:2])
+
+
 # -= A short description and where it came from, cached per question =-
-def web_text(q, url="", get=None):
-    key = (q, url)
+def web_text(term, url="", get=None):
+    key = (term, url)
     if key in CACHE:
         return CACHE[key]
     get, text, source = get or fetch, "", ""
@@ -198,11 +207,21 @@ def web_text(q, url="", get=None):
             log(f"WHAT IS THIS: {urllib.parse.urlparse(url).netloc}: {err!r}")
     if not text:
         try:
-            data = json.loads(get(ANSWERS + urllib.parse.quote(q)))
-            text = tidy(data.get("AbstractText") or data.get("Answer") or "")
-            source = urllib.parse.urlparse(data.get("AbstractURL") or "").netloc or (data.get("AbstractSource") or "duckduckgo.com").lower()
+            data = json.loads(get(ANSWERS + urllib.parse.quote(term)))
+            found = tidy(data.get("AbstractText") or "")
+            if about_it(term, data.get("Heading") or "", found):
+                text, source = found, urllib.parse.urlparse(data.get("AbstractURL") or "").netloc or "duckduckgo.com"
         except Exception as err:
             log(f"WHAT IS THIS: SEARCH: {err!r}")
+    if not text:
+        try:
+            pages = (json.loads(get(WIKI + urllib.parse.quote(term))).get("query") or {}).get("pages") or {}
+            for page in pages.values():
+                found = tidy(page.get("extract") or "")
+                if about_it(term, page.get("title") or "", found):
+                    text, source = found, "en.wikipedia.org"
+        except Exception as err:
+            log(f"WHAT IS THIS: WIKIPEDIA: {err!r}")
     out = {"text": text, "source": re.sub(r"^www\.", "", source) if text else ""}
     if text:
         CACHE[key] = out

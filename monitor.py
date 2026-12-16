@@ -2209,7 +2209,7 @@ def what_post(data):
     if act == "more":
         out = {"ok": True, "cost": about.cost(card["pids"], demo_mb=card.get("demo_mb") if demo else None), "web": CFG.get("about_web", True)}
         if out["web"]:
-            out.update({"text": about.DEMO_TEXT.get(key, about.DEMO_TEXT[""])[0], "source": about.DEMO_TEXT.get(key, about.DEMO_TEXT[""])[1]} if demo else about.web_text(card["q"], card["url"]))
+            out.update({"text": about.DEMO_TEXT.get(key, about.DEMO_TEXT[""])[0], "source": about.DEMO_TEXT.get(key, about.DEMO_TEXT[""])[1]} if demo else about.web_text(card["term"], card["url"]))
         return out
     return {"ok": True, "title": card["title"], "rows": [r for r in card["rows"] if r[1]], "note": card.get("note", ""), "boot": card.get("boot", ""),
             "shared": bool(card.get("shared")), "running": bool(card["pids"]) or card.get("demo_mb") is not None}

@@ -204,18 +204,20 @@ with sync_playwright() as pw:
     page.click("#d-procs .sec [data-bloat-open='svc']")
     page.wait_for_timeout(400)
     svc = page.eval_on_selector_all("#d-procs .bl-row[data-bloat-pick]", "rs => rs.map((r) => [r.dataset.bloatPick, 'svc' in r.dataset, r.classList.contains('on')])")
+    page.click("#d-procs [data-bloat-pick='search']")
+    page.wait_for_timeout(300)
     go = page.inner_text("#d-procs [data-bloat-go]")
     page.screenshot(path=str(OUT / "services-open.png"))
-    if not svc or not all(r[1] for r in svc) or dict((r[0], r[2]) for r in svc).get("spooler") is not False or not go.startswith("STOP "):
+    if not svc or not all(r[1] for r in svc) or dict((r[0], r[2]) for r in svc).get("spooler") is not False or not go.startswith("STOP ") or go.startswith("STOP 0"):
         raise SystemExit(f"> EXTRA SERVICES LIST LOOKS WRONG {svc} {go!r}")
     page.click("#d-procs [data-bloat-go]")
     try:
-        page.wait_for_function("lastProcSpec.bloat.svc.running.every((x) => !x.on)", timeout=10000, polling=200)
+        page.wait_for_function("lastProcSpec.bloat.svc.running.every((x) => x.key !== 'search') && lastProcSpec.bloat.svc.running.some((x) => x.key === 'spooler')", timeout=10000, polling=200)
     except Exception:
-        raise SystemExit(f"> STOP EXTRAS LEFT TICKED SERVICES RUNNING {page.evaluate('lastProcSpec.bloat.svc')}")
+        raise SystemExit(f"> STOP EXTRAS DID NOT STOP ONLY WHAT WAS TICKED {page.evaluate('lastProcSpec.bloat.svc')}")
     if not page.is_visible("#d-procs .rows"):
         raise SystemExit("> PROGRAM LIST DID NOT COME BACK AFTER STOPPING EXTRAS")
-    print(f"> CHECK STOP EXTRAS LISTS {len(svc)} SERVICES, LEAVES THE SPOOLER UNTICKED AND STOPS THE REST")
+    print(f"> CHECK STOP EXTRAS LISTS {len(svc)} SERVICES, LEAVES THE SPOOLER UNTICKED AND STOPS WHAT IS TICKED")
     page.click("#d-procs [data-startup-open]")
     page.wait_for_function("document.querySelectorAll('#d-procs .st-row').length > 3", timeout=4000)
     st = page.eval_on_selector_all("#d-procs .st-row", "rs => rs.map((r) => [r.querySelector('[data-startup-toggle]').dataset.startupToggle, r.classList.contains('on'), !!r.querySelector('.imp'), !!r.querySelector('[data-what]')])")
