@@ -1194,7 +1194,7 @@ let askMode = "pawnio";
 function askFans() {
   askMode = "fans";
   setText($("#ask-text"), "> UNLOCK FAN CONTROL?");
-  setText($("#ask-sub"), "SYSMON WILL BE ABLE TO SET FAN SPEEDS ON THIS PC THROUGH LIBREHARDWAREMONITOR. A FAN SET TOO LOW CAN LET PARTS OVERHEAT, AND WHAT YOU SET IS YOUR RESPONSIBILITY. SYSMON NEVER GOES UNDER 30%, AND HANDS THE FANS BACK TO THE BOARD WHEN IT CLOSES, WHEN YOU LOCK THIS AGAIN, OR WHEN THE CPU OR GPU REACHES 85°C. IF SYSMON IS KILLED OR CRASHES, A FAN KEEPS ITS LAST SPEED UNTIL SYSMON STARTS AGAIN OR THE PC RESTARTS.");
+  setText($("#ask-sub"), "SYSMON WILL BE ABLE TO SET FAN SPEEDS ON THIS PC THROUGH LIBREHARDWAREMONITOR. A FAN SET TOO LOW CAN LET PARTS OVERHEAT, AND WHAT YOU SET IS YOUR RESPONSIBILITY. CASE FANS CAN BE SWITCHED OFF; CPU, PUMP AND GPU FANS NEVER GO UNDER 30%. SYSMON HANDS THE FANS BACK TO THE BOARD WHEN IT CLOSES, WHEN YOU LOCK THIS AGAIN, OR WHEN THE CPU OR GPU REACHES 75°C WITH A FAN OFF OR 85°C. IF SYSMON IS KILLED OR CRASHES, A FAN KEEPS ITS LAST SPEED UNTIL SYSMON STARTS AGAIN OR THE PC RESTARTS.");
   setText($("#ask-yes"), "[ I UNDERSTAND, UNLOCK ]");
   setText($("#ask-no"), "[ KEEP LOCKED ]");
   $("#ask").classList.add("open");
@@ -1552,7 +1552,7 @@ function toast(text, sub = "") {
 // -= Every key Sysmon answers to, by where it works =-
 const KEY_LIST = [
   ["ANYWHERE", [["hotkey", "MOVE SYSMON TO THE NEXT MONITOR"], ["profile_hotkey", "NEXT PROFILE"]]],
-  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["T", "ALL READINGS: LOW, AVERAGE, HIGH"], ["G", "GAMES: TIME PLAYED AND FPS"], ["K", "RANKINGS: YOUR PARTS AGAINST OTHERS"], ["H", "HEALTH: TRENDS OVER 12 WEEKS"], ["M", "NEXT MONITOR"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
+  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["T", "ALL READINGS: LOW, AVERAGE, HIGH"], ["G", "GAMES: TIME PLAYED AND FPS"], ["K", "RANKINGS: YOUR PARTS AGAINST OTHERS"], ["H", "HEALTH: TRENDS OVER 12 WEEKS"], ["F", "FANS: SPEEDS AND CONTROL"], ["M", "NEXT MONITOR"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
   ["IN A POP-OUT", [["R", "NEXT GRAPH RANGE"], ["/", "FIND A PROGRAM"], ["I", "SPECS"], ["X", "RESET (IN ALL READINGS)"], ["C", "COPY ALL SPECS (IN SPECS)"], ["ESC", "BACK"]]],
   ["IN SETTINGS", [["/", "FIND A SETTING"], ["UP / DOWN", "SWITCH TABS"], ["ENTER", "SAVE"], ["ESC", "CLEAR THE FIND, THEN CLOSE"]]],
 ];
@@ -1630,6 +1630,7 @@ async function onKey(e) {
   if (e.key === "g" || e.key === "G") return openDetail("games");
   if (e.key === "k" || e.key === "K") return openDetail("ranks");
   if (e.key === "h" || e.key === "H") return openDetail("health");
+  if (e.key === "f" || e.key === "F") return openDetail("fans");
   if ((e.key === "x" || e.key === "X") && typeof detailKind !== "undefined" && detailKind?.[0] === "readings") return resetTally();
   if ((e.key === "i" || e.key === "I") && typeof detailOpen === "function" && detailOpen()) return specsOpen() ? closeSpecs() : openSpecs();
   if ((e.key === "c" || e.key === "C") && typeof specsOpen === "function" && specsOpen()) return copySpecs();

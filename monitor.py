@@ -363,7 +363,7 @@ class Collector:
             "kinds": self.kinds(),
             "admin": is_admin(),
             "batteries": BATTERIES.read() if cfg.get("batteries", True) else [],
-            "fans": [{**f, "manual": FANS.set.get(f["ctl"])} for f in all_fans(hw)],
+            "fans": [{**f, "manual": FANS.set.get(f["ctl"]), "stop": bool(f["ctl"]) and FANS.can_stop(f["name"], (cpu.get("src") or {}).get("fan"))} for f in all_fans(hw)],
             "fan_control": bool(cfg.get("fan_control")),
         }
 
@@ -558,7 +558,7 @@ class DemoCollector(Collector):
             "hung": [{"name": "Discord.exe", "secs": int(self.t % 60 / 2)}] if self.t % 120 < 60 else [],
             "titles": {"chrome.exe": "Google Chrome", "explorer.exe": "Windows Explorer", "steamwebhelper.exe": "Steam Client WebHelper", "dwm.exe": "Desktop Window Manager", "MerSysmon.exe": "MerSysmon", "svc:dps": "Diagnostic Policy Service", "svc:wuauserv": "Windows Update",
                        "svc:audiosrv": "Windows Audio", "svc:other": "Other small services"},
-            "fans": [{"name": n, "ctl": c, "manual": FANS.set.get(c), "pct": FANS.set.get(c, p), "rpm": round(r * FANS.set.get(c, p) / p) if p else r}
+            "fans": [{"name": n, "ctl": c, "manual": FANS.set.get(c), "pct": FANS.set.get(c, p), "rpm": round(r * FANS.set.get(c, p) / p) if p else r, "stop": bool(c) and FANS.can_stop(n, "CPU FAN")}
                      for n, r, p, c in (("CPU Fan", 1000, 42, "/demo/control/0"), ("Fan #2", 870, 40, "/demo/control/1"), ("Fan #3", 0, 0, None), ("Pump", 2650, 100, None), ("GPU Fan", 1074, 62, "/demo/control/2"))],
             "fan_control": bool(self.cfg.get("fan_control")),
             "batteries": [{"name": "Xbox Wireless Controller", "pct": 80}, {"name": "Headset", "pct": 30}, {"name": "MX Master 3", "pct": 9}] if self.cfg.get("batteries", True) else [],
@@ -860,9 +860,9 @@ def fans_post(data):
         return {"ok": True, "on": False}
     if act == "set":
         with STATE["lock"]:
-            known = {f.get("ctl") for f in (STATE.get("stats") or {}).get("fans") or [] if f.get("ctl")}
-        pct = data.get("pct")
-        return FANS.apply(str(data.get("id", "")), None if pct is None else int(pct), CFG, known, demo=demo)
+            fans = {f.get("ctl"): f for f in (STATE.get("stats") or {}).get("fans") or [] if f.get("ctl")}
+        pct, sid = data.get("pct"), str(data.get("id", ""))
+        return FANS.apply(sid, None if pct is None else int(pct), CFG, set(fans), demo=demo, stop=bool((fans.get(sid) or {}).get("stop")))
     return {"ok": False, "error": "UNKNOWN"}
 
 
@@ -875,8 +875,8 @@ def fan_watch(snap, cfg, now, hist=None):
     out = []
     for f in snap.get("fans") or []:
         st = FAN_SEEN.setdefault(f["name"], {"spun": False, "since": None, "told": False})
-        if f["rpm"] > 0:
-            st.update(spun=True, since=None, told=False)
+        if f["rpm"] > 0 or f.get("manual") == 0:
+            st.update(spun=f["rpm"] > 0, since=None, told=False)
         elif st["spun"] and hot:
             st["since"] = st["since"] or now
             if not st["told"] and now - st["since"] >= FAN_WAIT:

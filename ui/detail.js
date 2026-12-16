@@ -16,18 +16,34 @@ const gb = (v) => `${fix(v / GB, 1)} GB`;
 const coolFmt = (v) => `${fix(v, 2)}°C/W`;
 const coolNote = (c) => (c ? `TODAY ${c.today != null ? fix(c.today, 2) : "--"} // 7 DAYS ${c.week != null ? fix(c.week, 2) : "--"} // 30 DAYS ${c.month != null ? fix(c.month, 2) : "--"} // LOWER IS BETTER` : "LOWER IS BETTER");
 
+// -= The speed buttons of one fan: down, up, automatic, and off for a case fan =-
+function fanButtons(f) {
+  const btn = (pct, text, on) => `<button class="fb${on ? " on" : ""}" data-fan="${esc(f.ctl)}" data-pct="${pct}">${text}</button>`, at = f.manual ?? f.pct ?? 50;
+  return btn(Math.max(30, at - 10), "-") + btn(Math.min(100, Math.max(30, at + 10)), "+") + btn("", "AUTO", f.manual == null) + (f.stop ? btn(0, "OFF", f.manual === 0) : "");
+}
+
+// -= The fans screen: every fan with its speed, and the control buttons once unlocked =-
+function renderFans() {
+  const s = lastStats || {}, fans = s.fans || [], open = !!s.fan_control, can = fans.some((f) => f.ctl), box = $("#d-grid");
+  const rows = fans.map((f) => `<div class="fn-row${f.rpm ? "" : f.manual === 0 ? " off" : " warn"}"><span class="fn-name">${esc(f.name.toUpperCase())}</span>`
+    + `<span class="fn-now">${f.manual === 0 ? "OFF" : f.rpm ? `${fix(f.rpm)} RPM` : "STOPPED"}</span><span class="fn-pct">${f.pct != null ? `${fix(f.pct)}%` : ""}</span>`
+    + `<span class="fn-mode">${f.manual != null ? "SET HERE" : f.ctl ? "BOARD" : "READ ONLY"}</span><span class="fn-set">${open && f.ctl ? fanButtons(f) : ""}</span></div>`).join("");
+  const foot = !can ? "NO FAN ON THIS PC TAKES ORDERS" : open ? `<button class="fb" data-fan-lock>[ LOCK FAN CONTROL ]</button><span>CPU, PUMP AND GPU FANS STAY AT 30% OR MORE</span>` : `<button class="fb" data-fan-unlock>[ UNLOCK FAN CONTROL ]</button>`;
+  const html = (fans.length ? `<div class="fn-list">${rows}</div>` : `<div class="rk-msg">NO FANS FOUND<small>FANS COME FROM LIBREHARDWAREMONITOR</small></div>`) + `<div class="rk-foot fn-foot">${foot}</div>`;
+  box.dataset.layout = "fans";
+  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+}
+
 // -= Every fan LHM reports, as a block above the program list, with speed buttons once the user has unlocked fan control =-
 function fansBlock(s) {
   const fans = s.fans || [];
   if (!fans.length) return {};
   const open = !!s.fan_control, can = fans.some((f) => f.ctl);
-  const btn = (f, pct, text) => `<button class="fb" data-fan="${esc(f.ctl)}" data-pct="${pct}">${text}</button>`;
   const rows = fans.map((f) => {
     const now = f.rpm ? `${fix(f.rpm)} RPM${f.pct != null ? ` // ${fix(f.pct)}%` : ""}` : "STOPPED";
-    const set = open && f.ctl ? ` ${btn(f, Math.max(30, (f.manual ?? f.pct ?? 50) - 10), "-")}${btn(f, Math.min(100, (f.manual ?? f.pct ?? 50) + 10), "+")}${btn(f, "", f.manual != null ? "AUTO" : "AUTO *")}` : "";
-    return [esc(f.name.toUpperCase()), now + set, f.rpm ? (f.manual != null ? "ok" : "") : "warn"];
+    return [esc(f.name.toUpperCase()), now + (open && f.ctl ? ` ${fanButtons(f)}` : ""), f.rpm ? (f.manual != null ? "ok" : "") : f.manual === 0 ? "" : "warn"];
   });
-  if (can) rows.push(["FAN CONTROL", open ? '* = THE BOARD DECIDES <button class="fb" data-fan-lock>LOCK</button>' : '<button class="fb" data-fan-unlock>UNLOCK</button>', ""]);
+  if (can) rows.push(["FAN CONTROL", open ? '<button class="fb" data-fan-lock>LOCK</button>' : '<button class="fb" data-fan-unlock>UNLOCK</button>', ""]);
   return { small: true, title: "FANS", info: rows };
 }
 
@@ -104,6 +120,7 @@ const DETAIL = {
   readings: () => ({ title: "> ALL READINGS :: LOWEST, AVERAGE, HIGHEST", sensors: null, log: true, custom: renderTally, cards: [] }),
   ranks: () => ({ title: "> RANKINGS", sensors: null, log: true, custom: renderRanks, cards: [] }),
   health: () => ({ title: "> HEALTH", sensors: null, log: true, custom: renderHealth, cards: [] }),
+  fans: () => ({ title: "> FANS", sensors: null, log: true, custom: renderFans, cards: [] }),
   versions: () => ({ title: "> VERSIONS", sensors: null, log: true, custom: renderVersions, cards: [] }),
   parsec: (s) => ({ title: `> PARSEC${s.parsec?.up?.length ? ` :: ${s.parsec.up.map((u) => u.user.toUpperCase()).join(", ")} ON` : ""}`, sensors: null, log: true, custom: () => renderParsec(s.parsec || {}), cards: [] }),
 };
@@ -1684,6 +1701,7 @@ function onPanelClick(e) {
   if (e.target.closest(".p-proc")) return;
   const disk = e.target.closest(".disk");
   if (disk) return openDetail("disk", $(".k", disk).textContent.trim().slice(0, 2));
+  if (e.target.closest('#cpu .row[data-k="fan"], #gpu .row[data-k="fan"]')) return openDetail("fans");
   if (e.target.closest("#cpu")) return openDetail("cpu");
   if (e.target.closest("#gpu")) return openDetail("gpu");
   if (e.target.closest(".p-net")) return openDetail("net");
@@ -1727,6 +1745,7 @@ $("#d-grid").addEventListener("click", (e) => {
   if (vr) return versionOpen(vr.dataset.ver);
   if (detailKind?.[0] === "readings" && e.target.closest(".p-foot")) return resetTally();
   if (detailKind?.[0] === "ranks") return ranksClick(e);
+  if (detailKind?.[0] === "fans") return fanClick(e);
   if (detailKind?.[0] === "games") {
     const tab = e.target.closest("[data-games-days]"), row = e.target.closest("[data-game]");
     if (tab) return gamesGo(Number(tab.dataset.gamesDays));

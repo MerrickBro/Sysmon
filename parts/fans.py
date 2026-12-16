@@ -1,5 +1,6 @@
 # --== FAN CONTROL ==--
 import json
+import re
 import threading
 import urllib.parse
 import urllib.request
@@ -7,11 +8,13 @@ import urllib.request
 from parts.core import DATA_DIR, log
 
 
-# -= Manual fan speeds through LibreHardwareMonitor: locked until the user unlocks it, never under the floor, back to automatic on exit, heat or lock =-
+# -= Manual fan speeds through LibreHardwareMonitor: locked until the user unlocks it, never under the floor except case fans switched off, back to automatic on exit, heat or lock =-
 class FanControl:
     FILE = DATA_DIR / "fans_set.json"
     FLOOR = 30
     PANIC = 85
+    STOP_PANIC = 75
+    KEEP = re.compile(r"cpu|pump|aio|opt|gpu|vrm|chipset|pch", re.I)
 
     def __init__(self):
         self.set = {}
@@ -36,14 +39,20 @@ class FanControl:
         except OSError as err:
             log(f"COULD NOT SAVE FAN LIST: {err}")
 
-    # -= Set one fan to a percent, or None for automatic. Only ids the last reading listed are taken =-
-    def apply(self, sid, pct, cfg, known, demo=False):
+    # -= True for a case fan: not the fan Sysmon reads as the CPU fan, and not named like a CPU, pump, GPU or board cooler =-
+    @classmethod
+    def can_stop(cls, name, cpu_fan=None):
+        name = str(name or "").strip()
+        return bool(name) and not cls.KEEP.search(name) and name.upper() != str(cpu_fan or "").strip().upper()
+
+    # -= Set one fan to a percent, or None for automatic. Only ids the last reading listed are taken; 0 only where stop allows it =-
+    def apply(self, sid, pct, cfg, known, demo=False, stop=False):
         if not cfg.get("fan_control"):
             return {"ok": False, "error": "FAN CONTROL IS LOCKED"}
         if sid not in known:
             return {"ok": False, "error": "NO SUCH FAN"}
         if pct is not None:
-            pct = max(self.FLOOR, min(100, int(pct)))
+            pct = 0 if stop and int(pct) <= 0 else max(self.FLOOR, min(100, int(pct)))
         with self.lock:
             if not demo and not self.send(cfg["lhm_url"], sid, pct):
                 return {"ok": False, "error": "LIBREHARDWAREMONITOR DID NOT TAKE IT"}
@@ -88,9 +97,10 @@ class FanControl:
         if not self.set:
             return None
         hot = max((snap.get("cpu") or {}).get("temp") or 0, (snap.get("gpu") or {}).get("temp") or 0)
-        if hot >= self.PANIC or not cfg.get("fan_control"):
-            self.release(cfg, f"{round(hot)} C" if hot >= self.PANIC else "LOCKED")
-            if hot >= self.PANIC and hist:
+        limit = self.STOP_PANIC if 0 in self.set.values() else self.PANIC
+        if hot >= limit or not cfg.get("fan_control"):
+            self.release(cfg, f"{round(hot)} C" if hot >= limit else "LOCKED")
+            if hot >= limit and hist:
                 hist.event("FANS BACK TO AUTOMATIC", None, f"The PC reached {round(hot)}°C, so Sysmon let go of the fans.", cfg, now)
-            return "hot" if hot >= self.PANIC else "locked"
+            return "hot" if hot >= limit else "locked"
         return None
