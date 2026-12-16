@@ -161,7 +161,7 @@ def items(demo=False):
             exe = os.path.basename(path or name)
             cpu, disk = cost.get(exe.lower(), (None, None))
             what = (file_description(path) if path and os.path.isfile(path) else None) or re.sub(r"\.lnk$", "", name, flags=re.I)
-            rows.append({"id": f"{scope}|{name}", "exe": exe, "what": what.upper(), "on": is_on(approved, name),
+            rows.append({"id": f"{scope}|{name}", "exe": exe, "path": path or "", "what": what.upper(), "on": is_on(approved, name),
                          "cpu": None if cpu is None else cpu / 1000, "disk": disk, "impact": rate(cpu, disk or 0)})
     return finish(rows, bool(cost))
 

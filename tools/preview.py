@@ -154,9 +154,9 @@ with sync_playwright() as pw:
     page.wait_for_timeout(400)
     page.evaluate("openDetail('ram')")
     page.wait_for_timeout(1200)
-    page.click("#d-procs [data-bloat-open]")
+    page.click("#d-procs .ph [data-bloat-open]")
     page.wait_for_timeout(400)
-    rows = page.eval_on_selector_all("#d-procs .bl-row[data-bloat-pick]", "rs => rs.map((r) => [r.dataset.bloatPick, r.classList.contains('on'), !!r.querySelector('small').textContent, !!r.querySelector('[data-bloat-about]')])")
+    rows = page.eval_on_selector_all("#d-procs .bl-row[data-bloat-pick]", "rs => rs.map((r) => [r.dataset.bloatPick, r.classList.contains('on'), !!r.querySelector('small').textContent, !!r.querySelector('[data-what]')])")
     if len(rows) < 3 or not all(r[2] and r[3] for r in rows) or dict((r[0], r[1]) for r in rows).get("gamebar") is not False:
         raise SystemExit(f"> BYE BYE BLOAT LIST LOOKS WRONG {rows}")
     page.click("#d-procs [data-bloat-pick='gamebar']")
@@ -165,13 +165,22 @@ with sync_playwright() as pw:
     page.screenshot(path=str(OUT / "bloat-open.png"))
     if not page.is_visible("#d-procs .bl-warn") or page.is_visible("#d-procs .rows"):
         raise SystemExit("> GAME BAR WARNING DID NOT SHOW WITH KEEP TICKED")
-    page.click("#d-procs [data-bloat-about='widgets']")
+    page.click("#d-procs [data-what='bloat|widgets']")
+    page.wait_for_function("document.querySelector('#what.open small')", timeout=8000, polling=200)
+    card = page.inner_text("#what")
+    page.screenshot(path=str(OUT / "what-is-this.png"))
+    if "WHAT IS WIDGETS?" not in card or "RIGHT NOW" not in card or "186 MB" not in card or "FROM THE WEB" not in card:
+        raise SystemExit(f"> THE ? CARD LOOKS WRONG {card!r}")
+    page.keyboard.press("Escape")
     page.wait_for_timeout(300)
+    if page.is_visible("#what") or not page.evaluate("detailOpen() && bloatOpen"):
+        raise SystemExit("> ESC DID NOT CLOSE ONLY THE ? CARD")
+    print("> CHECK THE ? CARD SHOWS FACTS, COST AND WEB TEXT, AND ESC CLOSES ONLY THE CARD")
     page.click("#d-procs [data-bloat-go]")
     page.wait_for_timeout(1800)
     if bloat_left := page.evaluate("lastProcSpec.bloat.running.map((x) => x.key).filter((k) => ['widgets', 'gamebar'].includes(k))"):
         raise SystemExit(f"> BYE BYE LEFT {bloat_left} RUNNING")
-    page.click("#d-procs [data-bloat-open]")
+    page.click("#d-procs .ph [data-bloat-open]")
     page.wait_for_timeout(400)
     kept = page.eval_on_selector_all("#d-procs [data-bloat-back]", "bs => bs.map((b) => b.dataset.bloatBack)")
     if "gamebar" not in kept:
@@ -186,14 +195,32 @@ with sync_playwright() as pw:
         seen = page.evaluate("[lastProcSpec && lastProcSpec.bloat, detailKind, bloatOpen]")
         served = urllib.request.urlopen(URL + "api/stats", timeout=5).read().decode()
         raise SystemExit(f"> LET BACK DID NOT TAKE GAME BAR OFF THE KEPT LIST // PAGE {seen} // SERVER {served[served.find('bloat'):][:300]}")
-    page.click("#d-procs [data-bloat-close]") if page.is_visible("#d-procs [data-bloat-close]") else page.click("#d-procs [data-bloat-open]")
+    page.click("#d-procs [data-bloat-close]") if page.is_visible("#d-procs [data-bloat-close]") else page.click("#d-procs .ph [data-bloat-open]")
     page.wait_for_timeout(300)
     if not page.is_visible("#d-procs .rows"):
         raise SystemExit("> PROGRAM LIST DID NOT COME BACK AFTER CLOSING BYE BYE BLOAT")
     print(f"> CHECK BYE BYE BLOAT LISTS {len(rows)}, WARNS ON GAME BAR, ENDS, KEEPS AWAY AND LETS BACK")
+    page.locator("#d-procs .sec [data-bloat-open='svc']").scroll_into_view_if_needed()
+    page.click("#d-procs .sec [data-bloat-open='svc']")
+    page.wait_for_timeout(400)
+    svc = page.eval_on_selector_all("#d-procs .bl-row[data-bloat-pick]", "rs => rs.map((r) => [r.dataset.bloatPick, 'svc' in r.dataset, r.classList.contains('on')])")
+    page.click("#d-procs [data-bloat-pick='search']")
+    page.wait_for_timeout(300)
+    go = page.inner_text("#d-procs [data-bloat-go]")
+    page.screenshot(path=str(OUT / "services-open.png"))
+    if not svc or not all(r[1] for r in svc) or dict((r[0], r[2]) for r in svc).get("spooler") is not False or not go.startswith("STOP ") or go.startswith("STOP 0"):
+        raise SystemExit(f"> EXTRA SERVICES LIST LOOKS WRONG {svc} {go!r}")
+    page.click("#d-procs [data-bloat-go]")
+    try:
+        page.wait_for_function("lastProcSpec.bloat.svc.running.every((x) => x.key !== 'search') && lastProcSpec.bloat.svc.running.some((x) => x.key === 'spooler')", timeout=10000, polling=200)
+    except Exception:
+        raise SystemExit(f"> STOP EXTRAS DID NOT STOP ONLY WHAT WAS TICKED {page.evaluate('lastProcSpec.bloat.svc')}")
+    if not page.is_visible("#d-procs .rows"):
+        raise SystemExit("> PROGRAM LIST DID NOT COME BACK AFTER STOPPING EXTRAS")
+    print(f"> CHECK STOP EXTRAS LISTS {len(svc)} SERVICES, LEAVES THE SPOOLER UNTICKED AND STOPS WHAT IS TICKED")
     page.click("#d-procs [data-startup-open]")
     page.wait_for_function("document.querySelectorAll('#d-procs .st-row').length > 3", timeout=4000)
-    st = page.eval_on_selector_all("#d-procs .st-row", "rs => rs.map((r) => [r.querySelector('[data-startup-toggle]').dataset.startupToggle, r.classList.contains('on'), !!r.querySelector('.imp'), !!r.querySelector('[data-startup-about]')])")
+    st = page.eval_on_selector_all("#d-procs .st-row", "rs => rs.map((r) => [r.querySelector('[data-startup-toggle]').dataset.startupToggle, r.classList.contains('on'), !!r.querySelector('.imp'), !!r.querySelector('[data-what]')])")
     if not all(r[2] and r[3] for r in st) or not any(not r[1] for r in st):
         raise SystemExit(f"> STARTUP LIST LOOKS WRONG {st}")
     first = next(r[0] for r in st if r[1])

@@ -32,6 +32,8 @@ from parts.network import *
 from parts.programs import *
 from parts import bloat
 from parts import startup
+from parts import services
+from parts import about
 from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
@@ -62,6 +64,8 @@ class Collector:
         self.services = ServiceMap()
         self.table.services = self.services
         self.procs.services = self.services
+        services.MAP[0] = self.services
+        STATE["table"] = self.table
         self.why = {}
         STATE["info"] = self.info
         STATE["icon"] = self.icon
@@ -486,7 +490,7 @@ class DemoCollector(Collector):
             "self": {"cpu": w(1.6, 0.4), "mem": 412 * 2**20, "ms": w(62, 8)},
             "procs": {"top": "chrome.exe", "top_bytes": 3.4 * 2**30, "rise": "Discord.exe", "rise_bytes": w(60, 50) * 2**20, "rise_total": 1210 * 2**20,
                     "list": [{"name": n, "bytes": b * 2**20} for n, b in (("chrome.exe", 3480), ("Discord.exe", 1210), ("steamwebhelper.exe", 890), ("Spotify.exe", 640), ("explorer.exe", 310), ("MerSysmon.exe", 96))], "suspended": ["Spotify.exe"],
-                    "growers": [{"name": "Discord.exe", "grew": 412 * 2**20, "per_h": 430 * 2**20, "now": 1210 * 2**20}, {"name": "chrome.exe", "grew": 655 * 2**20, "per_h": 655 * 2**20, "now": 3480 * 2**20}], "growers_mins": 58, "bloat": bloat.view(demo=True), "modes": MODES.view(),
+                    "growers": [{"name": "Discord.exe", "grew": 412 * 2**20, "per_h": 430 * 2**20, "now": 1210 * 2**20}, {"name": "chrome.exe", "grew": 655 * 2**20, "per_h": 655 * 2**20, "now": 3480 * 2**20}], "growers_mins": 58, "bloat": {**bloat.view(demo=True), "svc": services.view(demo=True)}, "modes": MODES.view(),
                     "all": [{"name": n, "bytes": b * 2**20, "delta": d * 2**20, "count": c} for n, b, d, c in (("chrome.exe", 3480, w(4, 6), 24), ("game.exe", 2950, w(20, 30), 1), ("Discord.exe", 1210, w(2, 3), 6), ("steamwebhelper.exe", 890, 0, 7), ("Spotify.exe", 640, 0, 5), ("MsMpEng.exe", 410, 0, 1), ("explorer.exe", 310, 0, 1), ("dwm.exe", 180, 0, 1), ("svc:dps", 96, 0, 1), ("svc:wuauserv", 61, 0, 1), ("svc:audiosrv", 24, 0, 1), ("svc:other", 410, 0, 52), ("MerSysmon.exe", 210, 0, 9))]},
             "net": {"name": "Ethernet", "ip": "192.168.178.179", "down": down, "up": up, "down_total": self.tot[0], "up_total": self.tot[1],
                     "ping": [{"name": "ROUTER", "addr": "192.168.178.1", "ms": w(1.5, 1), "loss": 0}, {"name": "1.1.1.1", "addr": "1.1.1.1", "ms": w(16, 8), "loss": 3.4 if self.t % 40 < 15 else 0}],
@@ -1460,7 +1464,7 @@ LOCAL_KEYS = {"monitor", "port", "obs_url", "obs_password", "parsec_watch", "ale
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "sleep_hidden", "sleep_after_s", "alert_toasts", "alert_offline", "alert_fan", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
+            "hover_card", "hover_ms", "about_web", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "sleep_hidden", "sleep_after_s", "alert_toasts", "alert_offline", "alert_fan", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
             "overlay", "overlay_show", "overlay_hotkey", "overlay_corner", "overlay_size", "overlay_items",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
@@ -2163,6 +2167,54 @@ def ws_frame(payload):
     return head + payload
 
 
+# --== BYE BYE BLOAT AND THE ? CARD ==--
+
+# -= End or let back bloat programs and extra services =-
+def bloat_post(data):
+    watch = STATE.get("procs")
+    demo, key = not watch, str(data.get("key", ""))
+    if data.get("act") == "about":
+        return bloat.about(key, demo=demo)
+    if data.get("act") == "back":
+        return services.let_back(key, demo=demo) if data.get("svc") else bloat.let_back(key, demo=demo)
+    keys, svcs, keep = [str(k) for k in data.get("keys") or []], [str(k) for k in data.get("svcs") or []], bool(data.get("keep"))
+    rows = dict(getattr(STATE.get("table"), "rows", None) or {})
+    done = ([bloat.bye(watch, keys, keep, demo=demo)] if keys or not svcs else []) + ([services.bye(svcs, keep, rows, demo=demo)] if svcs else [])
+    out = {"ok": any(r.get("ok") for r in done), "freed": sum(r.get("freed", 0) for r in done)}
+    for k in ("ended", "kept", "denied"):
+        out[k] = [x for r in done for x in r.get(k, [])]
+    out["error"] = "" if out["ok"] else next((r["error"] for r in done if r.get("error")), "")
+    return out
+
+
+WHAT = {}
+
+
+# -= The ? card: facts at once, then cost and web text, or the page in the browser =-
+def what_post(data):
+    kind, key, act = str(data.get("kind", "")), str(data.get("key", "")), data.get("act")
+    demo = not STATE.get("procs")
+    if act == "facts" or (kind, key) not in WHAT:
+        card = about.what(kind, key, STATE.get("procs"), demo=demo)
+        if not card.get("ok"):
+            return card
+        WHAT.clear()
+        WHAT[(kind, key)] = card
+    card = WHAT[(kind, key)]
+    if act == "open":
+        if not demo:
+            import webbrowser
+            webbrowser.open(about.link(card))
+        return {"ok": True, "url": about.link(card)}
+    if act == "more":
+        out = {"ok": True, "cost": about.cost(card["pids"], demo_mb=card.get("demo_mb") if demo else None), "web": CFG.get("about_web", True)}
+        if out["web"]:
+            out.update({"text": about.DEMO_TEXT.get(key, about.DEMO_TEXT[""])[0], "source": about.DEMO_TEXT.get(key, about.DEMO_TEXT[""])[1]} if demo else about.web_text(card["term"], card["url"]))
+        return out
+    return {"ok": True, "title": card["title"], "rows": [r for r in card["rows"] if r[1]], "note": card.get("note", ""), "boot": card.get("boot", ""),
+            "shared": bool(card.get("shared")), "running": bool(card["pids"]) or card.get("demo_mb") is not None}
+
+
 # -= A stand-in icon for demo mode: a rounded tile in a colour picked from the name =-
 def demo_icon(name, size=64):
     if name.startswith("svc:"):
@@ -2346,7 +2398,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/sleep", "/api/phone")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/sleep", "/api/phone", "/api/what")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -2372,13 +2424,9 @@ class Handler(SimpleHTTPRequestHandler):
                     if result["ok"] and pick != CFG.get("detail_range"):
                         save_key("detail_range", pick)
                 elif self.path.startswith("/api/bloat"):
-                    watch = STATE.get("procs")
-                    if data.get("act") == "about":
-                        result = bloat.about(str(data.get("key", "")), demo=not watch)
-                    elif data.get("act") == "back":
-                        result = bloat.let_back(str(data.get("key", "")), demo=not watch)
-                    else:
-                        result = bloat.bye(watch, [str(k) for k in data.get("keys") or []], bool(data.get("keep")), demo=not watch)
+                    result = bloat_post(data)
+                elif self.path.startswith("/api/what"):
+                    result = what_post(data)
                 elif self.path.startswith("/api/mode"):
                     result = MODES.set(STATE.get("procs"), str(data.get("name", "")), str(data.get("mode", "")))
                 elif self.path.startswith("/api/startup"):
@@ -3828,6 +3876,7 @@ def main():
 # -= Let the program list's self-kill reach shutdown, looked up when it runs =-
 QUIT[0] = lambda why: shutdown(why)
 bloat.SAVE[0] = save_key
+services.SAVE[0] = save_key
 
 
 if __name__ == "__main__":

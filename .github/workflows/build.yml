@@ -85,6 +85,7 @@ jobs:
       - name: Frame time, readings, cores, games and batteries test
         run: |
           python tests/v229.py
+          python tests/v234.py
           node tests/panels.js
 
       - name: Stamp version

@@ -110,6 +110,7 @@ const SETTINGS = [
     ["cores_card", "CORES CARD IN CPU POP-OUT", "bool"],
     ["game_history", "GAME HISTORY (G)", "bool"],
     ["batteries", "BATTERY LEVELS", "bool"],
+    ["about_web", "WEB TEXT IN THE ? CARD", "bool"],
   ]],
   ["TEMPERATURES", [
     ["temp_warn.cpu", "CPU WARN °C", "num", 30, 110, 1],
