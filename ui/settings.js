@@ -34,6 +34,8 @@ const SETTINGS = [
     ["on_top", "ALWAYS ON TOP", "bool"],
     ["tray", "TRAY ICON ONLY", "bool"],
     ["tray_temps", "CPU AND GPU TEMPS AS TRAY NUMBERS", "bool"],
+    ["sleep_hidden", "SLEEP WHILE COVERED OR MINIMIZED", "bool"],
+    ["sleep_after_s", "SLEEP AFTER (S)", "num", 10, 600, 5],
     ["hotkey", "MOVE HOTKEY", "text"],
     ["profile_hotkey", "PROFILE HOTKEY", "text"],
     ["away_mode", "AWAY MODE: BIG CLOCK WHEN THE PC IS IDLE", "bool"],

@@ -298,3 +298,30 @@ assert not bloat.refresh_kept()
 assert bloat.let_back("widgets")["ok"] and FakeReg.store[DSH]["AllowNewsAndInterests"] == (1, 4), "let back restores what was there"
 bloat.CFG["bloat_kept"] = {}
 print("KEEP AWAY MACHINE SWITCHES OK")
+
+
+# --== SLEEP WHILE HIDDEN ==--
+
+loads = []
+sl = monitor.Sleeper(load=loads.append, url="http://127.0.0.1:8790/")
+off, on = {"sleep_hidden": False}, {"sleep_hidden": True, "sleep_after_s": 30}
+assert monitor.DEFAULT_CONFIG["sleep_hidden"] is False and monitor.LIMITS["sleep_after_s"] == (10, 600)
+assert sl.tick(off, False, 0) is False and sl.tick(off, False, 500) is False and loads == [], "off means never"
+assert sl.tick(on, False, 1000) is False and sl.tick(on, False, 1029) is False and loads == []
+assert sl.tick(on, True, 1030) is False and sl.tick(on, False, 1040) is False and sl.tick(on, False, 1069) is False, "being seen starts the wait again"
+assert sl.tick(on, False, 1070) is True and loads == ["http://127.0.0.1:8790/sleep.html"]
+assert sl.tick(on, False, 5000) is True and len(loads) == 1, "sleeps once"
+assert sl.tick(on, True, 5002) is False and loads[-1] == "http://127.0.0.1:8790/?noboot"
+sl.tick(on, False, 6000); sl.tick(on, False, 6031)
+assert sl.asleep and sl.tick(off, False, 6033) is False and loads[-1].endswith("?noboot"), "turning the setting off wakes it"
+sl.url = "http://127.0.0.1:8790/?nolive"
+sl.set(True)
+assert loads[-1] == "http://127.0.0.1:8790/sleep.html" and sl.wake() and loads[-1] == "http://127.0.0.1:8790/?nolive&noboot"
+def broken(url):
+    raise RuntimeError("window gone")
+bad = monitor.Sleeper(load=broken, url="http://x/")
+assert bad.set(True) is False and bad.asleep is False
+assert monitor.sleep_post(True)["ok"] is False, "no window, no sleep"
+assert (Path(monitor.UI_DIR) / "sleep.html").exists() and "<script" not in (Path(monitor.UI_DIR) / "sleep.html").read_text()
+assert monitor.window_seen() is True
+print("SLEEP WHILE HIDDEN OK")

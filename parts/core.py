@@ -175,6 +175,8 @@ DEFAULT_CONFIG = {
     "on_top": False,
     "tray": True,
     "tray_temps": False,
+    "sleep_hidden": False,
+    "sleep_after_s": 30,
     "small_screen": "scroll",
     "phone_view": False,
     "phone_port": 8791,
