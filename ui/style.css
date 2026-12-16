@@ -703,7 +703,7 @@ body:not(.bloom) .gauge g.tips { display: none; }
 .s-tog { width: 110px; color: var(--dim) !important; }
 .s-tog.on { color: var(--ok) !important; border-color: var(--ok) !important; }
 .s-ticks { display: flex; gap: 6px; }
-.s-row[data-row="panels"], .s-row[data-row="alert_toasts"] { grid-column: 1 / -1; }
+.s-row[data-row="panels"], .s-row[data-row="alert_toasts"], .s-row[data-row="alert_fan"] { grid-column: 1 / -1; }
 .s-lay { display: grid; grid-template-columns: 640px 1fr; gap: 50px; margin: 8px 0 22px; }
 .s-map { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; height: 360px; }
 .s-map > i { border-bottom: 2px dashed var(--frame); }
@@ -768,6 +768,9 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-procs .kvr { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--frame); color: var(--muted); font-size: 22px; }
 #d-procs .kvr b { font-weight: normal; color: var(--bright); white-space: nowrap; }
 #d-procs .kvr b.warn { color: var(--warn); }
+#d-procs .kvr b.ok { color: var(--ok); }
+#d-procs .kvr .fb { font: inherit; color: var(--text); background: none; border: 1px solid var(--frame); padding: 0 8px; margin-left: 4px; cursor: pointer; }
+#d-procs .kvr .fb:hover { color: var(--bright); border-color: var(--text); }
 #d-procs .kvr b.hot { color: var(--hot); }
 #d-procs .pinfo { order: -1; flex: none; margin-bottom: 14px; }
 #d-procs .pinfo:empty { display: none; }

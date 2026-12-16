@@ -1186,12 +1186,34 @@ function gotSetup(setup, linked) {
   setText($("#setup"), SETUP[kind]?.[0] || "");
   $("#setup").dataset.kind = kind || "";
   if (kind === "pawnio" && !setup.skip && !askShown) openAsk();
-  if (kind !== "pawnio" && !$("#ask").classList.contains("busy")) $("#ask").classList.remove("open");
+  if (kind !== "pawnio" && askMode !== "fans" && !$("#ask").classList.contains("busy")) $("#ask").classList.remove("open");
+}
+
+// -= The question before fan control unlocks =-
+let askMode = "pawnio";
+function askFans() {
+  askMode = "fans";
+  setText($("#ask-text"), "> UNLOCK FAN CONTROL?");
+  setText($("#ask-sub"), "SYSMON WILL BE ABLE TO SET FAN SPEEDS ON THIS PC THROUGH LIBREHARDWAREMONITOR. A FAN SET TOO LOW CAN LET PARTS OVERHEAT, AND WHAT YOU SET IS YOUR RESPONSIBILITY. SYSMON NEVER GOES UNDER 30%, AND HANDS THE FANS BACK TO THE BOARD WHEN IT CLOSES, WHEN YOU LOCK THIS AGAIN, OR WHEN THE CPU OR GPU REACHES 85°C. IF SYSMON IS KILLED OR CRASHES, A FAN KEEPS ITS LAST SPEED UNTIL SYSMON STARTS AGAIN OR THE PC RESTARTS.");
+  setText($("#ask-yes"), "[ I UNDERSTAND, UNLOCK ]");
+  setText($("#ask-no"), "[ KEEP LOCKED ]");
+  $("#ask").classList.add("open");
+}
+
+// -= Send a fan order: unlock, lock or set =-
+async function fanPost(body) {
+  let r = { ok: false, error: "NO LINK" };
+  try { r = await (await fetch("/api/fans", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify(body) })).json(); } catch {}
+  if (!r.ok) toast("FAN ORDER NOT TAKEN", r.error || "");
+  return r;
 }
 
 // -= The PawnIO question =-
 function openAsk() {
   askShown = true;
+  askMode = "pawnio";
+  setText($("#ask-yes"), "[ INSTALL ]");
+  setText($("#ask-no"), "[ NOT NOW ]");
   setText($("#ask-text"), "> TEMPERATURES, FANS, CLOCKS AND POWER NEED THE PAWNIO DRIVER. INSTALL IT NOW?");
   setText($("#ask-sub"), "SYSMON READS THOSE THROUGH THE LIBREHARDWAREMONITOR THAT CAME IN ITS FOLDER, AND THAT NEEDS PAWNIO. INSTALL DOWNLOADS THE OFFICIAL INSTALLER FROM GITHUB.COM/NAMAZSO/PAWNIO.SETUP, CHECKS ITS SIGNATURE AND RUNS IT. EVERYTHING ELSE WORKS WITHOUT IT.");
   $("#ask").classList.add("open");
@@ -1201,6 +1223,11 @@ function openAsk() {
 async function onAsk(install) {
   const head = { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, box = $("#ask");
   if (box.classList.contains("busy")) return;
+  if (askMode === "fans") {
+    box.classList.remove("open");
+    if (install && (await fanPost({ act: "unlock", agree: "I UNDERSTAND" })).ok) toast("FAN CONTROL UNLOCKED", "LOCK IT AGAIN FROM THE FANS LIST");
+    return;
+  }
   if (!install) {
     box.classList.remove("open");
     fetch("/api/pawnio", { method: "POST", headers: head, body: JSON.stringify({ skip: true }) }).catch(() => {});

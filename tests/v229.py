@@ -164,3 +164,68 @@ assert monitor.clean_value("panels", "gpu, CPU , nope", every) == ["cpu", "gpu"]
 assert monitor.clean_value("panels", ["ram"], every) == ["ram"]
 assert monitor.clean_value("panels", "", every) == every and monitor.clean_value("panels", ["x"], every) == every, "never an empty screen"
 print("PANELS OK")
+
+
+# --== FANS ==--
+
+from parts import hardware
+hw = [{"kind": "board", "sensors": [{"group": "Fans", "name": "Fan #1", "value": 980.4}, {"group": "Fans", "name": "Fan #2", "value": 0.0}, {"group": "Fans", "name": "Fan #3", "value": None},
+                                    {"group": "Controls", "name": "Fan Control #1", "value": 41.6, "id": "/lpc/x/control/0"}, {"group": "Temperatures", "name": "Fan #1", "value": 30}]},
+      {"kind": "gpu", "sensors": [{"group": "Fans", "name": "Fan", "value": 1200}, {"group": "Controls", "name": "GPU Fan", "value": 55}]}]
+assert hardware.all_fans(hw) == [{"name": "Fan #1", "rpm": 980, "pct": 42, "ctl": "/lpc/x/control/0"}, {"name": "Fan #2", "rpm": 0, "pct": None, "ctl": None}, {"name": "GPU Fan", "rpm": 1200, "pct": 55, "ctl": None}], hardware.all_fans(hw)
+hist3 = monitor.History.__new__(monitor.History)
+hist3.alerts, hist3.lock = [], threading.Lock()
+on = {"alert_fan": True, "alert_toasts": False}
+fan = lambda rpm, temp: {"cpu": {"temp": temp}, "gpu": {"temp": 40}, "fans": [{"name": "Fan #1", "rpm": rpm, "pct": None}]}
+monitor.FAN_SEEN.clear()
+assert monitor.fan_watch(fan(0, 90), on, 0, hist3) == [] and monitor.fan_watch(fan(0, 90), on, 60, hist3) == [], "a fan never seen spinning is left alone"
+assert monitor.fan_watch(fan(900, 90), on, 70, hist3) == [] and monitor.fan_watch(fan(0, 50), on, 80, hist3) == [] and monitor.fan_watch(fan(0, 50), on, 200, hist3) == [], "resting while cool is fine"
+assert monitor.fan_watch(fan(0, 75), on, 210, hist3) == [] and monitor.fan_watch(fan(0, 75), on, 225, hist3) == [] and monitor.fan_watch(fan(0, 75), on, 231, hist3) == ["Fan #1"]
+assert monitor.fan_watch(fan(0, 75), on, 300, hist3) == [], "told once"
+assert monitor.fan_watch(fan(800, 75), on, 310, hist3) == [] and monitor.fan_watch(fan(0, 75), on, 320, hist3) == [] and monitor.fan_watch(fan(0, 75), on, 341, hist3) == ["Fan #1"]
+assert monitor.fan_watch(fan(0, 95), {"alert_fan": False}, 400, hist3) == [] and not monitor.FAN_SEEN
+assert [a["name"] for a in hist3.alerts] == ["FAN STOPPED", "FAN STOPPED"] and monitor.DEFAULT_CONFIG["alert_fan"] is False
+print("FANS OK")
+
+
+# --== FAN CONTROL ==--
+
+import tempfile
+from parts.fans import FanControl
+FanControl.FILE = Path(tempfile.mkdtemp()) / "fans_set.json"
+fc, sent = FanControl(), []
+fc.send = lambda url, sid, value: sent.append((sid, value)) or True
+known, lhm = {"/a/control/0", "/a/control/1"}, "http://localhost:8085/data.json"
+locked, free = {"fan_control": False, "lhm_url": lhm}, {"fan_control": True, "lhm_url": lhm}
+assert monitor.DEFAULT_CONFIG["fan_control"] is False and "fan_control" not in monitor.EDITABLE, "only the unlock question turns it on"
+assert fc.apply("/a/control/0", 50, locked, known)["ok"] is False and sent == [], "locked means nothing is sent"
+assert fc.apply("/other/sensor", 50, free, known)["ok"] is False and sent == [], "only fans from the last reading"
+assert fc.apply("/a/control/0", 5, free, known) == {"ok": True, "pct": 30} and sent[-1] == ("/a/control/0", 30), "never under the floor"
+assert fc.apply("/a/control/1", 250, free, known)["pct"] == 100
+assert json.loads(FanControl.FILE.read_text()) == ["/a/control/0", "/a/control/1"]
+assert fc.apply("/a/control/1", None, free, known)["ok"] and sent[-1] == ("/a/control/1", None) and list(fc.set) == ["/a/control/0"]
+fc.checked = True
+cool = {"lhm": True, "cpu": {"temp": 60}, "gpu": {"temp": 70}}
+assert fc.tick(cool, free) is None and fc.set
+assert fc.tick({**cool, "gpu": {"temp": 86}}, free) == "hot" and not fc.set and sent[-1] == ("/a/control/0", None), "heat hands the fans back"
+fc.apply("/a/control/0", 40, free, known)
+assert fc.tick(cool, locked) == "locked" and not fc.set
+fc.apply("/a/control/0", 40, free, known)
+assert fc.release(free, "CLOSING") == ["/a/control/0"] and json.loads(FanControl.FILE.read_text()) == []
+fc.apply("/a/control/0", 40, free, known)
+fc.send = lambda url, sid, value: False
+assert fc.release(free) == ["/a/control/0"] and fc.set, "a fan LHM did not take back stays on the list"
+again, sent2 = FanControl(), []
+again.send = lambda url, sid, value: sent2.append((sid, value)) or True
+assert again.tick({"lhm": False}, free) is None and sent2 == [], "waits for LHM"
+assert again.tick(cool, free) == "left" and sent2 == [("/a/control/0", None)] and json.loads(FanControl.FILE.read_text()) == [], "a crash is undone at the next start"
+monitor.STATE["demo"], monitor.STATE["stats"] = True, {"fans": [{"ctl": "/demo/control/0"}]}
+saved = []
+monitor.save_key = lambda k, v: (saved.append((k, v)), monitor.CFG.__setitem__(k, v))
+assert monitor.fans_post({"act": "unlock"})["ok"] is False and saved == [], "no unlock without the agreed words"
+assert monitor.fans_post({"act": "set", "id": "/demo/control/0", "pct": 60})["ok"] is False
+assert monitor.fans_post({"act": "unlock", "agree": "I UNDERSTAND"})["ok"] and saved == [("fan_control", True)]
+assert monitor.fans_post({"act": "set", "id": "/demo/control/0", "pct": 60}) == {"ok": True, "pct": 60} and monitor.FANS.set == {"/demo/control/0": 60}
+assert monitor.fans_post({"act": "lock"})["on"] is False and not monitor.FANS.set and monitor.CFG["fan_control"] is False
+monitor.STATE["demo"] = False
+print("FAN CONTROL OK")

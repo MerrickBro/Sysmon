@@ -16,12 +16,37 @@ const gb = (v) => `${fix(v / GB, 1)} GB`;
 const coolFmt = (v) => `${fix(v, 2)}°C/W`;
 const coolNote = (c) => (c ? `TODAY ${c.today != null ? fix(c.today, 2) : "--"} // 7 DAYS ${c.week != null ? fix(c.week, 2) : "--"} // 30 DAYS ${c.month != null ? fix(c.month, 2) : "--"} // LOWER IS BETTER` : "LOWER IS BETTER");
 
+// -= Every fan LHM reports, as a block above the program list, with speed buttons once the user has unlocked fan control =-
+function fansBlock(s) {
+  const fans = s.fans || [];
+  if (!fans.length) return {};
+  const open = !!s.fan_control, can = fans.some((f) => f.ctl);
+  const btn = (f, pct, text) => `<button class="fb" data-fan="${esc(f.ctl)}" data-pct="${pct}">${text}</button>`;
+  const rows = fans.map((f) => {
+    const now = f.rpm ? `${fix(f.rpm)} RPM${f.pct != null ? ` // ${fix(f.pct)}%` : ""}` : "STOPPED";
+    const set = open && f.ctl ? ` ${btn(f, Math.max(30, (f.manual ?? f.pct ?? 50) - 10), "-")}${btn(f, Math.min(100, (f.manual ?? f.pct ?? 50) + 10), "+")}${btn(f, "", f.manual != null ? "AUTO" : "AUTO *")}` : "";
+    return [esc(f.name.toUpperCase()), now + set, f.rpm ? (f.manual != null ? "ok" : "") : "warn"];
+  });
+  if (can) rows.push(["FAN CONTROL", open ? '* = THE BOARD DECIDES <button class="fb" data-fan-lock>LOCK</button>' : '<button class="fb" data-fan-unlock>UNLOCK</button>', ""]);
+  return { small: true, title: "FANS", info: rows };
+}
+
+// -= Clicks on the fan buttons =-
+function fanClick(e) {
+  const b = e.target.closest(".fb");
+  if (!b) return false;
+  if (b.dataset.fanUnlock != null) askFans();
+  else if (b.dataset.fanLock != null) fanPost({ act: "lock" });
+  else fanPost({ act: "set", id: b.dataset.fan, pct: b.dataset.pct === "" ? null : +b.dataset.pct });
+  return true;
+}
+
 const DETAIL = {
   cpu: (s) => ({
     title: `> CPU :: ${(s.cpu?.name || "-").toUpperCase()}${s.cpu?.throttle && cfg.show_throttle !== false ? "  // THROTTLING" : ""}`,
     sensors: "cpu",
     layout: "six",
-    procs: { list: (s.cpu?.users || []).map((x) => ({ ...x, cols: [[`${fix(x.pct, 1)}%`, "on"], [memOf(s)[x.name] ? bytes(memOf(s)[x.name]) : "-"]] })), head: ["CPU", "MEMORY"], counts: countOf(s) },
+    procs: { list: (s.cpu?.users || []).map((x) => ({ ...x, cols: [[`${fix(x.pct, 1)}%`, "on"], [memOf(s)[x.name] ? bytes(memOf(s)[x.name]) : "-"]] })), head: ["CPU", "MEMORY"], counts: countOf(s), ...fansBlock(s) },
     cards: [
       { k: "LOAD", key: "cpu.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "TEMPERATURE", key: "cpu.temp", max: 100, fmt: (v) => `${fix(v)}°C`, c: "--warn" },
@@ -93,7 +118,7 @@ function netProcs(n, s) {
   const empty = { admin: "RUN SYSMON AS ADMIN FOR PER-PROGRAM TRAFFIC", error: "NETWORK TRACE FAILED // SEE SYSMON.LOG", off: "NETWORK TRACE OFF" }[n.users_status] || "NO TRAFFIC";
   const batts = cfg.batteries !== false ? s.batteries || [] : [];
   return {
-    ...(batts.length ? { small: true, title: "BATTERIES", info: batts.map((b) => [b.name.toUpperCase(), `${b.pct}%${b.plugged ? " // CHARGING" : ""}`, b.plugged ? "ok" : b.pct <= 15 ? "hot" : b.pct <= 30 ? "warn" : "ok"]) } : {}),
+    ...(batts.length ? { small: true, title: "BATTERIES", info: batts.map((b) => [esc(b.name.toUpperCase()), `${b.pct}%${b.plugged ? " // CHARGING" : ""}`, b.plugged ? "ok" : b.pct <= 15 ? "hot" : b.pct <= 30 ? "warn" : "ok"]) } : {}),
     head: ["DOWN", "UP", "SHARE"], empty, counts: countOf(s),
     list: list.map((x) => ({ name: x.name, pct: ((x.down + x.up) / top) * 100, cols: [[rate(x.down).join(" ").replace("/s", ""), "on"], [rate(x.up).join(" ").replace("/s", ""), "on"], [`${fix(((x.down + x.up) / all) * 100)}%`]] })),
   };
@@ -1452,6 +1477,7 @@ $("#detail").addEventListener("click", (e) => {
     if (e.target.closest("#sp-close") || !e.target.closest(".sp-panel, .sp-box")) closeSpecs();
     return;
   }
+  if (fanClick(e)) return;
   if (e.target.closest("#d-info")) return openSpecs();
   const rg = e.target.closest("[data-range]");
   if (rg) return cycleRange(rg.dataset.range);
