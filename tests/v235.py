@@ -64,7 +64,7 @@ assert ranks.update(lambda url: json.dumps(good)) == {"ok": True, "changed": Fal
 assert ranks.update(lambda url: "<html>")["error"] == "COULD NOT REACH THE LIST" and ranks.update(lambda url: json.dumps({"date": "2099-02-02"}))["error"] == "THE LIST LOOKS WRONG"
 assert ranks.LIST_URL.startswith("https://raw.githubusercontent.com/MerrickBro/Sysmon/"), "UPDATE LIST only talks to the Sysmon repository"
 v = ranks.view("AMD Ryzen 7 2700X Eight-Core Processor", "NVIDIA GeForce GTX 1660 SUPER", [["INSTALLED", "16 GB"], ["TYPE", "DDR4 DIMM"], ["SPEED", "3200 MT/s"]])
-assert v["cpu"]["found"] and v["gpu"]["found"] and v["build"] == round((v["cpu"]["slower"] + v["gpu"]["slower"]) / 2) and v["ram"]["gb"] == 16 and v["date"] == "2099-01-01", v
+assert v["cpu"]["found"] and v["gpu"]["found"] and v["build"] == round((v["cpu"]["slower"] * 40 + v["gpu"]["slower"] * 40 + v["ram"]["score"] * 20) / 100) and [p[0] for p in v["parts"]] == ["CPU", "GPU", "RAM"] and v["ram"]["gb"] == 16 and v["date"] == "2099-01-01", v
 assert ranks.view("Pentium 4", "NVIDIA GeForce GTX 1660 SUPER")["build"] is None
 assert ranks.link("passmark", "cpu", "AMD Ryzen 7 2700X Eight-Core Processor") == "https://www.cpubenchmark.net/cpu.php?cpu=AMD+Ryzen+7+2700X"
 assert ranks.link("passmark", "gpu", "NVIDIA GeForce GTX 1660 SUPER") == "https://www.videocardbenchmark.net/gpu.php?gpu=GeForce+GTX+1660+SUPER"

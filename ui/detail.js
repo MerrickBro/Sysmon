@@ -226,8 +226,9 @@ async function renderRanks() {
     const ram = !m.found ? `<div class="rk-card"><div class="rk-top"><span class="k">&gt; RAM</span></div><div class="rk-none">NOT READ YET</div></div>`
       : `<div class="rk-card"><div class="rk-top"><span class="k">&gt; RAM</span><span class="n">${m.gb} GB${m.kind ? ` ${m.kind}` : ""}${m.speed ? `-${m.speed}` : ""}</span><span class="r">SCORED ON SIZE AND SPEED</span></div>`
         + `<div class="rk-big">${m.tier}</div>${ranksBar("SIZE", m.size_at, "4 GB", "128 GB")}${m.speed_at == null ? "" : ranksBar(`SPEED FOR ${m.kind}`, m.speed_at, m.lo, m.hi)}</div>`;
-    const build = `<div class="rk-card"><div class="rk-top"><span class="k">&gt; BUILD</span><span class="r">CPU AND GPU RANKS COMBINED</span></div>`
-      + (d.build == null ? `<div class="rk-none">NEEDS BOTH THE CPU AND THE GPU IN THE LIST</div>` : `<div class="rk-big">${d.build}%<em>OF BUILDS ARE SLOWER</em></div>${ranksBar("", d.build / 100, "SLOWEST", "FASTEST")}`) + `</div>`;
+    const parts = `<div class="rk-near">${(d.parts || []).map((p) => `<div><span>${p[0]} // WEIGHT ${p[2]}%</span><b>${p[1]}</b></div>`).join("")}</div>`;
+    const build = `<div class="rk-card"><div class="rk-top"><span class="k">&gt; BUILD</span><span class="r">CPU, GPU AND RAM COMBINED</span></div>`
+      + (d.build == null ? `<div class="rk-none">NEEDS BOTH THE CPU AND THE GPU IN THE LIST</div>` : `<div class="rk-big">${d.build}<em>OUT OF 100</em></div>${ranksBar("", d.build / 100, "0", "100")}${parts}`) + `</div>`;
     html = (d.missing ? `<div class="rk-card"><div class="rk-none">NO LIST YET // PRESS UPDATE LIST</div></div><div class="rk-card"></div>` : ranksCard("cpu", d.cpu, sites) + ranksCard("gpu", d.gpu, sites)) + ram + build
       + `<div class="rk-foot"><button data-rank-update${ranksBusy ? " disabled" : ""}>[ UPDATE LIST ]</button><span>${d.date ? `${d.source || ""} // LIST FROM ${d.date}` : ""}</span></div>`;
   }
