@@ -11,6 +11,60 @@ import psutil
 from parts.core import APP_DIR, CFG, DATA_DIR, IS_WIN, log, num
 from parts.hardware import AWAY, KillJob, is_admin
 
+# --== FRAME TIME ==--
+
+# -= Frames that took far longer than the ones before them; hitches close together count once =-
+def find_stutters(frames):
+    out, avg, n = [], None, 0
+    for t, ms in frames:
+        if avg is not None and n >= 10 and ms > avg * 2.5 and ms - avg > 8:
+            if out and t - out[-1][0] < 0.25:
+                if ms > out[-1][1]:
+                    out[-1] = (out[-1][0], ms)
+            else:
+                out.append((t, ms))
+            continue
+        avg = ms if avg is None else avg + (ms - avg) / min(n + 1, 30)
+        n += 1
+    return out
+
+
+# -= The last minute of frame times for the followed app =-
+class FrameTrace:
+    SPAN, COLS = 60.0, 240
+
+    def __init__(self):
+        self.q, self.app, self.last = deque(), None, 0.0
+
+    def take(self, app, frames):
+        if app != self.app:
+            self.q.clear()
+            self.app, self.last = app, 0.0
+        for t, ms in frames:
+            if t > self.last:
+                self.q.append((t, ms))
+                self.last = t
+        while self.q and self.last - self.q[0][0] > self.SPAN:
+            self.q.popleft()
+
+    def view(self):
+        frames = list(self.q)
+        if len(frames) < 2:
+            return {"app": self.app, "cols": [], "stutters": []}
+        end, step = self.last, self.SPAN / self.COLS
+        cols = [None] * self.COLS
+        for t, ms in frames:
+            i = self.COLS - 1 - int((end - t) / step)
+            if 0 <= i and (cols[i] is None or ms > cols[i]):
+                cols[i] = round(ms, 2)
+        times = sorted(ms for _, ms in frames)
+        pick = lambda f: times[min(len(times) - 1, int(len(times) * f))]
+        hits = find_stutters(frames)
+        return {"app": self.app, "cols": cols, "now": round(frames[-1][1], 1), "worst": round(times[-1], 1),
+                "avg": round(len(times) * 1000 / sum(times), 1), "low1": round(1000 / pick(0.99), 1), "low01": round(1000 / pick(0.999), 1),
+                "secs": round(end - frames[0][0], 1), "stutters": [{"ago": round(end - t, 2), "ms": round(ms, 1)} for t, ms in hits]}
+
+
 # --== FPS (PRESENTMON) ==--
 
 class FpsReader:
@@ -52,6 +106,7 @@ class FpsReader:
         self.lead = (None, 0)
         self.focus_name = None
         self.valid = None
+        self.trace = FrameTrace()
 
     # -= Locate PresentMon =-
     def find(self):
@@ -260,7 +315,21 @@ class FpsReader:
         else:
             return None, None
         self.shown = pid
+        if CFG.get("frame_time", True):
+            self.follow(pid)
         return round(counts.get(pid, 0)), self.seen[pid][0]
+
+    # -= Copy the followed app's new frames into the frame time trace =-
+    def follow(self, pid):
+        with self.lock:
+            qs = [q for (p, _), q in self.frames.items() if p == pid and q]
+            q = max(qs, key=len) if qs else ()
+            fresh = []
+            for item in reversed(q):
+                if item[0] <= self.trace.last and self.trace.app == self.seen[pid][0]:
+                    break
+                fresh.append(item)
+        self.trace.take(self.seen[pid][0], reversed(fresh))
 
 
     # -= Rank a candidate: focused game, any game, focused app, OBS, anything else =-

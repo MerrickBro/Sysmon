@@ -351,6 +351,18 @@ def pick(sensors, group, *names, agg=None):
     return None
 
 
+# -= One temperature per core, in core order, when the CPU reports them (Intel does, most Ryzen chips do not) =-
+def core_temps(sensors):
+    found = {}
+    for s in sensors:
+        if not s["group"].lower().startswith("temp") or s["value"] is None:
+            continue
+        hit = re.fullmatch(r"(?:cpu )?(?:p-|e-)?core #(\d+)", str(s["name"]).strip(), re.I)
+        if hit:
+            found[int(hit.group(1))] = round(s["value"], 1)
+    return [found[k] for k in sorted(found)]
+
+
 # -= Name of the sensor pick would use, upper case =-
 def pick_name(sensors, group, *names, agg=None):
     pool = [s for s in sensors if s["group"].lower().startswith(group.lower()) and s["value"] is not None]

@@ -91,6 +91,8 @@
   "graph_scale": "full",
   "parsec_s": 30,
   "fps_source": "games",
+  "frame_time": true,
+  "cores_card": true,
   "fps_switch_s": 2,
   "show_throttle": true,
   "show_specs": true,

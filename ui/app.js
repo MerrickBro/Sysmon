@@ -339,7 +339,14 @@ function setText(el, text) {
 // -= Size canvas to its box =-
 let sizeEpoch = 0;
 addEventListener("resize", () => sizeEpoch++);
-const canvasWatch = typeof ResizeObserver === "function" ? new ResizeObserver((list) => { for (const e of list) e.target._w = 0; }) : null;
+const canvasWatch = typeof ResizeObserver === "function" ? new ResizeObserver((list) => { for (const e of list) e.target._w = 0; redrawNow(); }) : null;
+
+// -= Redraw graphs in the same frame their box changed size, so nothing is ever shown stretched =-
+function redrawNow() {
+  if (!lastStats) return;
+  drawGraphs(lastStats.fps?.hz);
+  if (typeof detailOpen === "function" && detailOpen() && typeof drawDetailCards === "function") drawDetailCards();
+}
 const dropCanvases = (el) => { if (canvasWatch) el.querySelectorAll("canvas").forEach((cv) => canvasWatch.unobserve(cv)); };
 function fitCanvas(cv) {
   if (!cv._watched && canvasWatch) { cv._watched = true; canvasWatch.observe(cv); }
@@ -1484,8 +1491,8 @@ function toast(text, sub = "") {
 // -= Every key Sysmon answers to, by where it works =-
 const KEY_LIST = [
   ["ANYWHERE", [["hotkey", "MOVE SYSMON TO THE NEXT MONITOR"], ["profile_hotkey", "NEXT PROFILE"]]],
-  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["M", "NEXT MONITOR"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
-  ["IN A POP-OUT", [["R", "NEXT GRAPH RANGE"], ["/", "FIND A PROGRAM"], ["I", "SPECS"], ["C", "COPY ALL SPECS (IN SPECS)"], ["ESC", "BACK"]]],
+  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["T", "ALL READINGS: LOW, AVERAGE, HIGH"], ["M", "NEXT MONITOR"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
+  ["IN A POP-OUT", [["R", "NEXT GRAPH RANGE"], ["/", "FIND A PROGRAM"], ["I", "SPECS"], ["X", "RESET (IN ALL READINGS)"], ["C", "COPY ALL SPECS (IN SPECS)"], ["ESC", "BACK"]]],
   ["IN SETTINGS", [["/", "FIND A SETTING"], ["UP / DOWN", "SWITCH TABS"], ["ENTER", "SAVE"], ["ESC", "CLEAR THE FIND, THEN CLOSE"]]],
 ];
 
@@ -1554,6 +1561,8 @@ async function onKey(e) {
   if (e.key === "a" || e.key === "A") return openDetail("alerts");
   if (e.key === "p" || e.key === "P") return openDetail("parsec");
   if (e.key === "v" || e.key === "V") return openDetail("versions");
+  if (e.key === "t" || e.key === "T") return openDetail("readings");
+  if ((e.key === "x" || e.key === "X") && typeof detailKind !== "undefined" && detailKind === "readings") return resetTally();
   if ((e.key === "i" || e.key === "I") && typeof detailOpen === "function" && detailOpen()) return specsOpen() ? closeSpecs() : openSpecs();
   if ((e.key === "c" || e.key === "C") && typeof specsOpen === "function" && specsOpen()) return copySpecs();
   if (e.key === "Escape" && typeof specsOpen === "function" && specsOpen()) return closeSpecs();

@@ -222,6 +222,7 @@ class Collector:
             cpu["temp"] = pick(s, "temp", r"tdie", r"tctl", r"package", r"core \(", r"core max", r"core average", r".")
             cpu["clock"] = pick(s, "clock", agg=r"^core #\d+$") or pick(s, "clock", r"core") or cpu["clock"]
             cpu["power"] = pick(s, "power", r"package", r"cpu cores", r".")
+            cpu["core_temps"] = core_temps(s)
             tctl = pick(s, "temp", r"tctl")
             limit = cfg.get("cpu_limit") or (100 if "intel" in (cpu_hw["name"] or "").lower() else 95)
             edge = tctl if tctl is not None else pick(s, "temp", r"core max", r"package")
@@ -463,7 +464,7 @@ class DemoCollector(Collector):
             "fps": {"fps": int(w(119, 14)), "app": "game.exe", "hz": 240, "status": "on", "apps": [{"name": "game.exe", "fps": int(w(119, 14))}, {"name": "obs64.exe", "fps": int(w(60, 1))}, {"name": "Discord.exe", "fps": int(w(30, 2))}, {"name": "Spotify.exe", "fps": int(w(40, 60)) if self.t % 30 < 12 else 0}]},
             "cpu": {"name": "Ryzen 9 5900X", "load": w(27, 10), "temp": w(61, 3), "tctl": 71, "limit": 95, "throttle": self.t % 40 < 12, "clock": w(4675, 60), "power": w(92.9, 6), "fan": 1000, "cores": 24,
                     "src": {"temp": "CORE (TCTL/TDIE)", "clock": "12 CORES, FASTEST", "fan": "FAN #1"},
-                    "threads": [max(0, w(25, 50)) for _ in range(16)],
+                    "threads": [max(0, w(25, 50)) for _ in range(16)], "core_temps": [round(w(62, 9), 1) for _ in range(8)],
                     "users": [{"name": "game.exe", "pct": w(14, 4)}, {"name": "chrome.exe", "pct": w(5, 3)}, {"name": "Discord.exe", "pct": 2.1}, {"name": "Spotify.exe", "pct": 1.2}, {"name": "explorer.exe", "pct": 0.4}, {"name": "svc:dps", "pct": 0.3}]},
             "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": w(92, 2), "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "fan_pct": w(62, 4), "mem_clock": 2000,
                     "src": {"temp": "GPU CORE", "clock": "GPU CORE", "fan": "GPU FAN"},
@@ -726,6 +727,36 @@ def flatten(s):
     return {k: v for k, v in out.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
 
 
+# -= Lowest, average and highest of every reading since the last reset =-
+class Tally:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.reset()
+
+    def reset(self, now=None):
+        with self.lock:
+            self.since, self.rows = now or time.time(), {}
+        return {"ok": True}
+
+    def add(self, flat):
+        with self.lock:
+            for k, v in flat.items():
+                r = self.rows.get(k)
+                if r is None:
+                    self.rows[k] = [v, v, v, 1, v]
+                else:
+                    r[0], r[1], r[2], r[3], r[4] = min(r[0], v), max(r[1], v), r[2] + v, r[3] + 1, v
+            for k in set(self.rows) - set(flat):
+                self.rows[k][4] = None
+
+    def view(self):
+        with self.lock:
+            return {"since": self.since, "rows": [{"key": k, "min": r[0], "max": r[1], "avg": r[2] / r[3], "now": r[4]} for k, r in self.rows.items()]}
+
+
+TALLY = Tally()
+
+
 class History:
     TIERS = {"1h": (5, 720), "24h": (30, 2880), "7d": (300, 2016)}
     FILE = DATA_DIR / "history.json"
@@ -805,6 +836,7 @@ class History:
     def add(self, snap, cfg, now=None):
         now = now or time.time()
         flat = flatten(snap)
+        TALLY.add(flat)
         with self.lock:
             for name, (step, n) in self.TIERS.items():
                 t = self.tiers[name]
@@ -1344,7 +1376,7 @@ LOCAL_KEYS = {"monitor", "port", "obs_url", "obs_password", "parsec_watch", "ale
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_offline", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
+            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_offline", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
             "overlay", "overlay_show", "overlay_hotkey", "overlay_corner", "overlay_size", "overlay_items",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
@@ -1356,7 +1388,7 @@ CHOICES = {"theme": ("blue", "amber", "green", "white", "red", "purple", "pink",
            "auto_profile_to": ("minimal", "low", "light"), "auto_profile_on": ("both", "game", "throttle"), "small_screen": ("scroll", "shrink"),
            "overlay_show": ("game", "hotkey"), "overlay_corner": ov.CORNERS}
 UI_KEYS = ("theme", "hotkey", "profile_hotkey", "theme_main", "theme_accent", "fill_window", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "refresh_ms", "anim_fps", "fps_ms", "auto_update", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
-           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "small_screen",
+           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "frame_time", "cores_card", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "small_screen",
            "overlay", "overlay_corner", "overlay_size", "overlay_items")
 
 HEX_KEYS = ("theme_main", "theme_accent")
@@ -1956,6 +1988,33 @@ def system_idle():
         return None
 
 
+# -= Made-up frame times for --demo: steady, with a hitch now and then =-
+def demo_frames(now=None):
+    now = time.time() if now is None else now
+    rng, trace, t = random.Random(int(now // 60)), FrameTrace(), now - 60
+    hits = sorted(rng.uniform(now - 58, now - 2) for _ in range(3))
+    frames = []
+    while t < now:
+        ms = 8.4 + rng.random() * 1.2
+        if hits and t >= hits[0]:
+            ms = 28 + rng.random() * 16
+            hits.pop(0)
+        t += ms / 1000
+        frames.append((t, ms))
+    trace.take(next((a for a in ("game.exe", "Discord.exe", "obs64.exe") if a.lower() == STATE.get("demo_pin")), "game.exe"), frames)
+    return trace.view()
+
+
+# -= Frame times of the followed app, for the FPS pop-out =-
+def frames_view():
+    reader = STATE.get("fps")
+    if not CFG.get("frame_time", True):
+        return {"cols": [], "stutters": []}
+    if reader:
+        return reader.trace.view()
+    return demo_frames() if STATE.get("demo") else {"cols": [], "stutters": []}
+
+
 # -= The fast FPS reading =-
 def fps_view():
     reader = STATE.get("fps")
@@ -2061,6 +2120,22 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/api/readings"):
+            body = json.dumps(TALLY.view()).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/api/frames"):
+            body = json.dumps(frames_view()).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.startswith("/api/fps"):
             body = json.dumps(fps_view()).encode()
             self.send_response(200)
@@ -2130,7 +2205,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/phone")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/phone")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -2173,6 +2248,8 @@ class Handler(SimpleHTTPRequestHandler):
                         result = startup.about(str(data.get("exe", "")), demo=demo)
                     else:
                         result = {**startup.items(demo=demo), "admin": bool(demo or is_admin())}
+                elif self.path.startswith("/api/readings"):
+                    result = TALLY.reset()
                 elif self.path.startswith("/api/export-settings"):
                     result = export_settings()
                 elif self.path.startswith("/api/import-settings"):
