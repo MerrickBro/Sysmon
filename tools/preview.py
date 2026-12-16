@@ -416,10 +416,11 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape")
     page.wait_for_timeout(500)
     page.keyboard.press("s")
-    page.wait_for_timeout(1200)
+    page.wait_for_selector("#s-find", timeout=15000)
     page.keyboard.press("/")
+    page.wait_for_function("document.activeElement && document.activeElement.id === 's-find'", timeout=5000)
     page.keyboard.type("temp")
-    page.wait_for_timeout(300)
+    page.wait_for_function("document.querySelector('#s-found').textContent !== ''", timeout=5000)
     found = page.evaluate("[[...document.querySelectorAll('#s-groups .s-group.on')].length, [...document.querySelectorAll('#s-groups .s-group.on .s-row:not([hidden]) .s-lab')].map((l) => l.textContent), document.querySelector('#s-found').textContent]")
     page.screenshot(path=str(OUT / "settings-find.png"))
     if found[0] < 2 or len(found[1]) < 4 or any("TEMP" not in t and "\u00b0C" not in t for t in found[1]):
