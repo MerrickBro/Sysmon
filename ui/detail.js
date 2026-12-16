@@ -497,6 +497,7 @@ function closeDetail() {
   graphHover = null;
   bloatOpen = false;
   startupOpen = false;
+  closeWhat();
   onlyProg = null;
   closeProcMenu();
   shut($("#detail"));
@@ -1143,7 +1144,7 @@ function renderDetailProcs(p) {
     const cls = ["pr", armedRow ? "armed" : "", x.susp ? "susp" : "", hungs.has(x.name) ? "hung" : "", detailHover === x.name ? "hov" : "", onlyProg === x.name ? "only" : ""].join(" ");
     return `<div class="${cls}" data-kill="${x.name.replace(/"/g, "")}"><span class="sw"${x.sw ? ` style="background:${x.sw}"` : ""}></span><span class="kd kd-${kindOf(x.name)}"></span><span class="n">${title(x.name)}${p.counts?.[x.name] > 1 ? ` <em>(${p.counts[x.name]})</em>` : ""}${modeTag(x.name)}</span>${x.cols.map(([t, c], i) => `<span class="c ${c || ""}">${armedRow && !i ? "KILL?" : t}</span>`).join("")}</div>`;
   });
-  if (nSvc) rows.splice(list.length - nSvc, 0, `<div class="sec">&gt; WINDOWS SERVICES <em>(${nSvc})</em></div>`);
+  if (nSvc) rows.splice(list.length - nSvc, 0, `<div class="sec">&gt; WINDOWS SERVICES <em>(${nSvc})</em>${p.bloat ? `<button class="bl-btn" data-bloat-open="svc">STOP EXTRAS</button>` : ""}</div>`);
   if (!rows.length) rows.push(`<div class="dim">${q ? "NO PROGRAM MATCHES" : p.empty || "NO DATA"}</div>`);
   if (box._html !== "list") {
     box.innerHTML = `<div class="ph"></div><label class="find"><span>&gt;</span><input id="d-find" type="text" spellcheck="false" autocomplete="off" placeholder="FILTER // CLICK HERE OR PRESS /"></label><div class="rows"></div><div class="kinds">${KINDS.map(([k, t]) => `<span><span class="kd kd-${k}"></span>${t}</span>`).join("")}</div><div class="hint"></div><div class="pinfo"></div>`;
@@ -1234,9 +1235,9 @@ function paintMap(ctx, cv) {
 
 // -= Arm or kill from the detail list =-
 async function onDetailProcClick(e) {
-  const st = e.target.closest("[data-startup-open], [data-startup-toggle], [data-startup-about], [data-startup-close]");
+  const st = e.target.closest("[data-startup-open], [data-startup-toggle], .st [data-what], [data-startup-close]");
   if (st) { e.stopPropagation(); return onStartupClick(st); }
-  const bl = e.target.closest("[data-bloat-open], [data-bloat-pick], [data-bloat-keep], [data-bloat-go], [data-bloat-close], [data-bloat-back], [data-bloat-about]");
+  const bl = e.target.closest("[data-bloat-open], [data-bloat-pick], [data-bloat-keep], [data-bloat-go], [data-bloat-close], [data-bloat-back], [data-what]");
   if (bl || e.target.closest(".bl")) { e.stopPropagation(); return bl && onBloatClick(bl); }
   const row = e.target.closest("[data-kill]");
   if (e.target.closest(".find")) return;
@@ -1271,52 +1272,58 @@ async function killProgram(name) {
 }
 
 // --== BYE BYE BLOAT ==--
-let bloatOpen = false, bloatPick = new Set(), bloatKeep = false, bloatBusy = false;
+let bloatOpen = false, bloatPick = new Set(), svcPick = new Set(), bloatOnly = "", bloatKeep = false, bloatBusy = false;
 
-// -= Checklist of running bloat, shown in place of the program list =-
+// -= Checklist of running bloat and extra services, shown in place of the program list =-
 function bloatHtml(b) {
-  const run = b.running || [], kept = b.kept || [], picked = run.filter((x) => bloatPick.has(x.key));
-  const total = picked.reduce((n, x) => n + x.bytes, 0), gameBar = picked.some((x) => x.warn) && bloatKeep;
-  const rows = run.map((x) => `<div class="bl-row${bloatPick.has(x.key) ? " on" : ""}" data-bloat-pick="${x.key}"><span class="bx"></span><span class="n">${x.label}<small>${x.what || ""}${x.warn ? ` // <em class="w">${x.warn}</em>` : x.note ? ` // ${x.note}` : ""}</small></span><span class="c">${bytes(x.bytes)}</span><button class="bl-q" data-bloat-about="${x.key}" title="MICROSOFT'S PAGE ON IT">?</button></div>`).join("");
-  const back = kept.map((k) => `<div class="bl-row kept"><span class="n">${k.label}</span>${k.warn ? `<span class="w">${k.warn}</span>` : ""}<button data-bloat-back="${k.key}">LET BACK</button></div>`).join("");
-  return `<div class="bl"><div class="bl-h">BYE BYE BLOAT // ${run.length} RUNNING</div>${rows || `<div class="dim">NOTHING FROM THE LIST IS RUNNING</div>`}`
-    + (run.length ? `<div class="bl-row bl-keep${bloatKeep ? " on" : ""}" data-bloat-keep><span class="bx"></span><span class="n">KEEP THEM FROM COMING BACK</span></div>`
-    + `<div class="bl-sub in">TURNS OFF THEIR BACKGROUND AND STARTUP SWITCHES // LET BACK ANY TIME</div>`
-    + (gameBar ? `<div class="bl-warn">${picked.filter((x) => x.warn).map((x) => x.label).join(" AND ")} WILL STAY OFF // SOME GAMES NEED IT</div>` : "")
-    + `<div class="bl-sub">? OPENS MICROSOFT'S OWN PAGE ON EACH ONE</div>`
-    + `<div class="bl-sub">NOTHING IS UNINSTALLED.${bloatKeep ? "" : " WINDOWS MAY START THEM AGAIN LATER."}</div>`
-    + `<div class="bl-go"><button data-bloat-go${picked.length && !bloatBusy ? "" : " disabled"}>BYE BYE ${bytes(total)}</button><button data-bloat-close>CANCEL</button></div>` : `<div class="bl-go"><button data-bloat-close>CLOSE</button></div>`)
+  const sv = b.svc || { running: [], kept: [] }, run = bloatOnly === "svc" ? [] : b.running || [], srun = sv.running || [];
+  const picked = run.filter((x) => bloatPick.has(x.key)).concat(srun.filter((x) => svcPick.has(x.key)));
+  const total = picked.reduce((n, x) => n + x.bytes, 0), warns = bloatKeep ? picked.filter((x) => x.warn) : [];
+  const rowOf = (x, kind, on) => `<div class="bl-row${on ? " on" : ""}" data-bloat-pick="${x.key}"${kind === "svc" ? " data-svc" : ""}><span class="bx"></span><span class="n">${x.label}<small>${x.what || ""}${x.warn ? ` // <em class="w">${x.warn}</em>` : x.note ? ` // ${x.note}` : ""}</small></span><span class="c">${x.bytes ? bytes(x.bytes) : "SHARED"}</span><button class="bl-q" data-what="${kind}|${x.key}">?</button></div>`;
+  const rows = run.map((x) => rowOf(x, "bloat", bloatPick.has(x.key))).join(""), srows = srun.map((x) => rowOf(x, "svc", svcPick.has(x.key))).join("");
+  const backOf = (k, kind) => `<div class="bl-row kept"><span class="n">${k.label}</span>${k.warn ? `<span class="w">${k.warn}</span>` : ""}<button data-bloat-back="${k.key}"${kind === "svc" ? " data-svc" : ""}>LET BACK</button></div>`;
+  const back = (bloatOnly === "svc" ? [] : b.kept || []).map((k) => backOf(k, "bloat")).join("") + (sv.kept || []).map((k) => backOf(k, "svc")).join("");
+  const any = run.length + srun.length;
+  return `<div class="bl">`
+    + (bloatOnly === "svc" ? "" : `<div class="bl-h">BYE BYE BLOAT // ${run.length} RUNNING</div>${rows || `<div class="dim">NOTHING FROM THE LIST IS RUNNING</div>`}`)
+    + `<div class="bl-h${bloatOnly === "svc" ? "" : " bl-kept"}">EXTRA SERVICES // ${srun.length} RUNNING${srun.length ? ` // ${bytes(srun.reduce((n, x) => n + x.bytes, 0))}` : ""}</div>${srows || `<div class="dim">NONE OF THEM IS RUNNING</div>`}`
+    + (any ? `<div class="bl-row bl-keep${bloatKeep ? " on" : ""}" data-bloat-keep><span class="bx"></span><span class="n">KEEP THEM FROM COMING BACK</span></div>`
+    + `<div class="bl-sub in">STOPS THEM STARTING WITH WINDOWS // LET BACK ANY TIME</div>`
+    + warns.map((x) => `<div class="bl-warn">${x.label} WILL STAY OFF // ${x.warn}</div>`).join("")
+    + `<div class="bl-go"><button data-bloat-go${picked.length && !bloatBusy ? "" : " disabled"}>${bloatOnly === "svc" ? `STOP ${picked.length} // ${bytes(total)}` : `BYE BYE ${bytes(total)}`}</button><button data-bloat-close>CANCEL</button></div>` : `<div class="bl-go"><button data-bloat-close>CLOSE</button></div>`)
     + (back ? `<div class="bl-h bl-kept">KEPT AWAY</div>${back}` : "") + "</div>";
 }
 
 // -= Open, pick, end or let back from the checklist =-
 async function onBloatClick(el) {
-  const b = lastProcSpec?.bloat || { running: [], kept: [] }, d = el.dataset;
+  const b = lastProcSpec?.bloat || { running: [], kept: [] }, d = el.dataset, sv = b.svc || { running: [], kept: [] };
+  if ("what" in d) return openWhat(...d.what.split("|"));
   if ("bloatOpen" in d) {
-    bloatOpen = !bloatOpen;
+    const only = d.bloatOpen === "svc" ? "svc" : "";
+    bloatOpen = !(bloatOpen && bloatOnly === only);
+    bloatOnly = only;
     startupOpen = false;
-    bloatPick = new Set(b.running.filter((x) => x.on).map((x) => x.key));
+    bloatPick = new Set(only ? [] : b.running.filter((x) => x.on).map((x) => x.key));
+    svcPick = new Set(sv.running.filter((x) => x.on).map((x) => x.key));
     bloatKeep = false;
   } else if ("bloatClose" in d) bloatOpen = false;
-  else if ("bloatPick" in d) bloatPick.has(d.bloatPick) ? bloatPick.delete(d.bloatPick) : bloatPick.add(d.bloatPick);
-  else if ("bloatKeep" in d) bloatKeep = !bloatKeep;
-  else if ("bloatAbout" in d) {
-    const r = await bloatPost({ act: "about", key: d.bloatAbout });
-    return toast(r.ok ? "OPENED MICROSOFT'S PAGE" : "COULD NOT OPEN THE PAGE", r.ok ? "IN YOUR BROWSER" : r.error || "");
-  }
+  else if ("bloatPick" in d) {
+    const set = "svc" in d ? svcPick : bloatPick;
+    set.has(d.bloatPick) ? set.delete(d.bloatPick) : set.add(d.bloatPick);
+  } else if ("bloatKeep" in d) bloatKeep = !bloatKeep;
   else if ("bloatGo" in d && !bloatBusy) {
-    const keys = b.running.filter((x) => bloatPick.has(x.key)).map((x) => x.key);
+    const keys = bloatOnly === "svc" ? [] : b.running.filter((x) => bloatPick.has(x.key)).map((x) => x.key), svcs = sv.running.filter((x) => svcPick.has(x.key)).map((x) => x.key);
     bloatBusy = true;
     renderDetail();
-    const r = await bloatPost({ act: "bye", keys, keep: bloatKeep });
+    const r = await bloatPost({ act: "bye", keys, svcs, keep: bloatKeep });
     bloatBusy = false;
     if (r.ok) {
       bloatOpen = false;
       toast(`BYE BYE // ${bytes(r.freed || 0)} BACK`, [`ENDED ${r.ended.length}`, r.kept.length ? `KEPT AWAY ${r.kept.length}` : "", r.denied.length ? `${r.denied.length} DENIED` : ""].filter(Boolean).join(" // "));
-    } else toast("BYE BYE BLOAT DID NOTHING", r.error || "");
+    } else toast(bloatOnly === "svc" ? "NOTHING WAS STOPPED" : "BYE BYE BLOAT DID NOTHING", r.error || "");
   } else if ("bloatBack" in d) {
-    const name = (b.kept.find((k) => k.key === d.bloatBack) || {}).label || "";
-    const r = await bloatPost({ act: "back", key: d.bloatBack });
+    const isSvc = "svc" in d, name = ((isSvc ? sv : b).kept.find((k) => k.key === d.bloatBack) || {}).label || "";
+    const r = await bloatPost({ act: "back", key: d.bloatBack, svc: isSvc });
     toast(r.ok ? `LET ${name} BACK` : `COULD NOT LET ${name} BACK`, r.ok ? "IT CAN START AGAIN" : r.error || "");
   }
   renderDetail();
@@ -1331,6 +1338,67 @@ async function bloatPost(body) {
   }
 }
 
+// --== WHAT IS THIS ==--
+let whatCard = null;
+
+// -= Open the ? card: facts first, then cost and web text =-
+async function openWhat(kind, key) {
+  const card = whatCard = { kind, key, facts: null, more: null };
+  renderWhat();
+  card.facts = await whatPost({ act: "facts", kind, key });
+  if (whatCard !== card) return;
+  renderWhat();
+  if (!card.facts.ok) return;
+  card.more = await whatPost({ act: "more", kind, key });
+  if (whatCard === card) renderWhat();
+}
+
+// -= Close the ? card; true when one was open =-
+function closeWhat() {
+  const was = !!whatCard;
+  whatCard = null;
+  $("#what")?.classList.remove("open");
+  return was;
+}
+
+// -= Draw the ? card =-
+function renderWhat() {
+  const box = $("#what"), c = whatCard;
+  if (!box || !c) return;
+  const f = c.facts, m = c.more, kv = (k, v) => `<div class="wr"><span>${k}</span><b>${v}</b></div>`;
+  let body = `<div class="dim">READING...</div>`;
+  if (f && !f.ok) body = `<div class="dim">${esc(f.error || "NO LINK")}</div>`;
+  else if (f) {
+    const cost = m?.cost, on = cost?.count > 0;
+    const now = !m ? kv("MEMORY", f.running ? "MEASURING..." : "NOT RUNNING") : !on ? kv("MEMORY", "NOT RUNNING")
+      : kv(f.shared ? "MEMORY // SHARED HOST" : "MEMORY", bytes(cost.mem)) + kv("CPU", `${fix(cost.cpu, 1)}%`) + kv("DISK", `${bytes(cost.disk)}/S`) + (cost.count > 1 ? kv("PROCESSES", cost.count) : "");
+    const web = m && !m.web ? "" : `<div class="wh">FROM THE WEB</div><p>${!m ? "LOOKING..." : m.text ? esc(m.text.toUpperCase()) : "NOTHING FOUND"}</p>${m?.source ? `<small>SOURCE: ${esc(m.source.toUpperCase())}</small>` : ""}`;
+    body = `<div class="wh">FROM THIS PC</div>${f.rows.map(([k, v]) => kv(k, esc(String(v).toUpperCase()))).join("")}${f.note ? `<p>${esc(f.note.toUpperCase())}</p>` : ""}`
+      + `<div class="wh">RIGHT NOW</div>${now}${f.boot ? kv("WHEN WINDOWS STARTS", esc(f.boot)) : ""}${web}`;
+  }
+  const html = `<h3>&gt; WHAT IS ${esc(f?.title || c.key.toUpperCase())}?</h3>${body}<div class="wb">${f?.ok ? `<button data-what-web>[ OPEN IN BROWSER ]</button>` : ""}<button data-what-close>[ CLOSE ]</button></div>`;
+  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+  box.classList.add("open");
+}
+
+// -= Send one ? card request to Sysmon =-
+async function whatPost(body) {
+  try {
+    return await (await fetch("/api/what", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify(body) })).json();
+  } catch {
+    return { ok: false, error: "NO LINK" };
+  }
+}
+
+$("#what")?.addEventListener("click", async (e) => {
+  if (e.target.closest("[data-what-close]")) return closeWhat();
+  if (e.target.closest("[data-what-web]") && whatCard) {
+    const r = await whatPost({ act: "open", kind: whatCard.kind, key: whatCard.key });
+    toast(r.ok ? "OPENED" : "COULD NOT OPEN THE PAGE", r.ok ? "IN YOUR BROWSER" : r.error || "");
+  }
+});
+addEventListener("keydown", (e) => { if (whatCard && e.key === "Escape") { e.stopImmediatePropagation(); e.preventDefault(); closeWhat(); } }, true);
+
 // --== STARTUP LIST ==--
 let startupOpen = false, startupData = null, startupBusy = new Set();
 
@@ -1344,7 +1412,7 @@ function startupHtml() {
     const imp = x.impact ? `<span class="imp imp-${x.impact.toLowerCase()}">${x.impact}</span>` : `<span class="imp">--</span>`;
     const name = esc(x.exe.replace(/\.(exe|lnk)$/i, "").toUpperCase()), what = esc(x.what);
     return `<div class="bl-row st-row${x.on ? " on" : ""}"><span class="n">${name}<small>${what === name ? esc(x.exe.toUpperCase()) : what}</small></span>${imp}<span class="c">${cost}</span>`
-      + `<button class="st-tg${x.on ? " on" : ""}" data-startup-toggle="${esc(x.id)}"${startupBusy.has(x.id) ? " disabled" : ""}>${x.on ? "ON" : "OFF"}</button><button class="bl-q" data-startup-about="${esc(x.exe)}" title="SEARCH THE WEB FOR IT">?</button></div>`;
+      + `<button class="st-tg${x.on ? " on" : ""}" data-startup-toggle="${esc(x.id)}"${startupBusy.has(x.id) ? " disabled" : ""}>${x.on ? "ON" : "OFF"}</button><button class="bl-q" data-what="startup|${esc(x.exe)}">?</button></div>`;
   }).join("");
   const on = items.filter((x) => x.on).length;
   return `<div class="bl st"><div class="bl-h">STARTS WITH WINDOWS // ${on} APP${on === 1 ? "" : "S"}${items.length > on ? ` <em>+${items.length - on} OFF</em>` : ""}</div>${rows || `<div class="dim">NOTHING STARTS WITH WINDOWS</div>`}`
@@ -1361,10 +1429,8 @@ async function onStartupClick(el) {
     bloatOpen = false;
     if (startupOpen) { startupData = null; startupPost({ act: "list" }).then((r) => { startupData = r; renderDetail(); }); }
   } else if ("startupClose" in d) startupOpen = false;
-  else if ("startupAbout" in d) {
-    const r = await startupPost({ act: "about", exe: d.startupAbout });
-    return toast(r.ok ? `LOOKED UP ${d.startupAbout.toUpperCase()}` : "COULD NOT OPEN THE PAGE", r.ok ? "IN YOUR BROWSER" : r.error || "");
-  } else if ("startupToggle" in d && !startupBusy.has(d.startupToggle)) {
+  else if ("what" in d) return openWhat(...d.what.split("|"));
+  else if ("startupToggle" in d && !startupBusy.has(d.startupToggle)) {
     const item = (startupData?.items || []).find((x) => x.id === d.startupToggle);
     if (!item) return;
     startupBusy.add(item.id);

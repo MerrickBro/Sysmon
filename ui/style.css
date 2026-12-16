@@ -704,7 +704,7 @@ body:not(.bloom) .gauge g.tips { display: none; }
 .s-tog { width: 110px; color: var(--dim) !important; }
 .s-tog.on { color: var(--ok) !important; border-color: var(--ok) !important; }
 .s-ticks { display: flex; gap: 6px; }
-.s-row[data-row="panels"], .s-row[data-row="alert_toasts"], .s-row[data-row="alert_fan"] { grid-column: 1 / -1; }
+.s-row[data-row="panels"], .s-row[data-row="alert_toasts"], .s-row[data-row="alert_fan"], .s-row[data-row="about_web"] { grid-column: 1 / -1; }
 .s-lay { display: grid; grid-template-columns: 640px 1fr; gap: 50px; margin: 8px 0 22px; }
 .s-map { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; height: 360px; }
 .s-map > i { border-bottom: 2px dashed var(--frame); }
@@ -819,6 +819,21 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-procs .bl-h em { font-style: normal; color: var(--dim); }
 #d-procs .mtag { font-style: normal; font-size: 13px; color: var(--ok); border: 1px solid var(--ok); padding: 0 5px; margin-left: 8px; vertical-align: 2px; }
 #d-procs .mtag-low { color: var(--warn); border-color: var(--warn); }
+
+/* --== WHAT IS THIS ==-- */
+#what { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 32; width: 1100px; max-height: 900px; overflow-y: auto; display: none; flex-direction: column; gap: 8px;
+  background: var(--panel); border: 2px solid var(--frame-hi); padding: 30px 44px; font-size: 20px; color: var(--text); }
+#what.open { display: flex; }
+#what h3 { margin: 0 0 10px; font-size: 28px; font-weight: normal; color: var(--bright); }
+#what .wh { color: var(--hi); margin-top: 12px; }
+#what .wr { display: flex; justify-content: space-between; gap: 30px; padding: 6px 0; border-bottom: 2px dashed var(--line); color: var(--muted); }
+#what .wr b { font-weight: normal; color: var(--text); text-align: right; overflow-wrap: anywhere; }
+#what p { margin: 6px 0 0; line-height: 1.5; color: var(--muted); }
+#what small { font-size: 16px; color: var(--dim); }
+#what .wb { display: flex; gap: 18px; justify-content: flex-end; margin-top: 18px; }
+#what button { font: inherit; font-size: 22px; color: var(--text); background: var(--field); border: 2px solid var(--frame); padding: 8px 18px; cursor: pointer; }
+#what button:hover { color: var(--ok); border-color: var(--ok); }
+#d-procs .rows .sec .bl-btn { float: right; margin-top: -2px; }
 
 /* --== PROGRAM MENU ==-- */
 #pmenu { position: absolute; z-index: 40; display: none; flex-direction: column; min-width: 340px; padding: 8px; background: var(--panel); border: 2px solid var(--frame-hi); box-shadow: 0 0 24px -6px rgba(var(--glow-rgb), 0.5); }
