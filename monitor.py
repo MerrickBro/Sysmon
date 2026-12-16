@@ -1460,14 +1460,14 @@ LOCAL_KEYS = {"monitor", "port", "obs_url", "obs_password", "parsec_watch", "ale
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_offline", "alert_fan", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
+            "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "sleep_hidden", "sleep_after_s", "alert_toasts", "alert_offline", "alert_fan", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
             "overlay", "overlay_show", "overlay_hotkey", "overlay_corner", "overlay_size", "overlay_items",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "overlay_hotkey", "presentmon", "ping_hosts", "port"}
 LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16),
           "service_min_mb": (1, 500), "hover_ms": (0, 3000), "parsec_s": (10, 600), "fps_switch_s": (0, 30), "ping_loss": (0, 100), "battery_low": (0, 100),
-          "crt_strength": (10, 100), "away_min": (1, 120), "phone_port": (1024, 65535), "overlay_size": (75, 150)}
+          "crt_strength": (10, 100), "away_min": (1, 120), "phone_port": (1024, 65535), "overlay_size": (75, 150), "sleep_after_s": (10, 600)}
 CHOICES = {"theme": ("blue", "amber", "green", "white", "red", "purple", "pink", "cyan", "custom"), "detail_range": ("1m", "10m", "30m", "1h", "6h", "12h", "24h", "7d"), "fps_source": ("games", "focus"), "warp_style": ("soft", "dust", "edge"), "snow_when": ("december", "always"), "graph_scale": ("full", "zoom"),
            "auto_profile_to": ("minimal", "low", "light"), "auto_profile_on": ("both", "game", "throttle"), "small_screen": ("scroll", "shrink"),
            "overlay_show": ("game", "hotkey"), "overlay_corner": ov.CORNERS}
@@ -2346,7 +2346,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/phone")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/sleep", "/api/phone")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -2408,6 +2408,8 @@ class Handler(SimpleHTTPRequestHandler):
                     result = phone_act(str(data.get("act", "view")), str(data.get("id", "")))
                 elif self.path.startswith("/api/mini"):
                     result = set_mini(bool(data.get("on")))
+                elif self.path.startswith("/api/sleep"):
+                    result = sleep_post(bool(data.get("on")))
                 elif self.path.startswith("/api/elevate"):
                     log("ADMIN RIGHTS ASKED FOR FROM THE SCREEN")
                     result = {"ok": bool(IS_WIN and not is_admin() and elevate())}
@@ -2747,6 +2749,7 @@ def hide_taskbar(hwnd):
 
 # -= Bring the window to the front =-
 def raise_window():
+    SLEEP.wake("SHOWN")
     if not IS_WIN:
         return
     user32 = ctypes.windll.user32
@@ -2793,8 +2796,11 @@ def shutdown(why="QUIT REQUESTED BY NEW INSTANCE"):
 
 # -= Show the window and open its settings screen =-
 def open_settings():
+    woke = SLEEP.asleep
     raise_window()
     try:
+        if woke:
+            time.sleep(3)
         import webview
         set_mini(False)
         win = WINDOW_API.get("win")
@@ -2982,6 +2988,104 @@ def overlay_loop():
             wait = 20
         OVERLAY["wake"].wait(wait)
         OVERLAY["wake"].clear()
+
+
+# --== SLEEP WHILE HIDDEN ==--
+
+# -= True while any part of the Sysmon window can be seen: not minimized, not hidden and not fully under other windows =-
+def window_seen():
+    if not IS_WIN:
+        return True
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    user32.FindWindowW.restype = ctypes.c_void_p
+    user32.WindowFromPoint.restype = ctypes.c_void_p
+    user32.WindowFromPoint.argtypes = [wintypes.POINT]
+    user32.GetAncestor.restype = ctypes.c_void_p
+    user32.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    hwnd = user32.FindWindowW(None, TITLE)
+    if not hwnd:
+        return True
+    hwnd = ctypes.c_void_p(hwnd)
+    if user32.IsIconic(hwnd) or not user32.IsWindowVisible(hwnd):
+        return False
+    box = wintypes.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(box)):
+        return True
+    w, h = box.right - box.left, box.bottom - box.top
+    for fx in (0.04, 0.27, 0.5, 0.73, 0.96):
+        for fy in (0.04, 0.27, 0.5, 0.73, 0.96):
+            top = user32.WindowFromPoint(wintypes.POINT(int(box.left + w * fx), int(box.top + h * fy)))
+            if top and user32.GetAncestor(ctypes.c_void_p(top), 2) == hwnd.value:
+                return True
+    return False
+
+
+# -= Swap the heavy page for a tiny one while nobody can see the window, and bring it back when someone can =-
+class Sleeper:
+    def __init__(self, load=None, url=""):
+        self.load, self.url = load, url
+        self.asleep, self.since, self.forced = False, None, False
+
+    # -= Put the page to sleep or wake it; True when something changed =-
+    def set(self, asleep, why=""):
+        if asleep == self.asleep or not self.load:
+            return False
+        try:
+            base = self.url.split("?")[0]
+            self.load(base + "sleep.html" if asleep else self.url + ("&" if "?" in self.url else "?") + "noboot")
+        except Exception as err:
+            log(f"SLEEP: {err}")
+            return False
+        self.asleep = asleep
+        log(f"SCREEN {'ASLEEP' if asleep else 'AWAKE'}{f' ({why})' if why else ''}")
+        return True
+
+    # -= Wake now, for anything that needs the page: the tray, the mini strip, a hotkey =-
+    def wake(self, why="ASKED"):
+        self.forced, self.since = False, None
+        return self.set(False, why)
+
+    # -= One look: asleep after the window has been out of sight for the set time, awake as soon as it shows =-
+    def tick(self, cfg, seen, now):
+        if self.forced:
+            return self.asleep
+        if not cfg.get("sleep_hidden"):
+            self.since = None
+            self.set(False, "SETTING OFF")
+        elif seen:
+            self.since = None
+            self.set(False, "IN VIEW")
+        else:
+            self.since = self.since or now
+            if now - self.since >= max(5, int(cfg.get("sleep_after_s") or 30)):
+                self.set(True, "OUT OF SIGHT")
+        return self.asleep
+
+    # -= Look every 2 s =-
+    def loop(self):
+        while True:
+            time.sleep(2)
+            try:
+                self.tick(CFG, window_seen(), time.time())
+            except Exception as err:
+                log(f"SLEEP CHECK: {err}")
+                time.sleep(30)
+
+
+SLEEP = Sleeper()
+
+
+# -= Sleep or wake on request (tests and the tray); a forced sleep holds until something wakes it =-
+def sleep_post(on):
+    if not SLEEP.load:
+        return {"ok": False, "error": "ONLY IN THE SYSMON APP"}
+    if on:
+        SLEEP.forced = True
+        SLEEP.set(True, "ASKED")
+    else:
+        SLEEP.wake()
+    return {"ok": True, "asleep": SLEEP.asleep}
 
 
 # --== MINI STRIP ==--
@@ -3272,11 +3376,13 @@ def open_window(cfg, url):
         log(f"MEMORY TRACE ON // port {MemTrace.PORT}, first dump in {MemTrace.FIRST} s")
     win = webview.create_window(**kwargs)
     WINDOW_API["win"] = win
+    SLEEP.load, SLEEP.url = win.load_url, url
 
     def on_shown():
         threading.Thread(target=hotkey_loop, args=(api, win, cfg.get("hotkey"), cfg.get("profile_hotkey"), cfg.get("overlay_hotkey")), daemon=True).start()
         if IS_WIN:
             threading.Thread(target=overlay_loop, daemon=True).start()
+            threading.Thread(target=SLEEP.loop, daemon=True).start()
         if IS_WIN and cfg.get("tray", True):
             threading.Thread(target=tray_loop, args=(api,), daemon=True).start()
             threading.Thread(target=TRAY_TEMPS.loop, daemon=True).start()

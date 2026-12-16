@@ -8,6 +8,8 @@
   "on_top": false,
   "tray": true,
   "tray_temps": false,
+  "sleep_hidden": false,
+  "sleep_after_s": 30,
   "small_screen": "scroll",
   "phone_view": false,
   "phone_port": 8791,
