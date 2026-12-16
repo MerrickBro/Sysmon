@@ -1618,7 +1618,7 @@ async function onKey(e) {
   if (label) pressFlash($(label));
   if (e.key === "?") return toggleKeys(true);
   if (e.key === "s" || e.key === "S") return openSettings();
-  if (typeof detailKind !== "undefined" && detailKind === "games") {
+  if (typeof detailKind !== "undefined" && detailKind?.[0] === "games") {
     if (e.key === "r" || e.key === "R") return gamesGo(GAME_RANGES[(GAME_RANGES.findIndex(([n]) => n === gamesDays) + 1) % GAME_RANGES.length][0]);
     if (e.key === "Backspace" && gamesName) return gamesGo(null, null);
   }
@@ -1628,7 +1628,7 @@ async function onKey(e) {
   if (e.key === "v" || e.key === "V") return openDetail("versions");
   if (e.key === "t" || e.key === "T") return openDetail("readings");
   if (e.key === "g" || e.key === "G") return openDetail("games");
-  if ((e.key === "x" || e.key === "X") && typeof detailKind !== "undefined" && detailKind === "readings") return resetTally();
+  if ((e.key === "x" || e.key === "X") && typeof detailKind !== "undefined" && detailKind?.[0] === "readings") return resetTally();
   if ((e.key === "i" || e.key === "I") && typeof detailOpen === "function" && detailOpen()) return specsOpen() ? closeSpecs() : openSpecs();
   if ((e.key === "c" || e.key === "C") && typeof specsOpen === "function" && specsOpen()) return copySpecs();
   if (e.key === "Escape" && typeof specsOpen === "function" && specsOpen()) return closeSpecs();

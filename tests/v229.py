@@ -229,3 +229,72 @@ assert monitor.fans_post({"act": "set", "id": "/demo/control/0", "pct": 60}) == 
 assert monitor.fans_post({"act": "lock"})["on"] is False and not monitor.FANS.set and monitor.CFG["fan_control"] is False
 monitor.STATE["demo"] = False
 print("FAN CONTROL OK")
+
+
+# --== KEEP AWAY, MACHINE SWITCHES ==--
+
+from parts import bloat
+
+
+class FakeReg:
+    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_DWORD, REG_BINARY, KEY_SET_VALUE = "HKCU", "HKLM", 4, 3, 2
+    store = {}
+
+    class Key:
+        def __init__(self, path):
+            self.path = path
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    @classmethod
+    def CreateKeyEx(cls, hive, path, res=0, access=0):
+        cls.store.setdefault((hive, path), {})
+        return cls.Key((hive, path))
+
+    @classmethod
+    def OpenKey(cls, hive, path):
+        if (hive, path) not in cls.store:
+            raise OSError("no key")
+        return cls.Key((hive, path))
+
+    @classmethod
+    def SetValueEx(cls, h, name, res, kind, value):
+        cls.store[h.path][name] = (value, kind)
+
+    @classmethod
+    def QueryValueEx(cls, h, name):
+        if name not in cls.store[h.path]:
+            raise OSError("no value")
+        return cls.store[h.path][name]
+
+    @classmethod
+    def DeleteValue(cls, h, name):
+        if name not in cls.store[h.path]:
+            raise FileNotFoundError(name)
+        del cls.store[h.path][name]
+
+    @staticmethod
+    def EnumKey(h, i):
+        raise OSError("no more")
+
+
+bloat.winreg, saved_kept = FakeReg, {}
+bloat.SAVE[0] = lambda key, value: (saved_kept.update({key: value}), bloat.CFG.__setitem__(key, value))
+DSH = ("HKLM", "SOFTWARE\\Policies\\Microsoft\\Dsh")
+assert bloat.hive_of("HKLM\\SOFTWARE\\X") == ("HKLM", "SOFTWARE\\X") and bloat.hive_of("Software\\X") == ("HKCU", "Software\\X")
+done = bloat.keep_away(bloat.BY_KEY["widgets"], [])
+assert FakeReg.store[DSH]["AllowNewsAndInterests"] == (0, 4) and done[-1] == ["HKLM\\SOFTWARE\\Policies\\Microsoft\\Dsh", "AllowNewsAndInterests", 4, None], done
+assert bloat.keep_away(bloat.BY_KEY["widgets"], []) == [], "nothing to do twice"
+bloat.CFG["bloat_kept"] = {"widgets": done}
+assert bloat.let_back("widgets")["ok"] and "AllowNewsAndInterests" not in FakeReg.store[DSH] and saved_kept["bloat_kept"] == {}
+FakeReg.store[DSH]["AllowNewsAndInterests"] = (1, 4)
+bloat.CFG["bloat_kept"] = {"widgets": [], "nope": []}
+assert bloat.refresh_kept() and FakeReg.store[DSH]["AllowNewsAndInterests"] == (0, 4) and saved_kept["bloat_kept"]["widgets"][0][3] == 1, "an older keep away gains the new switch"
+assert not bloat.refresh_kept()
+assert bloat.let_back("widgets")["ok"] and FakeReg.store[DSH]["AllowNewsAndInterests"] == (1, 4), "let back restores what was there"
+bloat.CFG["bloat_kept"] = {}
+print("KEEP AWAY MACHINE SWITCHES OK")

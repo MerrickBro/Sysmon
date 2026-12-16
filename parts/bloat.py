@@ -11,12 +11,13 @@ if IS_WIN:
 
 # --== BLOAT LIST ==--
 # Programs from the common debloat lists (Win11Debloat, WinUtil) that run in the background.
-# key, label, what it is, Microsoft's own page on it, exe names, ticked by default, note, warning, app package families, Run values, extra switches (path, name, value)
+# key, label, what it is, Microsoft's own page on it, exe names, ticked by default, note, warning, app package families, Run values, extra switches (path, name, value; a path starting HKLM\ is machine wide and needs admin)
 
 BLOAT = [
     {"key": "widgets", "label": "WIDGETS", "exes": ["widgets.exe", "widgetservice.exe"],
      "what": "NEWS AND WEATHER BOARD // WIN + W", "url": "https://support.microsoft.com/en-US/Windows/Experience/Personalization/stay-up-to-date-with-widgets-in-windows", "on": True,
-     "pkgs": ["MicrosoftWindows.Client.WebExperience_cw5n1h2txyewy"]},
+     "pkgs": ["MicrosoftWindows.Client.WebExperience_cw5n1h2txyewy"],
+     "regs": [(r"HKLM\SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0)]},
     {"key": "phone", "label": "PHONE LINK", "exes": ["phoneexperiencehost.exe", "yourphone.exe", "yourphoneserver.exe"],
      "what": "PHONE TEXTS AND CALLS ON THE PC", "url": "https://support.microsoft.com/en-us/topic/phone-link-requirements-and-setup-cd2a1ee7-75a7-66a6-9d4e-bf22e735f9e3", "on": True,
      "pkgs": ["Microsoft.YourPhone_8wekyb3d8bbwe"]},
@@ -145,7 +146,7 @@ def fam_of(full):
 
 
 # --== KEEP AWAY ==--
-# The same per-user switches Windows shows: background app access, startup apps, Run entries. No admin needed.
+# The per-user switches Windows shows (background app access, startup apps, Run entries), plus Microsoft's own machine policy where only that keeps a program away.
 
 # -= Switch off what starts this bloat; returns the old values so it can be let back =-
 def keep_away(b, fulls):
@@ -178,6 +179,31 @@ def about(key, demo=False):
     return {"ok": True, "url": b["url"], "demo": demo}
 
 
+# -= Registry hive and key path: a leading HKLM\ means the machine hive, anything else the user's own =-
+def hive_of(path):
+    if path.upper().startswith("HKLM\\"):
+        return winreg.HKEY_LOCAL_MACHINE, path[5:]
+    return winreg.HKEY_CURRENT_USER, path
+
+
+# -= Add switches that a newer Sysmon knows about to programs already kept away =-
+def refresh_kept():
+    kept = dict(CFG.get("bloat_kept") or {})
+    grew = False
+    for k in list(kept):
+        b = BY_KEY.get(k)
+        done = []
+        for path, name, value in (b or {}).get("regs", []):
+            done += put(path, name, winreg.REG_DWORD, value)
+        if done:
+            kept[k] = kept[k] + done
+            grew = True
+            log(f"BLOAT KEEP AWAY: {k} got {len(done)} more switches")
+    if grew:
+        SAVE[0]("bloat_kept", kept)
+    return grew
+
+
 # -= Undo keep-away for one program =-
 def let_back(key, demo=False):
     if demo:
@@ -188,7 +214,8 @@ def let_back(key, demo=False):
     failed = 0
     for path, name, kind, old in reversed(kept.pop(key)):
         try:
-            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_SET_VALUE) as h:
+            hive, sub = hive_of(path)
+            with winreg.CreateKeyEx(hive, sub, 0, winreg.KEY_SET_VALUE) as h:
                 if old is None:
                     try:
                         winreg.DeleteValue(h, name)
@@ -204,13 +231,14 @@ def let_back(key, demo=False):
     return {"ok": not failed, "error": f"{failed} SWITCHES NOT RESTORED" if failed else ""}
 
 
-# -= Set one HKCU value; returns the undo record, or nothing if unchanged or refused =-
+# -= Set one registry value; returns the undo record, or nothing if unchanged or refused =-
 def put(path, name, kind, value):
     old = read(path, name)
     if old is not None and old[1] == value:
         return []
     try:
-        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_SET_VALUE) as h:
+        hive, sub = hive_of(path)
+        with winreg.CreateKeyEx(hive, sub, 0, winreg.KEY_SET_VALUE) as h:
             winreg.SetValueEx(h, name, 0, kind, value)
     except OSError as err:
         log(f"BLOAT KEEP AWAY {path}\\{name}: {err}")
@@ -219,10 +247,11 @@ def put(path, name, kind, value):
     return [[path, name, old[0] if old else kind, was]]
 
 
-# -= (type, value) of one HKCU value, or None =-
+# -= (type, value) of one registry value, or None =-
 def read(path, name):
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as h:
+        hive, sub = hive_of(path)
+        with winreg.OpenKey(hive, sub) as h:
             value, kind = winreg.QueryValueEx(h, name)
             return kind, value
     except OSError:

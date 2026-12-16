@@ -1908,6 +1908,7 @@ class Versions:
     def __init__(self, version=APP_VERSION, exe=FROZEN):
         self.version, self.exe = version, exe
         self.cache, self.at = [], 0.0
+        self.details = {}
 
     # -= Every release GitHub lists, newest first =-
     def fetch(self):
@@ -1928,6 +1929,45 @@ class Versions:
                     out.append(text[:140])
         return out[:12]
 
+    # -= Pull request numbers named in a release's notes =-
+    @staticmethod
+    def prs(body):
+        return list(dict.fromkeys(int(n) for n in re.findall(r"/pull/(\d+)", body or "")))[:6]
+
+    # -= A pull request's write-up as plain lines: ["h", heading] or ["", text], without links, marks, the test section or the tool footer =-
+    @staticmethod
+    def clean(body):
+        out, skip = [], False
+        for line in (body or "").replace("\r", "").splitlines():
+            line = line.strip()
+            if line.startswith("#"):
+                skip = bool(re.match(r"#+\s*(test|how it was checked)", line, re.I))
+            if skip or not line or "claude.ai/" in line or "Generated with" in line or "Co-Authored-By" in line or line.startswith(("<!--", "---")):
+                continue
+            head = line.startswith("#")
+            line = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line.lstrip("# "))
+            line = re.sub(r"[`*]{1,2}", "", line).strip()
+            if line:
+                out.append(["h" if head else "", line[:700]])
+        return out[:40]
+
+    # -= The longer write-up of one change, fetched once when a row is opened =-
+    def detail(self, pr, fetch=None):
+        pr = int(pr)
+        if pr not in self.details:
+            try:
+                if fetch:
+                    got = fetch(pr)
+                else:
+                    req = urllib.request.Request(f"https://api.github.com/repos/MerrickBro/Sysmon/pulls/{pr}", headers={"User-Agent": "Sysmon-updater", "Accept": "application/vnd.github+json"})
+                    with urllib.request.urlopen(req, timeout=10) as res:
+                        got = json.loads(res.read())
+                self.details[pr] = {"ok": True, "pr": pr, "title": str(got.get("title") or "")[:200], "lines": self.clean(got.get("body"))}
+            except Exception as e:
+                log(f"VERSION DETAIL {pr} FAILED: {type(e).__name__} {e}")
+                return {"ok": False, "pr": pr, "error": "CAN'T REACH GITHUB"}
+        return self.details[pr]
+
     # -= Rows for the pop-out; switch only to builds that can switch back =-
     def rows(self, releases):
         mine = Updater.number(self.version)
@@ -1939,7 +1979,7 @@ class Versions:
                 continue
             here = tag == mine
             can = bool(self.exe and not here and tag >= self.FLOOR and up.pick(rel, any_tag=True))
-            out.append({"tag": rel["tag_name"], "date": (rel.get("published_at") or "")[:10], "notes": self.notes(rel.get("body")), "running": here, "switch": can})
+            out.append({"tag": rel["tag_name"], "date": (rel.get("published_at") or "")[:10], "notes": self.notes(rel.get("body")), "prs": self.prs(rel.get("body")), "running": here, "switch": can})
         out.sort(key=lambda r: Updater.number(r["tag"]), reverse=True)
         return out
 
@@ -2200,7 +2240,8 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/live"):
             return self.live()
         if self.path.startswith("/api/versions"):
-            body = json.dumps(STATE["versions"].view()).encode()
+            want = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("pr", [""])[0]
+            body = json.dumps(STATE["versions"].detail(want) if want.isdigit() else STATE["versions"].view()).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
@@ -3640,6 +3681,8 @@ def main():
         print("> UNINSTALL IS FOR WINDOWS")
         return
     replace_running()
+    if not args.demo and IS_WIN:
+        bloat.refresh_kept()
     if not args.demo and (moved := upgrade_profiles(CFG, CONFIG_PATH)):
         log(f"PROFILE {moved} MOVED TO THE CURRENT PRESET")
     if not args.demo:

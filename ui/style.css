@@ -882,6 +882,11 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-grid .vr span:first-child { color: var(--bright); }
 #d-grid .vr.here span:first-child, #d-grid .vr .ok { color: var(--ok); }
 #d-grid .vr .vn { font-size: 18px; color: var(--text); }
+#d-grid .vr[data-ver] { cursor: pointer; }
+#d-grid .vr[data-ver]:hover span:first-child { color: var(--text); }
+#d-grid .vr .vd { margin-top: 10px; padding: 10px 0 4px 16px; border-left: 2px solid var(--frame); color: var(--muted); font-size: 17px; line-height: 1.45; white-space: normal; }
+#d-grid .vr .vd .vh, #d-grid .vr .vd .vt { color: var(--text); margin-top: 6px; }
+#d-grid .vr .vd .vt { color: var(--bright); margin-top: 0; }
 #ver { cursor: pointer; }
 #d-grid button, #d-grid input { font: inherit; font-size: 22px; background: var(--panel); color: var(--bright); border: 1px solid var(--frame); padding: 8px 14px; }
 #d-grid button { cursor: pointer; color: var(--text); }

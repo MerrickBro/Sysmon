@@ -62,3 +62,19 @@ failed.view(fetch=lambda: (_ for _ in ()).throw(OSError("offline")))
 assert failed.view(fetch=lambda: 1 / 0)["ok"] is False
 
 print("VERSIONS OK")
+
+
+# --== LONGER NOTES ==--
+
+assert monitor.Versions.prs(BODY) == [116, 117] and monitor.Versions.prs("") == []
+PR_BODY = "## What\r\n\r\n- Hovering the `CLOCK` row pushed **MHz** down. See [the docs](https://example.com/x).\n\n## Tested\n29 of 29\n\n---\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_abc"
+assert monitor.Versions.clean(PR_BODY) == [["h", "What"], ["", "- Hovering the CLOCK row pushed MHz down. See the docs."]], monitor.Versions.clean(PR_BODY)
+dv, asked = monitor.Versions(version="v2.12.0", exe=True), []
+got = dv.detail("116", fetch=lambda n: asked.append(n) or {"title": "Steadier FPS", "body": PR_BODY})
+assert got["ok"] and got["title"] == "Steadier FPS" and len(got["lines"]) == 2 and dv.detail(116, fetch=lambda n: asked.append(n)) is got and asked == [116], "fetched once"
+def boom(n):
+    raise OSError("offline")
+assert dv.detail(117, fetch=boom) == {"ok": False, "pr": 117, "error": "CAN'T REACH GITHUB"} and 117 not in dv.details, "a failure is not cached"
+assert dv.rows(LIST)[2]["prs"] == [116, 117]
+assert monitor.Versions.clean("uses `game_history` and **alert_fan**") == [["", "uses game_history and alert_fan"]]
+print("LONGER NOTES OK")
