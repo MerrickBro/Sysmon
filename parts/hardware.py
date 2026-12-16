@@ -610,18 +610,44 @@ class PDH_FMT_COUNTERVALUE(ctypes.Structure):
 class DiskActivity:
     FMT = 0x00000200 | 0x00008000
 
+    STUCK = 8
+
     def __init__(self):
         self.query = None
         self.drives = {}
+        self.same = {}
+        self.pdh = None
         if IS_WIN:
             self.pdh = ctypes.windll.pdh
             self.pdh.PdhOpenQueryW.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
             self.pdh.PdhAddEnglishCounterW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
             self.pdh.PdhCollectQueryData.argtypes = [ctypes.c_void_p]
+            self.pdh.PdhCloseQuery.argtypes = [ctypes.c_void_p]
             self.pdh.PdhGetFormattedCounterValue.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.POINTER(PDH_FMT_COUNTERVALUE)]
-            handle = ctypes.c_void_p()
-            if self.pdh.PdhOpenQueryW(None, None, ctypes.byref(handle)) == 0:
-                self.query = handle
+            self.open()
+
+    # -= Open a new, empty query =-
+    def open(self):
+        handle = ctypes.c_void_p()
+        self.query = handle if self.pdh.PdhOpenQueryW(None, None, ctypes.byref(handle)) == 0 else None
+        self.drives, self.same = {}, {}
+
+    # -= Throw the query away and start over, after a failed collect or numbers that stopped moving =-
+    def reset(self, why):
+        log(f"DRIVE ACTIVITY RESTARTED: {why}")
+        if self.query:
+            self.pdh.PdhCloseQuery(self.query)
+        self.open()
+        self.cache = {}
+        return {}
+
+    # -= True when a busy drive has given the very same numbers too many times in a row =-
+    def stuck(self, letter, row):
+        key = (row["active"], row["read"], row["write"])
+        last, count = self.same.get(letter, (None, 0))
+        count = count + 1 if key == last and ((row["read"] or 0) > 0 or (row["write"] or 0) > 0) else 0
+        self.same[letter] = (key, count)
+        return count >= self.STUCK
 
     # -= Add counters for one drive letter =-
     def add(self, letter):
@@ -651,10 +677,12 @@ class DiskActivity:
         if not fresh and now - getattr(self, "at", 0) < 0.97:
             return getattr(self, "cache", {})
         self.at = now
-        self.pdh.PdhCollectQueryData(self.query)
+        failed = self.pdh.PdhCollectQueryData(self.query)
         if fresh:
             self.cache = {}
             return {}
+        if failed:
+            return self.reset(f"COLLECT FAILED 0x{failed & 0xFFFFFFFF:08X}")
         out = {}
         for letter in letters:
             c = self.drives.get(letter, {})
@@ -664,6 +692,9 @@ class DiskActivity:
                 "read": self.value(c["read"]) if "read" in c else None,
                 "write": self.value(c["write"]) if "write" in c else None,
             }
+        frozen = [l for l in letters if self.stuck(l, out[l])]
+        if frozen:
+            return self.reset(f"{', '.join(frozen)} GAVE THE SAME NUMBERS {self.STUCK} TIMES")
         self.cache = out
         return out
 

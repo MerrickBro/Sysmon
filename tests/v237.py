@@ -119,3 +119,52 @@ try:
 finally:
     server.kill()
 print("LIVE FEED OK", frames)
+
+# --== DRIVE ACTIVITY THAT STOPS MOVING ==--
+
+from parts.hardware import DiskActivity
+
+
+class FakePdh:
+    def __init__(self):
+        self.opened, self.closed, self.fail, self.vals = 0, 0, 0, [5.0, 100.0, 200.0]
+
+    def PdhOpenQueryW(self, a, b, ref):
+        self.opened += 1
+        ref._obj.value = self.opened
+        return 0
+
+    def PdhAddEnglishCounterW(self, query, path, c, ref):
+        ref._obj.value = {"% Idle Time": 1, "Disk Read Bytes/sec": 2, "Disk Write Bytes/sec": 3}[path.rsplit("\\", 1)[1]]
+        return 0
+
+    def PdhCollectQueryData(self, query):
+        return self.fail
+
+    def PdhCloseQuery(self, query):
+        self.closed += 1
+
+    def PdhGetFormattedCounterValue(self, handle, fmt, c, ref):
+        ref._obj.doubleValue = self.vals[handle.value - 1]
+        return 0
+
+
+def look(act):
+    act.at = 0
+    return act.sample(["D:"])
+
+
+act, fake = DiskActivity(), FakePdh()
+act.pdh = fake
+act.open()
+assert look(act) == {} and look(act)["D:"] == {"active": 95.0, "read": 100.0, "write": 200.0}
+for n in range(DiskActivity.STUCK - 1):
+    assert look(act), n
+assert look(act) == {} and fake.closed == 1 and fake.opened == 2 and not act.drives, "the same busy numbers 8 times in a row restart the reader"
+assert look(act) == {} and look(act)["D:"]["read"] == 100.0, "and it reads again after the restart"
+fake.vals = [100.0, 0.0, 0.0]
+look(act)
+assert all(look(act) for n in range(30)) and fake.closed == 1, "an idle drive at zero is not stuck"
+fake.fail = 0x800007D5
+assert look(act) == {} and fake.closed == 2, "a failed collect restarts the reader"
+print("DRIVE ACTIVITY GUARD OK")
