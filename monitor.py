@@ -241,7 +241,7 @@ class Collector:
         t0 = time.perf_counter()
         lap = {}
         mark = lambda name: lap.__setitem__(name, (time.perf_counter() - t0) * 1000 - sum(lap.values()))
-        lhm = fetch_lhm(cfg["lhm_url"])
+        lhm = fetch_lhm(cfg["lhm_url"], wait_out=True)
         mark("lhm")
         hw = lhm_hardware(lhm) if lhm else []
         self.lhm_hw = hw

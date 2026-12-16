@@ -70,6 +70,19 @@ assert [c.seldom("net", {"net"}, read), c.seldom("net", {"net"}, read), c.seldom
 print("HIDDEN PANELS OK")
 
 
+# --== SENSOR PROGRAM NOT RUNNING ==--
+
+from parts import hardware
+began = time.perf_counter()
+assert hardware.fetch_lhm("http://127.0.0.1:9/data.json", wait_out=True) is None and hardware.LHM_MISS[1] == "http://127.0.0.1:9/data.json"
+first = time.perf_counter() - began
+began = time.perf_counter()
+assert all(hardware.fetch_lhm("http://127.0.0.1:9/data.json", wait_out=True) is None for _ in range(50)) and time.perf_counter() - began < 0.05, "a miss is not retried at once"
+hardware.LHM_MISS[0] = time.time() - 1
+assert hardware.fetch_lhm("http://127.0.0.1:9/data.json", wait_out=True) is None and hardware.LHM_MISS[0] > time.time() + 2, "it is retried after the wait"
+print(f"SENSOR WAIT OK, ONE MISS TOOK {first * 1000:.0f} MS")
+
+
 # --== THE LIVE FEED ==--
 
 env = {**os.environ, "SYSMON_DATA": tempfile.mkdtemp()}
