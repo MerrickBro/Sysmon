@@ -36,6 +36,7 @@ from parts import services
 from parts import about
 from parts import ranks
 from parts import bench
+from parts import health
 from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
@@ -482,6 +483,7 @@ class Collector:
         threading.Thread(target=self.parsec.loop, daemon=True).start()
         threading.Thread(target=self.pinger.loop, args=(lambda: self.last_ip,), daemon=True).start()
         threading.Thread(target=IP_WATCH.loop, args=(self.cfg,), daemon=True).start()
+        threading.Thread(target=health_boots, daemon=True).start()
         diag = Diag()
         while True:
             t0 = time.perf_counter()
@@ -500,6 +502,7 @@ class Collector:
             if snap.get("ok"):
                 try:
                     HISTORY.add(snap, self.cfg)
+                    health_tick(snap, self.cfg, time.time())
                     NET_SEEN.tick((snap.get("net") or {}).get("users"), self.cfg, time.time())
                     battery_watch(snap, self.cfg, time.time())
                     fan_watch(snap, self.cfg, time.time())
@@ -586,6 +589,8 @@ class DemoCollector(Collector):
     def loop(self):
         HISTORY.save = lambda: None
         HISTORY.fake()
+        HEALTH.save = lambda: None
+        HEALTH.fake()
         GAMES.fake()
         while True:
             snap = self.collect()
@@ -1114,6 +1119,8 @@ class History:
 
 
 HISTORY = History()
+HEALTH = health.Health()
+HEALTH_TOLD = [0.0]
 
 
 # --== WINDOWS NOTIFICATIONS ==--
@@ -1517,7 +1524,7 @@ LOCAL_KEYS = {"monitor", "port", "obs_url", "obs_password", "parsec_watch", "ale
 
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
-            "hover_card", "hover_ms", "about_web", "rankings", "rest_unwatched", "rest_hidden", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "sleep_hidden", "sleep_after_s", "alert_toasts", "alert_offline", "alert_fan", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
+            "hover_card", "hover_ms", "about_web", "rankings", "health_log", "alert_health", "rest_unwatched", "rest_hidden", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "sleep_hidden", "sleep_after_s", "alert_toasts", "alert_offline", "alert_fan", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
             "overlay", "overlay_show", "overlay_hotkey", "overlay_corner", "overlay_size", "overlay_items",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
@@ -2240,6 +2247,34 @@ def bloat_post(data):
     return out
 
 
+# -= Record one reading for the health trends, and once an hour tell about anything that has drifted =-
+def health_tick(snap, cfg, now):
+    HEALTH.tick(snap, cfg, now)
+    if cfg.get("health_log", True) and cfg.get("alert_health") and now - HEALTH_TOLD[0] > 3600:
+        HEALTH_TOLD[0] = now
+        for text in HEALTH.drifted(now):
+            HISTORY.event("HEALTH", None, text, cfg, now)
+
+
+# -= Once after start: how long Windows took to start lately, and how many programs start with it =-
+def health_boots():
+    if not CFG.get("health_log", True):
+        return
+    time.sleep(20)
+    try:
+        on = sum(1 for x in startup.items().get("items") or [] if x.get("on"))
+    except Exception:
+        on = None
+    rows = health.read_boots()
+    HEALTH.boots(rows, on)
+    log(f"HEALTH: {len(rows)} WINDOWS STARTS READ, {on} PROGRAMS START WITH WINDOWS")
+
+
+# -= The HEALTH screen, or off =-
+def health_view():
+    return HEALTH.view() if CFG.get("health_log", True) else {"off": True}
+
+
 # -= CPU and GPU names, and the specs rows of the memory and the Windows drive =-
 def ranks_parts():
     snap, specs = STATE.get("stats") or {}, STATE.get("specs")
@@ -2406,8 +2441,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path.startswith("/api/ranks"):
-            body = json.dumps(ranks_view()).encode()
+        if self.path.startswith(("/api/ranks", "/api/health")):
+            body = json.dumps(health_view() if self.path.startswith("/api/health") else ranks_view()).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
@@ -2941,6 +2976,7 @@ def shutdown(why="QUIT REQUESTED BY NEW INSTANCE"):
     log(why)
     stop_tray()
     HISTORY.save()
+    HEALTH.save()
     if STATE.get("net"):
         STATE["net"].stop()
     kill_helpers()
@@ -3562,6 +3598,7 @@ def open_window(cfg, url):
     webview.start(on_shown)
     stop_tray()
     HISTORY.save()
+    HEALTH.save()
     return True
 
 

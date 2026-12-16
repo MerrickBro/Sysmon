@@ -138,6 +138,8 @@ DEFAULT_CONFIG = {
     "panels": ["clock", "fps", "procs", "cpu", "gpu", "ram", "net", "storage"],
     "game_history": True,
     "rankings": False,
+    "health_log": True,
+    "alert_health": False,
     "rest_unwatched": True,
     "rest_hidden": True,
     "batteries": True,

@@ -103,6 +103,7 @@ const DETAIL = {
   games: () => ({ title: "> GAMES", sensors: null, log: true, custom: renderGames, cards: [] }),
   readings: () => ({ title: "> ALL READINGS :: LOWEST, AVERAGE, HIGHEST", sensors: null, log: true, custom: renderTally, cards: [] }),
   ranks: () => ({ title: "> RANKINGS", sensors: null, log: true, custom: renderRanks, cards: [] }),
+  health: () => ({ title: "> HEALTH", sensors: null, log: true, custom: renderHealth, cards: [] }),
   versions: () => ({ title: "> VERSIONS", sensors: null, log: true, custom: renderVersions, cards: [] }),
   parsec: (s) => ({ title: `> PARSEC${s.parsec?.up?.length ? ` :: ${s.parsec.up.map((u) => u.user.toUpperCase()).join(", ")} ON` : ""}`, sensors: null, log: true, custom: () => renderParsec(s.parsec || {}), cards: [] }),
 };
@@ -264,6 +265,58 @@ async function ranksClick(e) {
     const r = await sysPost("/api/ranks", { act: "open", site: site.dataset.rankSite, kind: site.dataset.rankKind });
     toast(r.ok ? "OPENED" : "COULD NOT OPEN THE PAGE", r.ok ? "IN YOUR BROWSER" : r.error || "");
   }
+}
+
+// --== HEALTH ==--
+
+let healthData = null, healthAt = 0;
+// -= Twelve weekly points as a line; gaps where a week has no record =-
+function healthLine(series, warn) {
+  const have = series.filter((v) => v != null);
+  if (have.length < 2) return `<div class="hl-wait">${have.length ? "ONE WEEK SO FAR" : "NO RECORD YET"}</div>`;
+  const lo = Math.min(...have), hi = Math.max(...have), w = 560, h = 90;
+  const runs = [[]];
+  series.forEach((v, i) => (v == null ? runs.push([]) : runs[runs.length - 1].push(`${fix(i / (series.length - 1) * w, 1)},${fix(h - 8 - (v - lo) / ((hi - lo) || 1) * (h - 16), 1)}`)));
+  return `<svg class="hl-line${warn ? " warn" : ""}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${runs.filter((r) => r.length > 1).map((r) => `<polyline points="${r.join(" ")}"/>`).join("")}</svg>`
+    + `<div class="rk-ax"><span>${series.length} WEEKS AGO</span><span>NOW</span></div>`;
+}
+const healthRow = (a, b, low) => `<div${low ? ` class="low"` : ""}><span>${a}</span><b>${b}</b></div>`;
+const healthSign = (v, unit) => `${v > 0 ? "+" : ""}${v}${unit}`;
+// -= One trend card: name, state word, newest figure, change, line and rows =-
+function healthCard(name, sub, state, big, em, line, rows) {
+  return `<div class="rk-card rk-half"><div class="rk-top"><span class="k">&gt; ${name}</span><span class="n">${esc(sub || "")}</span><span class="r">${state}</span></div>`
+    + `<div class="rk-big">${big}<em>${em}</em></div>${line}<div class="rk-near">${rows.join("")}</div></div>`;
+}
+// -= The health screen: idle temperature, drives, boot time and memory at rest over twelve weeks =-
+async function renderHealth() {
+  const want = detailKind, box = $("#d-grid");
+  if (!healthData || Date.now() - healthAt > 60000) {
+    healthAt = Date.now();
+    try { healthData = await (await fetch("/api/health", { cache: "no-store" })).json(); } catch {}
+    if (detailKind !== want) return;
+  }
+  const d = healthData || {};
+  let html = `<div class="rk-msg dim">READING...</div>`;
+  if (d.off) html = `<div class="rk-msg">HEALTH RECORDING IS OFF<small>TURN IT ON IN SETTINGS &gt; ALERTS &gt; HEALTH RECORDING</small></div>`;
+  else if (healthData) {
+    const none = "NO RECORD YET", span = (t) => `IN ${t.weeks} WEEK${t.weeks === 1 ? "" : "S"}`;
+    const c = d.cpu || {}, g = d.gpu || {}, b = d.boot || {}, r = d.ram || {}, p = d.procs || {}, dr = d.drives || [], top = dr.find((x) => x.life != null) || dr[0];
+    const temp = healthCard("IDLE TEMPERATURE", "CPU", c.now == null ? "" : c.up ? "RISING" : "STEADY", c.now == null ? "--" : `${c.now}°C`, c.now == null ? none : `${healthSign(c.change, "°C")} ${span(c)}`,
+      healthLine(c.series || [], c.up), [c.now == null ? "" : healthRow("CPU AT IDLE", `${c.now}°C // WAS ${c.was}°C`, c.up), g.now == null ? "" : healthRow("GPU AT IDLE", `${g.now}°C // WAS ${g.was}°C`, g.up),
+        d.hot ? healthRow("HOTTEST DAY AT IDLE", `${d.hot[0]}°C // ${d.hot[1]}`) : ""]);
+    const drives = healthCard("DRIVES", top ? String(top.model || "").toUpperCase() : "", !top ? "" : top.life == null ? "" : top.life < 20 ? "WORN" : "HEALTHY", top && top.life != null ? `${top.life}%` : "--", top && top.life != null ? `LIFE LEFT${top.years ? ` // ABOUT ${top.years} YEARS` : ""}` : top ? "NO LIFE FIGURE" : none,
+      healthLine(top ? top.series : [], top && top.life != null && top.life < 20), dr.slice(0, 4).map((x) => healthRow(`${x.letter} ${esc(String(x.model || "").toUpperCase())}`,
+        [x.life == null ? "" : `${x.life}%`, x.hours ? `${Math.round(x.hours).toLocaleString("en-US")} H` : "", x.wear ? `WEARS ${x.wear}% A MONTH` : ""].filter(Boolean).join(" // ") || "NO FIGURES", x.life != null && x.life < 20)));
+    const boot = healthCard("BOOT TIME", "", b.now == null ? "" : b.up ? "SLOWER" : "STEADY", b.now == null ? "--" : `${Math.round(b.now)} S`, b.now == null ? none : `${healthSign(Math.round(b.change), " S")} ${span(b)}`,
+      healthLine(b.series || [], b.up), [d.last_boot ? healthRow("LAST START", `${Math.round(d.last_boot[0])} S // ${d.last_boot[1]}`, b.up) : "", b.now == null ? "" : healthRow(`AVERAGE ${b.weeks} WEEK${b.weeks === 1 ? "" : "S"} AGO`, `${Math.round(b.was)} S`),
+        d.startups ? healthRow("PROGRAMS AT START", d.startups[0] === d.startups[1] ? `${d.startups[0]}` : `${d.startups[0]} // WAS ${d.startups[1]}`) : ""]);
+    const ram = healthCard("MEMORY AT REST", "", r.now == null ? "" : r.up ? "GROWING" : "STEADY", r.now == null ? "--" : `${r.now} GB`, r.now == null ? none : `${healthSign(r.change, " GB")} ${span(r)}`,
+      healthLine(r.series || [], r.up), [r.now == null ? "" : healthRow("IN USE WHEN THE PC IS IDLE", `${r.now} GB${d.ram_total ? ` OF ${d.ram_total} GB` : ""}`, r.up),
+        p.now == null ? "" : healthRow("PROGRAMS RUNNING AT IDLE", p.now === p.was ? `${p.now}` : `${p.now} // WAS ${p.was}`)]);
+    html = temp + drives + boot + ram + `<div class="rk-foot"><span>${d.since ? `RECORDING SINCE ${d.since} // ${d.days} DAY${d.days === 1 ? "" : "S"}` : "RECORDING STARTS TODAY"}</span></div>`;
+  }
+  box.dataset.layout = "ranks";
+  if (box._html !== html) { box.innerHTML = html; box._html = html; }
 }
 
 // -= Game history: totals per game, or one game's sessions =-
