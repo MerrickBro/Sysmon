@@ -192,7 +192,7 @@ function drawCores(ctx, cv, t, temps, per) {
 }
 
 // --== RANKINGS ==--
-let ranksData = null, ranksAt = 0, ranksBusy = false;
+let ranksData = null, ranksAt = 0, ranksBusy = false, ranksPoll = 0;
 
 // -= Bars of the spread with this part's bar lit =-
 const ranksHist = (hist, at) => `<div class="rk-hist">${hist.map((v, i) => `<i${i === at ? ` class="me"` : ""} style="height:${Math.max(3, Math.round(v * 100))}%"></i>`).join("")}</div>`;
@@ -201,8 +201,8 @@ const ranksHist = (hist, at) => `<div class="rk-hist">${hist.map((v, i) => `<i${
 function ranksCard(kind, p, sites) {
   const head = `<div class="rk-top"><span class="k">&gt; ${kind.toUpperCase()}</span><span class="n">${esc((p.name || "-").toUpperCase())}</span>${p.found ? `<span class="r">#${p.rank.toLocaleString("en-US")} OF ${p.of.toLocaleString("en-US")}</span>` : ""}</div>`;
   const links = `<div class="rk-links">${sites.map(([k, t]) => `<button data-rank-site="${k}" data-rank-kind="${kind}">${t}</button>`).join("")}</div>`;
-  if (!p.found) return `<div class="rk-card">${head}<div class="rk-none">NOT IN THE LIST</div>${links}</div>`;
-  return `<div class="rk-card">${head}<div class="rk-big">${p.slower}%<em>OF ${kind.toUpperCase()}S ARE SLOWER</em></div>${ranksHist(p.hist, p.at)}`
+  if (!p.found) return `<div class="rk-card rk-half">${head}<div class="rk-none">NOT IN THE LIST</div>${links}</div>`;
+  return `<div class="rk-card rk-half">${head}<div class="rk-big">${p.slower}%<em>OF ${kind.toUpperCase()}S ARE SLOWER</em></div>${ranksHist(p.hist, p.at)}`
     + `<div class="rk-ax"><span>SLOWEST</span><span>MEDIAN SCORE ${p.score.toLocaleString("en-US")} // ${p.runs.toLocaleString("en-US")} RUNS</span><span>FASTEST</span></div>`
     + `<div class="rk-near">${p.near.map((n) => `<div${n.me ? ` class="me"` : ""}><span>#${n.rank} ${esc(n.name.toUpperCase())}</span><b>${n.score.toLocaleString("en-US")}</b></div>`).join("")}</div>${links}</div>`;
 }
@@ -224,13 +224,20 @@ async function renderRanks() {
   else if (ranksData) {
     const m = d.ram || {}, sites = d.sites || [];
     const ram = !m.found ? `<div class="rk-card"><div class="rk-top"><span class="k">&gt; RAM</span></div><div class="rk-none">NOT READ YET</div></div>`
-      : `<div class="rk-card"><div class="rk-top"><span class="k">&gt; RAM</span><span class="n">${m.gb} GB${m.kind ? ` ${m.kind}` : ""}${m.speed ? `-${m.speed}` : ""}</span><span class="r">SCORED ON SIZE AND SPEED</span></div>`
+      : `<div class="rk-card"><div class="rk-top"><span class="k">&gt; RAM</span><span class="n">${m.gb} GB${m.kind ? ` ${m.kind}` : ""}${m.speed ? `-${m.speed}` : ""}</span></div>`
         + `<div class="rk-big">${m.tier}</div>${ranksBar("SIZE", m.size_at, "4 GB", "128 GB")}${m.speed_at == null ? "" : ranksBar(`SPEED FOR ${m.kind}`, m.speed_at, m.lo, m.hi)}</div>`;
-    const parts = `<div class="rk-near">${(d.parts || []).map((p) => `<div><span>${p[0]} // WEIGHT ${p[2]}%</span><b>${p[1]}</b></div>`).join("")}</div>`;
-    const build = `<div class="rk-card"><div class="rk-top"><span class="k">&gt; BUILD</span><span class="r">CPU, GPU AND RAM COMBINED</span></div>`
+    const v = d.drive || {}, t = d.test || {}, last = t.last, num = (x) => Number(x).toLocaleString("en-US");
+    const drive = !v.found ? `<div class="rk-card"><div class="rk-top"><span class="k">&gt; DRIVE</span></div><div class="rk-none">NOT READ YET</div></div>`
+      : `<div class="rk-card"><div class="rk-top"><span class="k">&gt; DRIVE</span><span class="n">${esc(v.name || v.kind)}</span></div>`
+        + `<div class="rk-big">${v.tier}</div>${ranksBar(esc([v.kind, v.size, v.write ? `WRITES ${num(v.write)} MB/S` : ""].filter(Boolean).join(" // ")), v.at, v.write ? `${v.lo} MB/S` : "HDD", v.write ? `${num(v.hi)} MB/S` : "NVME")}</div>`;
+    const parts = `<div class="rk-near">${(d.parts || []).map((p) => `<div${p[0] === d.weakest ? ` class="low"` : ""}><span>${p[0]} // WEIGHT ${p[2]}%</span><b>${p[1]}</b></div>`).join("")}</div>`;
+    const build = `<div class="rk-card"><div class="rk-top"><span class="k">&gt; BUILD</span><span class="r">${d.build == null ? "" : d.weakest ? `HELD BACK BY THE ${d.weakest}` : "EVENLY MATCHED"}</span></div>`
       + (d.build == null ? `<div class="rk-none">NEEDS BOTH THE CPU AND THE GPU IN THE LIST</div>` : `<div class="rk-big">${d.build}<em>OUT OF 100</em></div>${ranksBar("", d.build / 100, "0", "100")}${parts}`) + `</div>`;
-    html = (d.missing ? `<div class="rk-card"><div class="rk-none">NO LIST YET // PRESS UPDATE LIST</div></div><div class="rk-card"></div>` : ranksCard("cpu", d.cpu, sites) + ranksCard("gpu", d.gpu, sites)) + ram + build
-      + `<div class="rk-foot"><button data-rank-update${ranksBusy ? " disabled" : ""}>[ UPDATE LIST ]</button><span>${d.date ? `${d.source || ""} // LIST FROM ${d.date}` : ""}</span></div>`;
+    const test = t.running ? "TESTING..." : !last ? "" : `TESTED ${new Date(last.at * 1000).toLocaleDateString("sv")} // CPU ${num(last.cpu1)} MB/S ON 1 THREAD, ${num(last.cpu_all)} ON ${last.threads} // RAM ${num(last.ram)} GB/S${last.drive ? ` // DRIVE ${num(last.drive)} MB/S` : ""}`;
+    html = (d.missing ? `<div class="rk-card rk-half"><div class="rk-none">NO LIST YET // PRESS UPDATE LIST</div></div><div class="rk-card rk-half"></div>` : ranksCard("cpu", d.cpu, sites) + ranksCard("gpu", d.gpu, sites)) + ram + drive + build
+      + `<div class="rk-foot"><button data-rank-update${ranksBusy ? " disabled" : ""}>[ UPDATE LIST ]</button><span>${d.date ? `${d.source || ""} // LIST FROM ${d.date}` : ""}</span></div>`
+      + `<div class="rk-foot"><button data-rank-test${t.running ? " disabled" : ""}>[ QUICK TEST ]</button><span>${test}</span></div>`;
+    if (t.running && !ranksPoll) ranksPoll = setTimeout(() => { ranksPoll = 0; ranksAt = 0; if (detailKind?.[0] === "ranks") renderRanks(); }, 1000);
   }
   box.dataset.layout = "ranks";
   if (box._html !== html) { box.innerHTML = html; box._html = html; }
@@ -238,7 +245,13 @@ async function renderRanks() {
 
 // -= Update the list or open a part on another site =-
 async function ranksClick(e) {
-  const up = e.target.closest("[data-rank-update]"), site = e.target.closest("[data-rank-site]");
+  const up = e.target.closest("[data-rank-update]"), site = e.target.closest("[data-rank-site]"), test = e.target.closest("[data-rank-test]");
+  if (test) {
+    const r = await sysPost("/api/ranks", { act: "test" });
+    if (!r.ok) toast("COULD NOT START THE TEST", r.error || "");
+    ranksAt = 0;
+    return renderRanks();
+  }
   if (up && !ranksBusy) {
     ranksBusy = true;
     renderRanks();

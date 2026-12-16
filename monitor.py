@@ -35,6 +35,7 @@ from parts import startup
 from parts import services
 from parts import about
 from parts import ranks
+from parts import bench
 from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
@@ -2188,28 +2189,35 @@ def bloat_post(data):
     return out
 
 
-# -= CPU, GPU and specs rows the rankings read =-
+# -= CPU and GPU names, and the specs rows of the memory and the Windows drive =-
 def ranks_parts():
     snap, specs = STATE.get("stats") or {}, STATE.get("specs")
     try:
-        ram = (specs.view() or {}).get("ram") if specs else None
+        seen = (specs.view() or {}) if specs else {}
     except Exception:
-        ram = None
-    return (snap.get("cpu") or {}).get("name") or "", (snap.get("gpu") or {}).get("name") or "", ram
+        seen = {}
+    disks = seen.get("disk") or {}
+    drive = disks.get(os.environ.get("SystemDrive", "C:").upper()) or next(iter(disks.values()), None)
+    return (snap.get("cpu") or {}).get("name") or "", (snap.get("gpu") or {}).get("name") or "", seen.get("ram"), drive
 
 
 # -= The rankings screen, or off =-
 def ranks_view():
-    return ranks.view(*ranks_parts()) if CFG.get("rankings") else {"off": True}
+    if not CFG.get("rankings"):
+        return {"off": True}
+    test = bench.view(demo=not STATE.get("procs"))
+    return {**ranks.view(*ranks_parts(), write=(test["last"] or {}).get("drive")), "test": test}
 
 
-# -= Update the list, or open one part on another ranking site =-
+# -= Update the list, run the quick test, or open one part on another ranking site =-
 def ranks_post(data):
     if not CFG.get("rankings"):
         return {"ok": False, "error": "RANKINGS ARE OFF"}
     if data.get("act") == "update":
         return ranks.update()
-    cpu, gpu, _ = ranks_parts()
+    if data.get("act") == "test":
+        return {"ok": True} if bench.start(demo=not STATE.get("procs")) else {"ok": False, "error": "ALREADY RUNNING"}
+    cpu, gpu = ranks_parts()[:2]
     kind = "gpu" if data.get("kind") == "gpu" else "cpu"
     url = ranks.link(str(data.get("site", "")), kind, gpu if kind == "gpu" else cpu)
     if not url:

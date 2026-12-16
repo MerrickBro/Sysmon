@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -12,7 +13,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 os.environ["SYSMON_DATA"] = tempfile.mkdtemp()
 
 import monitor
-from parts import ranks
+from parts import bench, ranks
 import ranks as builder
 
 # --== FINDING A PART ==--
@@ -64,11 +65,19 @@ assert ranks.update(lambda url: json.dumps(good)) == {"ok": True, "changed": Fal
 assert ranks.update(lambda url: "<html>")["error"] == "COULD NOT REACH THE LIST" and ranks.update(lambda url: json.dumps({"date": "2099-02-02"}))["error"] == "THE LIST LOOKS WRONG"
 assert ranks.LIST_URL.startswith("https://raw.githubusercontent.com/MerrickBro/Sysmon/"), "UPDATE LIST only talks to the Sysmon repository"
 v = ranks.view("AMD Ryzen 7 2700X Eight-Core Processor", "NVIDIA GeForce GTX 1660 SUPER", [["INSTALLED", "16 GB"], ["TYPE", "DDR4 DIMM"], ["SPEED", "3200 MT/s"]])
-assert v["cpu"]["found"] and v["gpu"]["found"] and v["build"] == round((v["cpu"]["slower"] * 40 + v["gpu"]["slower"] * 40 + v["ram"]["score"] * 20) / 100) and [p[0] for p in v["parts"]] == ["CPU", "GPU", "RAM"] and v["ram"]["gb"] == 16 and v["date"] == "2099-01-01", v
+assert v["cpu"]["found"] and v["gpu"]["found"] and v["build"] == round((v["cpu"]["slower"] * 35 + v["gpu"]["slower"] * 35 + v["ram"]["score"] * 15) / 85) and [p[0] for p in v["parts"]] == ["CPU", "GPU", "RAM"] and not v["drive"]["found"] and v["ram"]["gb"] == 16 and v["date"] == "2099-01-01", v
 assert ranks.view("Pentium 4", "NVIDIA GeForce GTX 1660 SUPER")["build"] is None
 assert ranks.link("passmark", "cpu", "AMD Ryzen 7 2700X Eight-Core Processor") == "https://www.cpubenchmark.net/cpu.php?cpu=AMD+Ryzen+7+2700X"
 assert ranks.link("passmark", "gpu", "NVIDIA GeForce GTX 1660 SUPER") == "https://www.videocardbenchmark.net/gpu.php?gpu=GeForce+GTX+1660+SUPER"
 assert ranks.link("geekbench", "cpu", "Ryzen 9 5900X").endswith("search?q=Ryzen+9+5900X") and ranks.link("nope", "cpu", "x") == "" and ranks.link("3dmark", "gpu", "x").endswith("best-gpus")
+nvme, hdd = [["MODEL", "SAMSUNG SSD 980 PRO 1TB"], ["TYPE", "NVME SSD"], ["CAPACITY", "1 TB"]], [["TYPE", "SATA HDD"]]
+assert ranks.drive_place(nvme)["tier"] == "TOP" and ranks.drive_place([["TYPE", "SATA SSD"]])["tier"] == "HIGH" and ranks.drive_place(hdd)["tier"] == "ENTRY" and not ranks.drive_place([["TYPE", "USB"]])["found"]
+assert ranks.drive_place(hdd, write=120)["score"] > ranks.drive_place(hdd)["score"] and ranks.drive_place(nvme, write=45)["tier"] == "ENTRY", "a measured write speed beats the type"
+assert ranks.drive_place([], write=5000)["score"] == 100 and ranks.drive_place(None, write=1)["score"] == 0
+w = ranks.view("AMD Ryzen 7 2700X Eight-Core Processor", "NVIDIA GeForce GTX 1660 SUPER", [["INSTALLED", "16 GB"], ["TYPE", "DDR4 DIMM"], ["SPEED", "3200 MT/s"]], nvme)
+assert [p[0] for p in w["parts"]] == ["CPU", "GPU", "RAM", "DRIVE"] and sum(p[2] for p in w["parts"]) == 100 and w["weakest"] == min(w["parts"], key=lambda p: p[1])[0], w
+same = {"cpu": {"found": True, "slower": 60}, "gpu": {"found": True, "slower": 55}, "ram": {"found": True, "score": 58}, "drive": {"found": False}}
+assert ranks.build(same)["weakest"] is None and ranks.build(same)["build"] == round((60 * 35 + 55 * 35 + 58 * 15) / 85)
 print("THE LIST OK")
 
 
@@ -82,8 +91,30 @@ monitor.STATE["stats"] = {"cpu": {"name": "Ryzen 9 5900X"}, "gpu": {"name": "RX 
 got = monitor.ranks_view()
 assert got["cpu"]["rank"] == 1 and got["gpu"]["found"] and [s[0] for s in got["sites"]] == ["geekbench", "passmark", "3dmark"], got
 assert monitor.ranks_post({"act": "open", "site": "geekbench", "kind": "gpu"})["url"].endswith("q=RX+6900+XT") and not monitor.ranks_post({"act": "open", "site": "x"})["ok"]
+assert monitor.ranks_post({"act": "test"}) == {"ok": True} and monitor.ranks_post({"act": "test"}) == {"ok": False, "error": "ALREADY RUNNING"} and monitor.ranks_view()["test"]["running"]
+for _ in range(60):
+    if not bench.NOW["running"]:
+        break
+    time.sleep(0.1)
+seen = monitor.ranks_view()
+assert seen["test"]["last"]["cpu_all"] == bench.DEMO["cpu_all"] and seen["drive"]["write"] == 1840 and not (ranks.DATA_DIR / bench.FILE).exists(), "a demo test stays in memory"
 monitor.CFG["rankings"] = False
 print("RANKINGS SWITCH OK")
+
+
+# --== QUICK TEST ==--
+
+got = bench.measure(str(ranks.DATA_DIR), mb=8, seconds=0.2)
+assert got["cpu1"] > 0 and got["cpu_all"] > 0 and got["ram"] > 0 and got["threads"] >= 1 and (got["drive"] is None or got["drive"] > 0), got
+assert not [f for f in os.listdir(ranks.DATA_DIR) if f.endswith(".tmp")], "the test file is removed"
+assert bench.write(str(ranks.DATA_DIR), 2**40) is None, "no write when the drive is short of room"
+assert bench.start(folder=ranks.DATA_DIR, mb=4, seconds=0.1)
+for _ in range(100):
+    if not bench.NOW["running"]:
+        break
+    time.sleep(0.1)
+assert len(bench.history()) == 1 and bench.view()["last"]["at"] > 0 and bench.view()["before"] is None
+print("QUICK TEST OK", got)
 
 
 # --== BUILDING THE LIST ==--

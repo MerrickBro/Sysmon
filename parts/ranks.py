@@ -15,7 +15,10 @@ DROP = re.compile(r"\((r|tm|c)\)|[®™]|@.*$|\b\d+th gen\b|\b\d+-core\b|\b(?:du
 JUNK = re.compile(r"\((r|tm|c)\)|[®™]|@.*$|\b(?:dual|quad|six|eight|twelve|sixteen|\d+)[- ]core\b|\b(cpu|processor)\b", re.I)
 TAGS = {"super", "ti", "xt", "xtx", "max", "pro", "ultra", "laptop", "mobile", "d", "s"}
 RAM_SPEEDS = {"DDR3": (1066, 2400), "DDR4": (2133, 4400), "DDR5": (4800, 8000)}
-BUILD_WEIGHTS = {"cpu": 40, "gpu": 40, "ram": 20}
+BUILD_WEIGHTS = {"cpu": 35, "gpu": 35, "ram": 15, "drive": 15}
+DRIVE_TYPES = (("NVME", 0.85), ("SSD", 0.55), ("HDD", 0.15))
+DRIVE_SPEEDS = (40, 5000)
+EVEN = 10
 RAM_TIERS = ((0.75, "TOP"), (0.5, "HIGH"), (0.25, "MID"), (0, "ENTRY"))
 SITES = {
     "geekbench": ("GEEKBENCH", {"cpu": "https://browser.geekbench.com/search?q={q}", "gpu": "https://browser.geekbench.com/search?k=v6_compute&q={q}"}),
@@ -159,12 +162,28 @@ def ram_facts(rows):
     return round(gb), kind.group(0) if kind else "", int(speed.group(1)) if speed else 0
 
 
+# --== DRIVE ==--
+
+# -= The Windows drive, placed by its type, or by its measured write speed once the quick test has run =-
+def drive_place(rows, write=None):
+    facts = dict((r[0], str(r[1])) for r in rows or [] if len(r) >= 2 and r[1])
+    kind = facts.get("TYPE", "").upper()
+    at = next((v for k, v in DRIVE_TYPES if k in kind), None)
+    if write:
+        lo, hi = DRIVE_SPEEDS
+        at = max(0.0, min(1.0, math.log(write / lo) / math.log(hi / lo)))
+    if at is None:
+        return {"found": False}
+    return {"found": True, "name": facts.get("MODEL", ""), "kind": kind, "size": facts.get("CAPACITY", ""), "write": round(write) if write else None, "at": round(at, 3),
+            "lo": DRIVE_SPEEDS[0], "hi": DRIVE_SPEEDS[1], "score": round(at * 100), "tier": next(t for cut, t in RAM_TIERS if at >= cut)}
+
+
 # --== THE SCREEN ==--
 
 # -= Everything the rankings screen shows =-
-def view(cpu, gpu, ram_rows=None):
+def view(cpu, gpu, ram_rows=None, drive_rows=None, write=None):
     data = load()
-    out = {"ram": ram_place(*ram_facts(ram_rows))}
+    out = {"ram": ram_place(*ram_facts(ram_rows)), "drive": drive_place(drive_rows, write)}
     if not data:
         return {**out, "missing": True}
     out.update({"date": data["date"], "source": str(data.get("source", "BLENDER OPEN DATA")).upper(), "cpu": place(data["cpu"], cpu), "gpu": place(data["gpu"], gpu),
@@ -173,14 +192,15 @@ def view(cpu, gpu, ram_rows=None):
     return out
 
 
-# -= One rating for the whole PC out of 100: CPU and GPU by rank, RAM by its size and speed =-
+# -= One rating for the whole PC out of 100, and the part that holds it back =-
 def build(out):
     if not (out["cpu"]["found"] and out["gpu"]["found"]):
-        return {"build": None, "parts": []}
+        return {"build": None, "parts": [], "weakest": None}
     parts = [["CPU", out["cpu"]["slower"], BUILD_WEIGHTS["cpu"]], ["GPU", out["gpu"]["slower"], BUILD_WEIGHTS["gpu"]]]
-    if out["ram"]["found"]:
-        parts.append(["RAM", out["ram"]["score"], BUILD_WEIGHTS["ram"]])
-    return {"build": round(sum(p[1] * p[2] for p in parts) / sum(p[2] for p in parts)), "parts": parts}
+    parts += [[k.upper(), out[k]["score"], BUILD_WEIGHTS[k]] for k in ("ram", "drive") if out[k]["found"]]
+    low = min(parts, key=lambda p: p[1])
+    return {"build": round(sum(p[1] * p[2] for p in parts) / sum(p[2] for p in parts)), "parts": parts,
+            "weakest": low[0] if max(p[1] for p in parts) - low[1] >= EVEN else None}
 
 
 # -= Address of one part on another ranking site =-
