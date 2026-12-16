@@ -19,6 +19,7 @@ from parts.programs import version_strings
 CACHE = {}
 ANSWERS = "https://api.duckduckgo.com/?format=json&no_html=1&skip_disambig=1&q="
 WIKI = "https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&gsrsearch="
+SOFTWARE = ("software", "app", "application", "program", "service", "platform", "client", "driver", "utility", "operating system", "launcher")
 COMMON = {"windows", "service", "services", "microsoft", "client", "helper", "update", "manager", "system"}
 SEARCH = "https://duckduckgo.com/?q="
 DEMO_TEXT = {
@@ -61,7 +62,7 @@ def what(kind, key, watch=None, demo=False):
         e = services.BY_KEY.get(key)
         if not e:
             return {"ok": False, "error": "NOT ON THE LIST"}
-        out = {"ok": True, "title": e["label"], "q": f"{e['names'][0]} Windows service", "term": e.get("term") or e["label"].title(), "url": "", "rows": [], "pids": [], "note": ""}
+        out = {"ok": True, "title": e["label"], "q": f"{e['names'][0]} Windows service", "term": e.get("term", e["label"].title()), "url": "", "rows": [], "pids": [], "note": ""}
         if demo:
             mb = dict(services.DEMO_RUNNING).get(key)
             out["rows"] = [["FULL NAME", f"{e['names'][0]}"], ["MADE BY", "MICROSOFT CORPORATION // SIGNED"], ["FILE", rf"C:\Windows\System32\{e['names'][0].lower()}.dll"],
@@ -190,8 +191,8 @@ def page_summary(page):
 
 # -= True when a found text is about the thing asked for =-
 def about_it(term, title, text):
-    words = [w for w in re.findall(r"[a-z0-9]{4,}", term.lower()) if w not in COMMON]
-    return bool(words) and all(w in f"{title} {text}".lower() for w in words[:2])
+    words, low = [w for w in re.findall(r"[a-z0-9]{4,}", term.lower()) if w not in COMMON], f"{title} {text}".lower()
+    return bool(words) and all(w in low for w in words[:2]) and any(re.search(rf"\b{w}s?\b", low) for w in SOFTWARE)
 
 
 # -= A short description and where it came from, cached per question =-
@@ -205,7 +206,7 @@ def web_text(term, url="", get=None):
             text, source = page_summary(get(url)), urllib.parse.urlparse(url).netloc
         except Exception as err:
             log(f"WHAT IS THIS: {urllib.parse.urlparse(url).netloc}: {err!r}")
-    if not text:
+    if not text and term:
         try:
             data = json.loads(get(ANSWERS + urllib.parse.quote(term)))
             found = tidy(data.get("AbstractText") or "")
@@ -213,7 +214,7 @@ def web_text(term, url="", get=None):
                 text, source = found, urllib.parse.urlparse(data.get("AbstractURL") or "").netloc or "duckduckgo.com"
         except Exception as err:
             log(f"WHAT IS THIS: SEARCH: {err!r}")
-    if not text:
+    if not text and term:
         try:
             pages = (json.loads(get(WIKI + urllib.parse.quote(term))).get("query") or {}).get("pages") or {}
             for page in pages.values():

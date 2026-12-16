@@ -110,16 +110,19 @@ asked = []
 def get(url):
     asked.append(url)
     if "duckduckgo" in url:
-        return json.dumps({"Heading": "Discord", "AbstractText": "Discord is a chat app.", "AbstractURL": "https://en.wikipedia.org/wiki/Discord"} if "Discord" in url else {"AbstractText": ""})
+        return json.dumps({"Heading": "Discord", "AbstractText": "Discord is a chat platform.", "AbstractURL": "https://en.wikipedia.org/wiki/Discord"} if "Discord" in url else {"AbstractText": ""})
     if "wikipedia" in url:
         return json.dumps({"query": {"pages": {"1": {"title": "Steam (service)", "extract": "Steam is a game store and launcher."} if "Steam" in url else {"title": "Realtek", "extract": "A chip maker."}}}})
     return page
 about.CACHE.clear()
 assert about.web_text("Widgets", "https://support.microsoft.com/a", get) == {"text": about.page_summary(page), "source": "support.microsoft.com"}
 assert about.web_text("Widgets", "https://support.microsoft.com/a", get) and len(asked) == 1, "answers are cached"
-assert about.web_text("Discord", "", get) == {"text": "Discord is a chat app.", "source": "en.wikipedia.org"} and asked[-1].endswith("q=Discord")
+assert about.web_text("Discord", "", get) == {"text": "Discord is a chat platform.", "source": "en.wikipedia.org"} and asked[-1].endswith("q=Discord")
 assert about.web_text("Steam Client Bootstrapper", "", get) == {"text": "", "source": ""}, "a hit that does not name the program is dropped"
 assert about.web_text("Steam", "", get) == {"text": "Steam is a game store and launcher.", "source": "en.wikipedia.org"} and "wikipedia" in asked[-1]
+assert not about.about_it("SuperFetch", "SuperFetch", "SuperFetch is a show on Animal Planet about training dogs."), "same name, not a program"
+assert about.about_it("Discord", "Discord", "Discord is an instant messaging platform.") and about.web_text("", "", get) == {"text": "", "source": ""}
+assert about.what("svc", "sysmain", demo=True)["term"] == "", "no search for a name that means something else"
 assert about.web_text("Totally Unknown Thing", "", get)["text"] == "" and not about.about_it("Windows Service", "Windows", "a service")
 def down(url):
     raise OSError("offline")
@@ -159,6 +162,6 @@ if monitor.IS_WIN:
     assert rows[1][1].startswith("Microsoft") and rows[2][1].lower().endswith("explorer.exe"), rows
     print("SERVICE MANAGER READ OK", got["start"], got["display"])
     about.CACHE.clear()
-    for term, url in (("Widgets", bloat.BY_KEY["widgets"]["url"]), ("Onedrive", bloat.BY_KEY["onedrive"]["url"]), ("SuperFetch", ""), ("Discord", ""), ("Print Spooler", ""), ("Xbox network", ""),
+    for term, url in (("Widgets", bloat.BY_KEY["widgets"]["url"]), ("Onedrive", bloat.BY_KEY["onedrive"]["url"]), ("SuperFetch", ""), ("Epic Games Launcher", ""), ("NVIDIA Broadcast", ""), ("Discord", ""), ("Print Spooler", ""), ("Xbox network", ""),
                       ("Windows telemetry", ""), ("Steam Client Bootstrapper", ""), ("Realtek HD Audio Universal Service", ""), ("Spotify", ""), ("Geolocation", "")):
         print("LIVE WEB TEXT //", term, "//", about.web_text(term, url))
