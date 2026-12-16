@@ -88,3 +88,4 @@ A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in
 - Efficiency mode and priority: programs.MODES keeps a mode per program name and reapplies it to new pids in ProcWatch.read until Sysmon restarts. Protected and svc: names are refused.
 - Phone view (`PhoneHandler` in `monitor.py`, logins in `parts/phone.py`) is look-only: it serves a fixed list of GET paths behind a cookie and no POST but the code login. `phone_code` lives in `config.json` and `phones.json` (token hashes only) in the data dir. Keep it off by default and LAN only.
 - Mini window (`ui/mini.*`, `set_mini` in `monitor.py`) is a second pywebview window; `W`, the tray item or `/api/mini` toggles it.
+- In-game overlay: drawing and rules in `parts/overlay.py` (Pillow, testable anywhere), the Win32 layered window and `overlay_loop` in `monitor.py`. It is click-through and never takes focus; keep it off by default, out of `PROFILE_KEYS`, and off the network.

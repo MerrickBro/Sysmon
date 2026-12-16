@@ -698,6 +698,9 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #settings button:hover { color: var(--ok); border-color: var(--frame-hi); }
 .s-tog { width: 110px; color: var(--dim) !important; }
 .s-tog.on { color: var(--ok) !important; border-color: var(--ok) !important; }
+.s-ticks { display: flex; gap: 6px; }
+#settings .s-tick { min-width: 64px; padding: 4px 8px; color: var(--dim); }
+#settings .s-tick.on { color: var(--ok); border-color: var(--ok); }
 .s-num { display: flex; gap: 6px; }
 .s-num input { width: 90px; text-align: center; -moz-appearance: textfield; }
 .s-num input::-webkit-inner-spin-button { -webkit-appearance: none; }

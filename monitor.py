@@ -36,6 +36,7 @@ from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
 from parts.phone import Phones, cookie_token, COOKIE
+from parts import overlay as ov
 
 # --== COLLECTOR ==--
 
@@ -1198,16 +1199,19 @@ def export_csv(span):
 EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
             "hover_card", "hover_ms", "detail_range", "graph_scale", "parsec_s", "fps_source", "fps_switch_s", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "alert_toasts", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
+            "overlay", "overlay_show", "overlay_hotkey", "overlay_corner", "overlay_size", "overlay_items",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
-RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "presentmon", "ping_hosts", "port"}
+RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "overlay_hotkey", "presentmon", "ping_hosts", "port"}
 LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16),
           "service_min_mb": (1, 500), "hover_ms": (0, 3000), "parsec_s": (10, 600), "fps_switch_s": (0, 30), "ping_loss": (0, 100),
-          "crt_strength": (10, 100), "away_min": (1, 120), "phone_port": (1024, 65535)}
+          "crt_strength": (10, 100), "away_min": (1, 120), "phone_port": (1024, 65535), "overlay_size": (75, 150)}
 CHOICES = {"theme": ("blue", "amber", "green", "white", "red", "purple", "pink", "cyan", "custom"), "detail_range": ("1m", "10m", "30m", "1h", "6h", "12h", "24h", "7d"), "fps_source": ("games", "focus"), "warp_style": ("soft", "dust", "edge"), "snow_when": ("december", "always"), "graph_scale": ("full", "zoom"),
-           "auto_profile_to": ("minimal", "low", "light"), "auto_profile_on": ("both", "game", "throttle"), "small_screen": ("scroll", "shrink")}
+           "auto_profile_to": ("minimal", "low", "light"), "auto_profile_on": ("both", "game", "throttle"), "small_screen": ("scroll", "shrink"),
+           "overlay_show": ("game", "hotkey"), "overlay_corner": ov.CORNERS}
 UI_KEYS = ("theme", "hotkey", "profile_hotkey", "theme_main", "theme_accent", "fill_window", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "refresh_ms", "anim_fps", "fps_ms", "auto_update", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
-           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "small_screen")
+           "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "small_screen",
+           "overlay", "overlay_corner", "overlay_size", "overlay_items")
 
 HEX_KEYS = ("theme_main", "theme_accent")
 
@@ -1230,6 +1234,8 @@ def clean_value(key, value, default):
         return str(value).strip().strip('"')[:260]
     if isinstance(default, str):
         return str(value).strip()[:200]
+    if key == "overlay_items":
+        return ov.clean_items(value)
     if isinstance(default, list):
         items = value.split(",") if isinstance(value, str) else list(value)
         return [str(x).strip() for x in items if str(x).strip()][:16]
@@ -1269,6 +1275,8 @@ def save_settings(data):
         STATE["parsec"].wake.set()
     if {"phone_view", "phone_port"} & set(changed):
         phone_sync()
+    if OVERLAY_KEYS & set(changed):
+        OVERLAY["wake"].set()
     api = WINDOW_API.get("api")
     if api and ("monitor" in changed or "on_top" in changed):
         mon = pick_monitor(list_monitors(), CFG["monitor"])
@@ -2376,6 +2384,186 @@ def open_settings():
         log(f"SETTINGS FROM TRAY FAILED: {err}")
 
 
+# --== IN-GAME OVERLAY ==--
+
+OVERLAY = {"flip": False, "wake": threading.Event()}
+OVERLAY_TITLE = "SYSMON OVERLAY"
+OVERLAY_FONT = RES_DIR / "ui" / "fonts" / "3270-Regular.ttf"
+OVERLAY_KEYS = {"overlay", "overlay_show", "overlay_corner", "overlay_size", "overlay_items", "theme", "theme_main", "temp_warn", "temp_hot"}
+
+
+class POINT(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_int32), ("y", ctypes.c_int32)]
+
+
+class BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [("biSize", ctypes.c_uint32), ("biWidth", ctypes.c_int32), ("biHeight", ctypes.c_int32), ("biPlanes", ctypes.c_uint16),
+                ("biBitCount", ctypes.c_uint16), ("biCompression", ctypes.c_uint32), ("biSizeImage", ctypes.c_uint32),
+                ("biXPelsPerMeter", ctypes.c_int32), ("biYPelsPerMeter", ctypes.c_int32), ("biClrUsed", ctypes.c_uint32), ("biClrImportant", ctypes.c_uint32)]
+
+
+class WNDCLASSEXW(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint32), ("style", ctypes.c_uint32), ("lpfnWndProc", ctypes.c_void_p), ("cbClsExtra", ctypes.c_int),
+                ("cbWndExtra", ctypes.c_int), ("hInstance", ctypes.c_void_p), ("hIcon", ctypes.c_void_p), ("hCursor", ctypes.c_void_p),
+                ("hbrBackground", ctypes.c_void_p), ("lpszMenuName", ctypes.c_wchar_p), ("lpszClassName", ctypes.c_wchar_p), ("hIconSm", ctypes.c_void_p)]
+
+
+class MSG(ctypes.Structure):
+    _fields_ = [("hwnd", ctypes.c_void_p), ("message", ctypes.c_uint32), ("wParam", ctypes.c_size_t), ("lParam", ctypes.c_ssize_t),
+                ("time", ctypes.c_uint32), ("pt", POINT), ("lPrivate", ctypes.c_uint32)]
+
+
+class LayeredWindow:
+    # -= A clear, click-through, always-on-top window that never takes focus =-
+    def __init__(self, title):
+        u, g, k = ctypes.windll.user32, ctypes.windll.gdi32, ctypes.windll.kernel32
+        P, I, U = ctypes.c_void_p, ctypes.c_int, ctypes.c_uint32
+        k.GetModuleHandleW.restype = P
+        u.CreateWindowExW.restype = P
+        u.CreateWindowExW.argtypes = [U, ctypes.c_wchar_p, ctypes.c_wchar_p, U, I, I, I, I, P, P, P, P]
+        u.GetDC.restype, u.GetDC.argtypes = P, [P]
+        u.ReleaseDC.argtypes = [P, P]
+        u.ShowWindow.argtypes = [P, I]
+        u.SetWindowPos.argtypes = [P, P, I, I, I, I, U]
+        u.DestroyWindow.argtypes = [P]
+        u.UpdateLayeredWindow.argtypes = [P, P, ctypes.POINTER(POINT), ctypes.POINTER(POINT), P, ctypes.POINTER(POINT), U, ctypes.POINTER(U), U]
+        u.PeekMessageW.argtypes = [ctypes.POINTER(MSG), P, U, U, U]
+        u.DispatchMessageW.argtypes = [ctypes.POINTER(MSG)]
+        u.TranslateMessage.argtypes = [ctypes.POINTER(MSG)]
+        g.CreateCompatibleDC.restype, g.CreateCompatibleDC.argtypes = P, [P]
+        g.CreateDIBSection.restype = P
+        g.CreateDIBSection.argtypes = [P, ctypes.POINTER(BITMAPINFOHEADER), U, ctypes.POINTER(P), P, U]
+        g.SelectObject.restype, g.SelectObject.argtypes = P, [P, P]
+        g.DeleteObject.argtypes = [P]
+        g.DeleteDC.argtypes = [P]
+        self.u, self.g = u, g
+        inst = k.GetModuleHandleW(None)
+        cls = WNDCLASSEXW(cbSize=ctypes.sizeof(WNDCLASSEXW), lpfnWndProc=ctypes.cast(u.DefWindowProcW, P).value, hInstance=inst, lpszClassName="SysmonOverlay")
+        u.RegisterClassExW(ctypes.byref(cls))
+        self.hwnd = u.CreateWindowExW(0x80000 | 0x20 | 0x8 | 0x80 | 0x8000000, "SysmonOverlay", title, 0x80000000, 0, 0, 1, 1, None, None, inst, None)
+        if not self.hwnd:
+            raise OSError("NO OVERLAY WINDOW")
+        self.shown = False
+
+    # -= Hand Windows its messages so it never thinks the window hung =-
+    def pump(self):
+        msg = MSG()
+        while self.u.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
+            self.u.TranslateMessage(ctypes.byref(msg))
+            self.u.DispatchMessageW(ctypes.byref(msg))
+
+    # -= Put a picture with its own see-through edges on screen at x, y =-
+    def draw(self, img, x, y):
+        u, g = self.u, self.g
+        w, h = img.size
+        data = ov.bgra(img)
+        screen = u.GetDC(None)
+        mem = g.CreateCompatibleDC(screen)
+        head = BITMAPINFOHEADER(biSize=ctypes.sizeof(BITMAPINFOHEADER), biWidth=w, biHeight=-h, biPlanes=1, biBitCount=32)
+        bits = ctypes.c_void_p()
+        bmp = g.CreateDIBSection(screen, ctypes.byref(head), 0, ctypes.byref(bits), None, 0)
+        try:
+            ctypes.memmove(bits, data, len(data))
+            old = g.SelectObject(mem, bmp)
+            blend = ctypes.c_uint32(0x01FF0000)
+            u.UpdateLayeredWindow(self.hwnd, screen, ctypes.byref(POINT(x, y)), ctypes.byref(POINT(w, h)), mem, ctypes.byref(POINT(0, 0)), 0, ctypes.byref(blend), 2)
+            g.SelectObject(mem, old)
+        finally:
+            g.DeleteObject(bmp)
+            g.DeleteDC(mem)
+            u.ReleaseDC(None, screen)
+
+    # -= Show without taking focus, back on top of the game =-
+    def show(self):
+        if not self.shown:
+            self.u.ShowWindow(self.hwnd, 4)
+            self.shown = True
+        self.u.SetWindowPos(self.hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+
+    # -= Hide =-
+    def hide(self):
+        if self.shown:
+            self.u.ShowWindow(self.hwnd, 0)
+            self.shown = False
+
+    # -= Remove the window =-
+    def close(self):
+        self.u.DestroyWindow(self.hwnd)
+
+
+# -= Name of the program in front and the monitor it is on =-
+def front_window():
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+    user32.MonitorFromWindow.restype = ctypes.c_void_p
+    user32.MonitorFromWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd:
+        return None, None
+    pid = ctypes.c_ulong(0)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    try:
+        name = psutil.Process(pid.value).name()
+    except (psutil.Error, ValueError):
+        name = None
+    info = MONITORINFOEXW()
+    info.cbSize = ctypes.sizeof(MONITORINFOEXW)
+    hmon = user32.MonitorFromWindow(hwnd, 2)
+    if not (hmon and ctypes.windll.user32.GetMonitorInfoW(ctypes.c_void_p(hmon), ctypes.byref(info))):
+        return name, None
+    l, t, r, b = info.rcMonitor
+    return name, {"x": l, "y": t, "w": r - l, "h": b - t}
+
+
+# -= The hotkey shows or hides the overlay =-
+def flip_overlay():
+    OVERLAY["flip"] = not OVERLAY["flip"]
+    OVERLAY["wake"].set()
+    log(f"OVERLAY HOTKEY {'ON' if OVERLAY['flip'] else 'OFF'}")
+
+
+# -= Keep the corner text on the game's monitor, redrawn at the reading rate =-
+def overlay_loop():
+    win, css = None, None
+    while True:
+        wait = 5
+        try:
+            if not CFG.get("overlay"):
+                if win:
+                    win.close()
+                    win = None
+                    log("OVERLAY OFF")
+            else:
+                if not win:
+                    win = LayeredWindow(OVERLAY_TITLE)
+                    log("OVERLAY READY")
+                win.pump()
+                s = STATE.get("stats") or {}
+                name, mon = front_window()
+                game = ov.is_game(name, s.get("kinds"))
+                if CFG.get("overlay_show") != "hotkey" and not game:
+                    OVERLAY["flip"] = False
+                if ov.wanted(CFG, game, OVERLAY["flip"]) and mon:
+                    if css is None:
+                        try:
+                            css = (RES_DIR / "ui" / "style.css").read_text(encoding="utf-8")
+                        except OSError:
+                            css = ""
+                    lines = ov.rows(s, ov.clean_items(CFG.get("overlay_items")), CFG.get("temp_warn"), CFG.get("temp_hot"))
+                    img = ov.image(lines, CFG.get("overlay_size", 100), CFG.get("overlay_corner", "tl"), ov.palette(css, CFG.get("theme"), CFG.get("theme_main")), OVERLAY_FONT)
+                    win.draw(img, *ov.spot(mon, CFG.get("overlay_corner", "tl"), *img.size))
+                    win.show()
+                else:
+                    win.hide()
+                wait = max(0.5, int(CFG.get("refresh_ms") or 1000) / 1000)
+        except Exception as err:
+            log(f"OVERLAY: {err}")
+            wait = 20
+        OVERLAY["wake"].wait(wait)
+        OVERLAY["wake"].clear()
+
+
 # --== MINI STRIP ==--
 
 MINI = {"win": None}
@@ -2586,8 +2774,8 @@ def parse_combo(combo):
     return keys
 
 
-# -= Global hotkeys: one cycles monitors, one cycles profiles =-
-def hotkey_loop(api, win, move, profile):
+# -= Global hotkeys: monitors, profiles and the in-game overlay =-
+def hotkey_loop(api, win, move, profile, overlay=None):
     if not IS_WIN:
         return
 
@@ -2598,7 +2786,7 @@ def hotkey_loop(api, win, move, profile):
             win.evaluate_js(f"toast({json.dumps(where)}, {json.dumps(move.upper() + ' AGAIN FOR THE NEXT ONE')})")
 
     binds = []
-    for combo, action in ((move, moved), (profile, cycle_profile)):
+    for combo, action in ((move, moved), (profile, cycle_profile), (overlay, flip_overlay)):
         keys = parse_combo(combo) if combo else []
         if keys:
             binds.append([keys, action, False])
@@ -2666,7 +2854,9 @@ def open_window(cfg, url):
     WINDOW_API["win"] = win
 
     def on_shown():
-        threading.Thread(target=hotkey_loop, args=(api, win, cfg.get("hotkey"), cfg.get("profile_hotkey")), daemon=True).start()
+        threading.Thread(target=hotkey_loop, args=(api, win, cfg.get("hotkey"), cfg.get("profile_hotkey"), cfg.get("overlay_hotkey")), daemon=True).start()
+        if IS_WIN:
+            threading.Thread(target=overlay_loop, daemon=True).start()
         if IS_WIN and cfg.get("tray", True):
             threading.Thread(target=tray_loop, args=(api,), daemon=True).start()
             threading.Thread(target=TRAY_TEMPS.loop, daemon=True).start()
