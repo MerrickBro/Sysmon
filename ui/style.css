@@ -263,7 +263,8 @@ body { font-family: var(--font); color: var(--text); font-size: 30px; letter-spa
 .row .kv { font-size: 30px; }
 .row .hv { display: none; }
 .row.hov .k { display: none; }
-.row.hov .hv { display: flex; gap: 12px; min-width: 0; white-space: pre; color: var(--muted); font-size: 19px; }
+.row.hov .v { flex: none; white-space: nowrap; }
+.row.hov .hv { display: flex; flex: 1 1 0; overflow: hidden; gap: 12px; min-width: 0; white-space: pre; color: var(--muted); font-size: 17px; }
 .row.hov .hv i { font-style: normal; }
 .row.hov .hv .hn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .row.hov .hv .hs { flex: none; color: var(--text); }
