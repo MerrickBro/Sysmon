@@ -26,6 +26,7 @@ ARCH = {0: "X86", 5: "ARM", 9: "X64", 12: "ARM64"}
 HEALTH = {0: "HEALTHY", 1: "WARNING", 2: "UNHEALTHY"}
 STYLE = {1: "MBR", 2: "GPT"}
 MEDIUM = {9: "WI-FI", 10: "BLUETOOTH", 14: "ETHERNET", 18: "BLUETOOTH", 19: "WI-FI"}
+PART_MAKERS = (("CM", "CORSAIR"), ("F4-", "G.SKILL"), ("F5-", "G.SKILL"), ("KF", "KINGSTON"), ("KHX", "KINGSTON"), ("HX", "KINGSTON"), ("BL", "CRUCIAL"), ("CT", "CRUCIAL"), ("TF", "TEAMGROUP"), ("TLZ", "TEAMGROUP"), ("PV", "PATRIOT"), ("AX4U", "ADATA"), ("AX5U", "ADATA"))
 PNP_MAKERS = {"AUS": "ASUS", "DEL": "DELL", "SAM": "SAMSUNG", "GSM": "LG", "AOC": "AOC", "BNQ": "BENQ", "ACR": "ACER", "MSI": "MSI", "HPN": "HP", "LEN": "LENOVO", "GBT": "GIGABYTE", "VSC": "VIEWSONIC", "AUO": "AU OPTRONICS", "BOE": "BOE", "SHP": "SHARP", "LGD": "LG DISPLAY"}
 SKIP_GPU = re.compile(r"virtual|basic|parsec|remote|mirror|meta|dummy", re.I)
 SCRIPT = r"""
@@ -162,15 +163,26 @@ def vendor(text):
     return next((short for key, short in VENDORS if key in low), clean(text))
 
 
-# -= RAM maker: JEDEC codes to names =-
-def ram_maker(code):
+# -= RAM maker: JEDEC codes to names, or the part number's prefix when the board gives no maker =-
+def ram_maker(code, part=None):
     text = clean(code)
-    if not text:
-        return None
-    key = text.upper().replace(" ", "")
+    key = (text or "").upper().replace(" ", "")
     if re.fullmatch(r"[0-9A-F]{4,16}", key):
-        return JEDEC.get(key[:4]) or JEDEC.get(key[-4:]) or None
-    return text.upper()
+        text = JEDEC.get(key[:4]) or JEDEC.get(key[-4:]) or None
+    if text:
+        return text.upper()
+    part = (clean(part) or "").upper()
+    return next((name for prefix, name in PART_MAKERS if part.startswith(prefix)), None)
+
+
+# -= Slot names for the sticks: the board's own, with the bank added when two sticks share one =-
+def stick_slots(sticks):
+    names = [(clean(x.get("DeviceLocator")) or clean(x.get("BankLabel")) or "SLOT").upper().replace("_", " ") for x in sticks]
+    if len(set(names)) == len(names):
+        return names
+    banks = [re.sub(r"^P\d+\s+", "", (clean(x.get("BankLabel")) or "").upper().replace("_", " ")) for x in sticks]
+    both = [f"{b} // {n}" if b and b != n else n for b, n in zip(banks, names)]
+    return both if len(set(both)) == len(both) else [f"{n} #{i + 1}" for i, n in enumerate(names)]
 
 
 # -= NVIDIA's own driver number from the Windows one: 32.0.15.6094 -> 560.94 =-
@@ -314,12 +326,11 @@ def shape(raw, gpu_name=None, fs=None, nic_stats=None, usage=None):
         if mv:
             out["ram"].append(["VOLTAGE", f"{mv / 1000:.2f} V"])
     stick_rows = []
-    for x in sticks:
-        slot = clean(x.get("DeviceLocator")) or clean(x.get("BankLabel")) or "SLOT"
-        bits = [sold(whole(x.get("Capacity")), binary=True), ram_maker(x.get("Manufacturer")), clean(x.get("PartNumber"))]
-        out["sticks"].append([slot.upper().replace("_", " "), " // ".join(b for b in bits if b)])
+    for x, slot in zip(sticks, stick_slots(sticks)):
+        bits = [sold(whole(x.get("Capacity")), binary=True), ram_maker(x.get("Manufacturer"), x.get("PartNumber")), clean(x.get("PartNumber"))]
+        out["sticks"].append([slot, " // ".join(b for b in bits if b)])
         now, rated = whole(x.get("ConfiguredClockSpeed")), whole(x.get("Speed"))
-        stick_rows.append([slot.upper().replace("_", " "), bits[0], bits[1], (bits[2] or "").upper() or None, f"{now or rated} MT/s" if now or rated else None])
+        stick_rows.append([slot, bits[0], bits[1], (bits[2] or "").upper() or None, f"{now or rated} MT/s" if now or rated else None])
 
     disks = {str(d.get("DeviceId")): d for d in as_list(raw.get("disk"))}
     parts = [(str(p.get("Letter") or "").upper()[:1], str(p.get("DiskNumber"))) for p in as_list(raw.get("part"))]

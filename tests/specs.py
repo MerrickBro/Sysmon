@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from parts.core import IS_WIN
-from parts.specs import DEMO_RAW, Specs, as_list, cache, link, nvidia_driver, pick_gpu, ram_maker, shape, sold
+from parts.specs import DEMO_RAW, Specs, as_list, cache, link, nvidia_driver, pick_gpu, ram_maker, shape, sold, stick_slots
 
 # --== HELPERS ==--
 
@@ -17,6 +17,11 @@ assert cache(65536) == "64 MB" and cache(512) == "512 KB" and cache(1536) == "1.
 assert link(2500000000) == "2.5 Gbps" and link(100000000) == "100 Mbps" and link(9223372036854775807) is None and link(0) is None
 assert nvidia_driver("32.0.15.6094") == "560.94"
 assert ram_maker("04CD") == "G.SKILL" and ram_maker("Kingston") == "KINGSTON" and ram_maker("ABCD") is None and ram_maker("Unknown") is None
+assert ram_maker("Unknown", "CMK32GX4M2B3200C18") == "CORSAIR" and ram_maker(None, "F4-3600C16-16GVKC") == "G.SKILL" and ram_maker("029E", "X") == ram_maker("029E") and ram_maker("", "M378A2K43CB1") is None
+msi = [{"DeviceLocator": "DIMM 1", "BankLabel": "P0 CHANNEL A"}, {"DeviceLocator": "DIMM 1", "BankLabel": "P0 CHANNEL B"}]
+assert stick_slots(msi) == ["CHANNEL A // DIMM 1", "CHANNEL B // DIMM 1"], stick_slots(msi)
+assert stick_slots([{"DeviceLocator": "DIMM_A2", "BankLabel": "BANK 1"}, {"DeviceLocator": "DIMM_B2", "BankLabel": "BANK 3"}]) == ["DIMM A2", "DIMM B2"]
+assert stick_slots([{"DeviceLocator": "DIMM 1"}, {"DeviceLocator": "DIMM 1"}]) == ["DIMM 1 #1", "DIMM 1 #2"] and stick_slots([{}]) == ["SLOT"]
 assert as_list(None) == [] and as_list({"a": 1}) == [{"a": 1}]
 assert pick_gpu(DEMO_RAW["gpu"], "RX 6900 XT")["Name"] == "AMD Radeon RX 6900 XT"
 assert pick_gpu(DEMO_RAW["gpu"], None)["Name"] == "AMD Radeon RX 6900 XT", "virtual adapters are skipped"
