@@ -149,14 +149,24 @@ jobs:
           Expand-Archive lhm.zip -DestinationPath pkg/Sysmon/tools/LibreHardwareMonitor
           Get-ChildItem pkg/Sysmon/tools/LibreHardwareMonitor | Select-Object -First 60 Name, Length | Format-Table | Out-String | Write-Host
           if (-not (Test-Path pkg/Sysmon/tools/LibreHardwareMonitor/LibreHardwareMonitor.exe)) { throw "LibreHardwareMonitor.exe not at the top of $($zip.name)" }
+          $wd = gh api "repos/Raphire/Win11Debloat/releases/latest" | ConvertFrom-Json
+          Invoke-WebRequest $wd.zipball_url -OutFile wd.zip -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
+          Expand-Archive wd.zip -DestinationPath wd
+          $top = Get-ChildItem wd -Directory | Select-Object -First 1
+          Move-Item $top.FullName pkg/Sysmon/tools/Win11Debloat
+          if (-not (Test-Path pkg/Sysmon/tools/Win11Debloat/Win11Debloat.ps1)) { throw "Win11Debloat.ps1 not at the top of $($wd.tag_name)" }
+          if (-not (Get-ChildItem pkg/Sysmon/tools/Win11Debloat -Filter "LICENSE*")) { throw "no LICENSE in Win11Debloat $($wd.tag_name)" }
           @(
-            "Sysmon ships these programs unchanged, for temperatures and the FPS counter.",
+            "Sysmon ships these programs unchanged.",
             "",
             "PresentMon $($pm.tag_name) ($($exe.name)), MIT License, Copyright Intel Corporation",
             "https://github.com/GameTechDev/PresentMon",
             "",
             "LibreHardwareMonitor $($lhm.tag_name) ($($zip.name)), Mozilla Public License 2.0",
             "Source code: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor",
+            "",
+            "Win11Debloat $($wd.tag_name), MIT License, Copyright Raphire (licence inside tools/Win11Debloat)",
+            "https://github.com/Raphire/Win11Debloat",
             "",
             "3270 font v3.0.1 (inside Sysmon.exe), BSD 3-Clause and SIL Open Font License",
             "https://github.com/rbanffy/3270font"

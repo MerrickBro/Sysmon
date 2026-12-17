@@ -56,4 +56,12 @@ assert "NO RESTORE POINT" in win11.apply(["bing"], [])
 # -= The server refuses an empty order and one without the token header is never reached in demo =-
 monitor.STATE["demo"] = True
 assert monitor.win11_post({"act": "apply", "switches": [], "apps": []})["ok"] is False and monitor.win11_post({"act": "x"})["ok"] is False
+
+# -= The bundled script: missing in a source copy, started in its own window when present =-
+started = []
+assert win11.open_script(demo=True)["ok"] and win11.view(demo=True)["script"]
+win11.SCRIPT = monitor.Path(os.environ["SYSMON_DATA"]) / "Win11Debloat.ps1"
+assert not win11.open_script()["ok"]
+win11.SCRIPT.write_text("exit", encoding="utf-8")
+assert win11.open_script(launch=lambda cmd, **kw: started.append((cmd, kw)))["ok"] and started[0][0][-2:] == ["-File", str(win11.SCRIPT)] and started[0][1]["creationflags"] == 0x10
 print("WINDOWS 11 OK")

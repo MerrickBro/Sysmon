@@ -2293,6 +2293,8 @@ def win11_post(data):
     demo, act = bool(STATE.get("demo")), data.get("act")
     if act == "undo":
         return win11.undo(demo=demo)
+    if act == "script":
+        return win11.open_script(demo=demo)
     if act == "apply":
         return win11.start([str(k) for k in data.get("switches") or []][:40], [str(k) for k in data.get("apps") or []][:40], demo=demo)
     return {"ok": False, "error": "UNKNOWN"}
