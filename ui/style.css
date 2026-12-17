@@ -654,7 +654,8 @@ body:not(.bloom) .gauge g.tips { display: none; }
 .k-row kbd { font: inherit; min-width: 150px; color: var(--bright); }
 
 /* --== MENU ==-- */
-#menu-btn { margin-left: 18px; color: var(--text); }
+#menu-btn { margin-left: 18px; color: var(--text); cursor: pointer; }
+#menu-btn:hover { color: var(--bright); }
 #menu {
   position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; z-index: 27;
   background: rgba(0, 0, 0, 0.8); display: none; align-items: center; justify-content: center;
