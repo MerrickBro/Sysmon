@@ -37,6 +37,7 @@ from parts import about
 from parts import ranks
 from parts import bench
 from parts import health
+from parts import win11
 from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
@@ -2287,6 +2288,16 @@ def ranks_parts():
     return (snap.get("cpu") or {}).get("name") or "", (snap.get("gpu") or {}).get("name") or "", seen.get("ram"), drive
 
 
+# -= Switch off Windows 11 features, uninstall apps, or undo the switches =-
+def win11_post(data):
+    demo, act = bool(STATE.get("demo")), data.get("act")
+    if act == "undo":
+        return win11.undo(demo=demo)
+    if act == "apply":
+        return win11.start([str(k) for k in data.get("switches") or []][:40], [str(k) for k in data.get("apps") or []][:40], demo=demo)
+    return {"ok": False, "error": "UNKNOWN"}
+
+
 # -= The rankings screen, or off =-
 def ranks_view():
     if not CFG.get("rankings"):
@@ -2441,8 +2452,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path.startswith(("/api/ranks", "/api/health")):
-            body = json.dumps(health_view() if self.path.startswith("/api/health") else ranks_view()).encode()
+        if self.path.startswith(("/api/ranks", "/api/health", "/api/win11")):
+            body = json.dumps(win11.view(demo=bool(STATE.get("demo"))) if self.path.startswith("/api/win11") else health_view() if self.path.startswith("/api/health") else ranks_view()).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
@@ -2534,7 +2545,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/sleep", "/api/phone", "/api/what", "/api/ranks", "/api/look")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/sleep", "/api/phone", "/api/what", "/api/ranks", "/api/look", "/api/win11")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -2565,6 +2576,8 @@ class Handler(SimpleHTTPRequestHandler):
                     result = what_post(data)
                 elif self.path.startswith("/api/ranks"):
                     result = ranks_post(data)
+                elif self.path.startswith("/api/win11"):
+                    result = win11_post(data)
                 elif self.path.startswith("/api/look"):
                     WATCH["look"] = str(data.get("kind") or "")[:20] or None
                     result = {"ok": True}
@@ -4027,6 +4040,7 @@ def main():
 QUIT[0] = lambda why: shutdown(why)
 bloat.SAVE[0] = save_key
 services.SAVE[0] = save_key
+win11.SAVE[0] = save_key
 
 
 if __name__ == "__main__":

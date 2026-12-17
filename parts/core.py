@@ -208,6 +208,7 @@ DEFAULT_CONFIG = {
     "profile_custom": [],
     "bloat_kept": {},
     "svc_kept": {},
+    "win11_kept": {},
     "auto_profile": False,
     "auto_profile_to": "low",
     "auto_profile_on": "both",
