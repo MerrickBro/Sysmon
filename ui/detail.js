@@ -472,7 +472,8 @@ async function loadFrames() {
   try { frameTrace = await (await fetch("/api/frames", { cache: "no-store" })).json(); } catch { frameTrace = null; }
 }
 
-// -= Frame time line with each hitch marked =-
+const FRAME_TAGS = 4;
+// -= Frame time line: a tick on the top edge for each hitch, and a label on the few worst =-
 function drawFrames(ctx, cv) {
   const tr = frameTrace, w = cv.width, h = cv.height;
   grid(ctx, w, h, 24);
@@ -480,18 +481,17 @@ function drawFrames(ctx, cv) {
   const top = Math.max(20, tr.worst * 1.2), n = tr.cols.length, fmt = (v) => `${fix(v, v < 10 ? 1 : 0)} MS`;
   series(ctx, w, h, tr.cols, top, color("--text"), tint("--glow-rgb", 0.06), n, 2);
   axis(ctx, w, h, top, fmt);
-  const hot = color("--hot");
-  let lastX = -999, low = false;
-  for (const s of tr.stutters) {
+  const hot = color("--hot"), named = [];
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  ctx.fillStyle = hot;
+  for (const s of tr.stutters) ctx.fillRect(Math.round(w - (s.ago / 60) * w) - 1, 0, 2, 10);
+  ctx.restore();
+  for (const s of [...tr.stutters].sort((a, b) => b.ms - a.ms)) {
     const x = w - (s.ago / 60) * w;
-    low = Math.abs(x - lastX) < 90 && !low;
-    lastX = x;
-    ctx.save();
-    ctx.globalAlpha = 0.14;
-    ctx.fillStyle = hot;
-    ctx.fillRect(x - 7, 0, 14, h);
-    ctx.restore();
-    tagBox(ctx, w, x, h - 3 - (s.ms / top) * (h - 8) + (low ? 30 : 0), fmt(s.ms), hot, 16, false);
+    if (named.length >= FRAME_TAGS || named.some((o) => Math.abs(o - x) < 130)) continue;
+    named.push(x);
+    tagBox(ctx, w, x, Math.max(26, h - 3 - (s.ms / top) * (h - 8)), fmt(s.ms), hot, 16, false);
   }
 }
 
