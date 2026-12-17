@@ -18,7 +18,7 @@ const long = {};
 function pushLong(key, value) {
   const list = long[key] || (long[key] = []);
   list.push(value == null ? null : value);
-  if (list.length > LONG) list.shift();
+  while (list.length > LONG) list.shift();
 }
 const peak = { cpuClock: 5000, gpuClock: 2600, cpuFan: 2000, gpuFan: 2400 };
 const css = getComputedStyle(document.documentElement);
@@ -39,7 +39,7 @@ const fix = (v, d = 0) => (v == null || isNaN(v) ? "--" : Number(v).toFixed(d));
 // -= Push to rolling history =-
 function push(list, value) {
   list.push(value);
-  if (list.length > HISTORY) list.shift();
+  while (list.length > HISTORY) list.shift();
 }
 
 // -= Bytes to readable =-
@@ -1127,6 +1127,7 @@ function frame(t) {
   driftGrid();
   animBloom();
   if (typeof awayFrame === "function" && awayFrame(t)) return;
+  if (typeof settingsOpen === "function" && settingsOpen()) return;
   if (typeof detailOpen === "function" && detailOpen()) {
     drawDetailCards();
     if (typeof holoFrame === "function") holoFrame(t);
