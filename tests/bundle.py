@@ -9,7 +9,7 @@ with zipfile.ZipFile(zip_path) as z:
 app = work / "Sysmon"
 names = sorted(str(p.relative_to(app)) for p in app.rglob("*") if p.is_file())
 print("FILES", len(names))
-for need in ("Sysmon.exe", "tools\\PresentMon.exe", "tools\\LibreHardwareMonitor\\LibreHardwareMonitor.exe", "tools\\THIRD-PARTY.txt"):
+for need in ("Sysmon.exe", "tools\\PresentMon.exe", "tools\\LibreHardwareMonitor\\LibreHardwareMonitor.exe", "tools\\THIRD-PARTY.txt", "tools\\Win11Debloat\\Win11Debloat.ps1"):
     assert need in names, f"{need} missing from the zip: {names[:60]}"
 
 env = {**os.environ, "SYSMON_DATA": str(work / "data")}

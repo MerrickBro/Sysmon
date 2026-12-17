@@ -363,7 +363,7 @@ async function renderWin11() {
     const n = w11Sw.size, m = w11Apps.size, mine = sw.some((x) => x.mine);
     const go = d.busy ? "[ WORKING... ]" : w11Sure ? `[ SURE? UNINSTALL ${m} APP${m === 1 ? "" : "S"} ]` : `[ APPLY // ${n} SWITCH${n === 1 ? "" : "ES"}, ${m} APP${m === 1 ? "" : "S"} ]`;
     html = `<div class="w11-col"><div class="w11-h">SWITCHES // ${off} OF ${sw.length} OFF</div>${left}</div><div class="w11-col"><div class="w11-h">UNINSTALL // ${apps.length} INSTALLED</div>${right}</div>`
-      + `<div class="rk-foot w11-foot"><button class="fb${n + m && !d.busy ? " on" : ""}" data-w11-go${n + m && !d.busy ? "" : " disabled"}>${go}</button>${mine && !d.busy ? `<button class="fb" data-w11-undo>[ UNDO SWITCHES ]</button>` : ""}<span>${esc(w11Note || d.last || "APPS COME BACK FROM THE MICROSOFT STORE")}</span></div>`;
+      + `<div class="rk-foot w11-foot"><button class="fb${n + m && !d.busy ? " on" : ""}" data-w11-go${n + m && !d.busy ? "" : " disabled"}>${go}</button>${mine && !d.busy ? `<button class="fb" data-w11-undo>[ UNDO SWITCHES ]</button>` : ""}${d.script ? `<button class="fb" data-w11-script>[ OPEN WIN11DEBLOAT ]</button>` : ""}<span>${esc(w11Note || d.last || "APPS COME BACK FROM THE MICROSOFT STORE")}</span></div>`;
     if (d.busy && !w11Poll) w11Poll = setTimeout(() => { w11Poll = 0; w11At = 0; if (detailKind?.[0] === "win11") renderWin11(); }, 1500);
   }
   box.dataset.layout = "win11";
@@ -385,6 +385,7 @@ async function win11Click(e) {
     return setTimeout(renderWin11, 0);
   }
   if (e.target.closest("[data-w11-undo]")) return post({ act: "undo" });
+  if (e.target.closest("[data-w11-script]")) return post({ act: "script" });
   if (e.target.closest("[data-w11-go]")) {
     if (w11Apps.size && !w11Sure) { w11Sure = true; return setTimeout(renderWin11, 0); }
     const body = { act: "apply", switches: [...w11Sw], apps: [...w11Apps] };

@@ -4,7 +4,7 @@ import subprocess
 import threading
 
 from parts import bloat
-from parts.core import CFG, IS_WIN, log
+from parts.core import APP_DIR, CFG, IS_WIN, log
 
 if IS_WIN:
     import winreg
@@ -61,6 +61,7 @@ APPS = [
 ]
 SWITCH_BY, APP_BY = {s["key"]: s for s in SWITCHES}, {a["key"]: a for a in APPS}
 DEMO = {"off": {"copilot", "startrecs"}, "apps": {"clipchamp", "news", "weather", "solitaire", "feedback", "devhome", "outlook", "copilot", "teams", "phone", "xbox", "gamebar"}}
+SCRIPT = APP_DIR / "tools" / "Win11Debloat" / "Win11Debloat.ps1"
 SAVE = [lambda key, value: None]
 RUN = [None]
 BUSY = {"on": False, "last": ""}
@@ -108,7 +109,7 @@ def view(demo=False):
         have = installed() if IS_WIN else set()
         switches = [{**row(s), "off": IS_WIN and is_off(s), "mine": s["key"] in mine} for s in SWITCHES]
         apps = [app_row(a) for a in APPS if any(p.lower() in have for p in a["pkgs"])]
-    return {"ok": True, "switches": switches, "apps": apps, "busy": BUSY["on"], "last": BUSY["last"]}
+    return {"ok": True, "switches": switches, "apps": apps, "busy": BUSY["on"], "last": BUSY["last"], "script": demo or SCRIPT.exists()}
 
 
 # -= One switch row for the page =-
@@ -179,6 +180,21 @@ def apply(switches, apps, demo=False):
 # -= The line the screen shows when the work is over =-
 def done_line(switches, apps, failed, saved):
     return f"{switches} SWITCHED OFF // {apps} UNINSTALLED" + (f" // COULD NOT REMOVE {', '.join(failed)}" if failed else "") + ("" if saved else " // NO RESTORE POINT")
+
+
+# -= Open the bundled Win11Debloat script in its own window; Sysmon runs as admin, so the script does too =-
+def open_script(demo=False, launch=None):
+    if demo:
+        return {"ok": True, "demo": True}
+    if not SCRIPT.exists():
+        return {"ok": False, "error": "WIN11DEBLOAT IS NOT IN THIS COPY"}
+    try:
+        (launch or subprocess.Popen)(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT)], cwd=str(SCRIPT.parent), creationflags=0x00000010)
+    except OSError as err:
+        log(f"WIN11DEBLOAT DID NOT START: {err}")
+        return {"ok": False, "error": "COULD NOT START IT"}
+    log("WIN11DEBLOAT OPENED")
+    return {"ok": True}
 
 
 # -= Put back every value Sysmon changed for the switches =-
