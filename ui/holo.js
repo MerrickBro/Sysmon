@@ -326,8 +326,11 @@ function holoInit(cv) {
   holo.buf = gl.createBuffer();
   for (const n of ["aPos", "aMeta"]) holo.loc[n] = gl.getAttribLocation(p, n);
   for (const n of ["uTime", "uTurn", "uTilt", "uAspect", "uScale", "uPx", "uScan", "uSpin", "uAxis", "uCenter", "uColor", "uHotColor", "uHeat"]) holo.loc[n] = gl.getUniformLocation(p, n);
-  cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); holo.gl = null; holo.key = ""; });
-  cv.addEventListener("webglcontextrestored", () => holoInit(cv));
+  if (!cv._holoBound) {
+    cv._holoBound = true;
+    cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); holo.gl = null; holo.key = ""; });
+    cv.addEventListener("webglcontextrestored", () => holoInit(cv));
+  }
   return true;
 }
 
@@ -363,10 +366,12 @@ function holoReach(pts) {
 }
 
 // -= Theme color as 0..1 rgb =-
+const holoRgbs = {};
 function holoRgb(name) {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const v = color(name);
+  if (holoRgbs[v]) return holoRgbs[v];
   const m = v.match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);
-  return m ? [1, 2, 3].map((i) => parseInt(m[i], 16) / 255) : [0.7, 0.88, 1];
+  return (holoRgbs[v] = m ? [1, 2, 3].map((i) => parseInt(m[i], 16) / 255) : [0.7, 0.88, 1]);
 }
 
 

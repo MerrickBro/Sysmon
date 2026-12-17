@@ -64,10 +64,8 @@ A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in
 ## Known issues (Dec 2026 review)
 
 - No motion (`anim_fps` 0): liquid RAM, warp stars, smoke, packet dots and LEDs freeze on screen instead of clearing; fan spin and breathing borders keep animating; sparks queue up and fire together later (`fx.js` `updateJumps`/`burst`).
-- Raising `refresh_ms` never trims history (`push`/`pushLong` drop one item per push), so PEAK and the FPS scale cover more than 120 s.
 - Fixed colors the theme test misses: `app.js` (blue `--warn` in graphs), `fx.js` top, `detail.js` `MAP_COLORS`.
 - Breathing glow position is measured only when its level changes, so it is off after a resize or a `fill_window` change.
-- Main-screen effects keep drawing behind the opaque settings screen. `holoRgb` calls `getComputedStyle` twice a frame when `holo_heat` is off. `holoInit` re-adds its context listeners each run.
 - Parsec user and host names go into `innerHTML` unescaped (`app.js`, `detail.js`); use `esc()`.
 - No Host header check: `GET /api/config` returns the token, and `GET /api/next-monitor` moves the window with no token.
 - `lhm_url` changes reach readings at once but the LHM host keeps the old URL until restart; it is not in `RESTART_KEYS`.
