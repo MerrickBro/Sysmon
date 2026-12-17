@@ -131,6 +131,7 @@ DEFAULT_CONFIG = {
     "hover_ms": 250,
     "detail_range": "1m",
     "graph_scale": "full",
+    "graph_style": "line",
     "parsec_s": 30,
     "fps_source": "games",
     "frame_time": True,

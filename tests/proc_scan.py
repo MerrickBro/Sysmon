@@ -345,6 +345,7 @@ monitor.add_app(snap)
 assert snap["app"] is watch.view
 assert monitor.DEFAULT_CONFIG["update_check"] is True and "update_check" in monitor.EDITABLE
 assert monitor.DEFAULT_CONFIG["graph_scale"] == "full" and "graph_scale" in monitor.UI_KEYS and monitor.clean_value("graph_scale", "zoom", "full") == "zoom" and monitor.clean_value("graph_scale", "x", "full") == "full"
+assert monitor.DEFAULT_CONFIG["graph_style"] == "line" and "graph_style" in monitor.UI_KEYS and monitor.clean_value("graph_style", "blocks", "line") == "blocks" and monitor.clean_value("graph_style", "x", "line") == "line"
 watch = monitor.VersionWatch("v2.1.3 (abc1234)")
 started = []
 watch.install = lambda: started.append(1)

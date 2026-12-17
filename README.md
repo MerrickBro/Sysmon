@@ -176,6 +176,7 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `rest_unwatched` | While no page, phone, mini window or overlay is showing readings (the window is asleep, for example), take a reading every 2 seconds instead of every `refresh_ms`. Alerts and history carry on (default on). |
 | `rest_hidden` | Readings for the NET, STORAGE and GPU-users panels come every fourth time while that panel is off the main screen and not open in the pop-out (default on). |
 | `graph_scale` | How the "X of Y" popout graphs are drawn (RAM IN USE, PAGE FILE, COMMIT, drive USED SPACE). `full` (default) runs from 0 to the real maximum, so the height of the line matches the X/Y number. `zoom` shows a narrow window around the recent values so small changes stand out. |
+| `graph_style` | How graphs are drawn: `line` (default), `bars` or `blocks`. |
 | `detail_range` | Graph range a popout starts on: `1m`, `10m`, `30m`, `1h`, `6h`, `12h`, `24h` or `7d` (default `1m`). Picking a range with `R` saves it here. |
 | `show_specs` | The `[ I ] SPECS` button, `[ C ] COPY ALL SPECS` and specs popout in each part popout (default on). |
 | `hologram` | A rotating point cloud hologram of the part in a framed box left of the specs popout, drawn on the GPU (default on). |
