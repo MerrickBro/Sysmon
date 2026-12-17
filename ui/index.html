@@ -32,6 +32,7 @@
   <header class="titlebar">
     <span class="prompt">&gt; MERRICKBRO</span><span class="dim">//</span><span>SYSMON</span>
     <span id="ver" class="dim"></span>
+    <span id="menu-btn" class="tb-ic" data-tip="MENU (TAB)" aria-label="Menu">[ MENU ]</span>
     <span id="set-btn" class="tb-ic dim" data-tip="SETTINGS (S)" aria-label="Settings"><svg><use href="#i-gear"/></svg></span>
     <span id="alert-btn" class="tb-ic dim" data-tip="ALERTS (A)" aria-label="Alerts"><svg><use href="#i-alert"/></svg></span>
     <span id="keys-btn" class="tb-ic dim" data-tip="KEYS (?)" aria-label="Keys"><svg><use href="#i-keys"/></svg></span>
@@ -149,6 +150,7 @@
 <div id="detail"><div class="d-head"><span id="d-title"></span><button id="d-only" hidden></button><span class="spacer"></span><button id="d-info" hidden>[ I ] SPECS</button><span class="dim" id="d-range"></span></div><div class="d-body"><div class="d-main"><div id="d-grid"></div><div id="d-sens"></div></div><div id="d-procs"></div></div><div id="d-specs"><div class="sp-side"><div class="sp-box sp-holo-box"><div class="d-head"><span id="sp-part"></span></div><canvas id="sp-holo" hidden></canvas></div><div class="sp-box"><div class="d-head"><span>&gt; MAIN SPECS</span></div><div id="sp-tiles"></div></div></div><div class="sp-panel"><div class="d-head"><span id="sp-title"></span><span class="spacer"></span><button id="sp-copy">[ C ] COPY ALL SPECS</button><button id="sp-close">[ ESC ]</button></div><div id="sp-body"></div></div></div></div>
 <div id="settings"><div class="d-head"><span>&gt; SETTINGS</span><span class="spacer"></span><span class="dim">ESC TO CLOSE</span></div><div id="s-body"></div><div class="s-foot"><button id="s-update">[ CHECK FOR UPDATES ]</button><button id="s-uninstall">[ UNINSTALL ]</button><span id="s-status" class="dim"></span><span class="spacer"></span><button id="s-cancel">[ CANCEL ]</button><button id="s-save">[ SAVE ]</button><button id="s-restart">[ SAVE + RESTART ]</button></div></div>
 <div id="keys"><div class="k-panel"><div class="d-head"><span>&gt; KEYS</span><span class="spacer"></span><button id="keys-close">[ ESC ]</button></div><div id="keys-body"></div></div></div>
+<div id="menu"><div class="m-panel"><div class="d-head"><span>&gt; MENU</span><input id="m-find" type="text" spellcheck="false" autocomplete="off" placeholder="FIND A SCREEN OR A SETTING"><button id="menu-close">[ ESC ]</button></div><div id="menu-body"></div></div></div>
 <div id="toast"></div>
 <div id="scroll-hint">v MORE BELOW // SCROLL v</div>
 <div id="what"></div>
