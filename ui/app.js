@@ -8,7 +8,7 @@ const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
 let cfg = { refresh_ms: 500, anim_fps: 25, fps_ms: 125, temp_warn: { cpu: 70, gpu: 75 }, temp_hot: { cpu: 85, gpu: 85 } };
 let armed = null, armTimer, lastProcs = null, shownProcs = null, procHover = false, lastStats = null;
-let scrollPhase = 0, lastSample = 0, lastFrame = 0;
+let scrollPhase = 0, lastSample = 0, lastFrame = 0, sampleNo = 0;
 const hist = { fps: [], cpu: [], gpu: [], down: [], up: [], ping: [] };
 let fpsLive = 0, fpsApps = [], fpsPin = null;
 let LONG = 600, longStart = 0, longCount = 0;
@@ -369,6 +369,7 @@ function grid(ctx, w, h, step) {
 // -= Draw a line series (mode 0 main, 1 live popout, 2 saved history) =-
 function series(ctx, w, h, data, max, stroke, fill, span = HISTORY, mode = 0) {
   if (!data.length) return;
+  if (fill && cfg.graph_style && cfg.graph_style !== "line") return bars(ctx, w, h, data, max, stroke, span, mode, cfg.graph_style === "blocks");
   const dx = w / (span - 1);
   const x0 = w - (data.length - 1) * dx - (mode < 2 ? scrollPhase : 0) * dx;
   const pts = [];
@@ -411,6 +412,34 @@ function series(ctx, w, h, data, max, stroke, fill, span = HISTORY, mode = 0) {
     ctx.fillStyle = fill;
     ctx.fill();
   }
+}
+
+// -= The same data as columns, each one the highest reading of its slice =-
+function bars(ctx, w, h, data, max, stroke, span, mode, blocks) {
+  const dx = w / (span - 1), per = Math.max(1, Math.round((blocks ? 12 : 8) / dx)), bw = per * dx, cell = 7;
+  const x0 = w - (data.length - 1) * dx - (mode < 2 ? scrollPhase : 0) * dx;
+  const base = (mode < 2 ? sampleNo : 0) - data.length + 1;
+  ctx.fillStyle = stroke;
+  for (let n = 0; n < data.length;) {
+    const slot = Math.floor((base + n) / per), start = n;
+    let top = null;
+    for (; n < data.length && Math.floor((base + n) / per) === slot; n++) if (data[n] != null && (top == null || data[n] > top)) top = data[n];
+    if (top == null) continue;
+    const x = x0 + (slot * per - base) * dx, bh = (Math.min(Math.max(top, 0), max) / max) * (h - 8);
+    if (blocks) {
+      const count = Math.max(1, Math.round(bh / cell));
+      for (let k = 0; k < count; k++) {
+        ctx.globalAlpha = k === count - 1 ? 1 : 0.4;
+        ctx.fillRect(x, h - 1 - (k + 1) * cell, bw - 3, cell - 2);
+      }
+    } else {
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(x, h - 3 - bh, bw - 2, bh + 3);
+      ctx.globalAlpha = 1;
+      ctx.fillRect(x, h - 3 - bh, bw - 2, 2);
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 // -= Canvas font in the theme font =-
@@ -986,6 +1015,7 @@ function render(s) {
   box.style.gap = compact ? "4px" : "12px";
 
   lastSample = performance.now();
+  sampleNo++;
   scrollPhase = 0;
   if (!(typeof detailOpen === "function" && detailOpen())) drawGraphs(f.hz);
   renderAlerts(s);
