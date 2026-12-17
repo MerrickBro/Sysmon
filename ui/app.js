@@ -1415,7 +1415,7 @@ function fit() {
   document.documentElement.classList.toggle("scrolly", !!lay);
   if (lay) $("#screen").dataset.lay = lay; else delete $("#screen").dataset.lay;
   applyPanels();
-  for (const id of ["#screen", "#detail", "#settings", "#keys", "#away"]) {
+  for (const id of ["#screen", "#detail", "#settings", "#keys", "#menu", "#away"]) {
     const { w, h, k } = id === "#screen" ? main : over, el = $(id);
     el.style.width = `${w}px`;
     el.style.height = `${h}px`;
@@ -1583,7 +1583,7 @@ function toast(text, sub = "") {
 // -= Every key Sysmon answers to, by where it works =-
 const KEY_LIST = [
   ["ANYWHERE", [["hotkey", "MOVE SYSMON TO THE NEXT MONITOR"], ["profile_hotkey", "NEXT PROFILE"]]],
-  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["T", "ALL READINGS: LOW, AVERAGE, HIGH"], ["G", "GAMES: TIME PLAYED AND FPS"], ["K", "RANKINGS: YOUR PARTS AGAINST OTHERS"], ["H", "HEALTH: TRENDS OVER 12 WEEKS"], ["F", "FANS: SPEEDS AND CONTROL"], ["B", "WINDOWS 11: SWITCHES AND APPS"], ["M", "NEXT MONITOR"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
+  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["T", "ALL READINGS: LOW, AVERAGE, HIGH"], ["G", "GAMES: TIME PLAYED AND FPS"], ["K", "RANKINGS: YOUR PARTS AGAINST OTHERS"], ["H", "HEALTH: TRENDS OVER 12 WEEKS"], ["F", "FANS: SPEEDS AND CONTROL"], ["B", "WINDOWS 11: SWITCHES AND APPS"], ["M", "NEXT MONITOR"], ["TAB", "MENU: EVERY SCREEN, FIND A SETTING"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
   ["IN A POP-OUT", [["R", "NEXT GRAPH RANGE"], ["/", "FIND A PROGRAM"], ["I", "SPECS"], ["X", "RESET (IN ALL READINGS)"], ["C", "COPY ALL SPECS (IN SPECS)"], ["ESC", "BACK"]]],
   ["IN SETTINGS", [["/", "FIND A SETTING"], ["UP / DOWN", "SWITCH TABS"], ["ENTER", "SAVE"], ["ESC", "CLEAR THE FIND, THEN CLOSE"]]],
 ];
@@ -1605,6 +1605,83 @@ function toggleKeys(on = !keysOpen()) {
   if (typeof uiLog === "function") uiLog("event", "KEYS");
 }
 
+
+// --== MENU ==--
+
+const MENU = [
+  ["WATCH", [["T", "ALL READINGS", "LOW, AVERAGE AND HIGH OF EVERY SENSOR", "readings"], ["G", "GAMES", "TIME PLAYED AND FPS PER GAME", "games"], ["H", "HEALTH", "TRENDS OVER 12 WEEKS", "health"], ["K", "RANKINGS", "YOUR PARTS AGAINST OTHERS", "ranks"], ["", "SPECS", "EVERY PART IN THIS PC", "specs"]]],
+  ["CONTROL", [["F", "FANS", "SPEEDS AND FAN CONTROL", "fans"], ["B", "WINDOWS 11", "SWITCHES AND APPS TO REMOVE", "win11"], ["", "BYE BYE BLOAT", "END BLOAT AND KEEP IT AWAY", "bloat"], ["", "STARTUP", "WHAT STARTS WITH WINDOWS", "startup"], ["", "SERVICES", "STOP EXTRA WINDOWS SERVICES", "svc"]]],
+  ["SYSMON", [["S", "SETTINGS", "LOOK, SPEED, ALERTS, LABELS", "settings"], ["A", "ALERTS", "WHAT HAPPENED AND WHEN", "alerts"], ["V", "VERSIONS", "WHAT CHANGED, GO BACK A VERSION", "versions"], ["W", "MINI WINDOW", "SHRINK TO A THIN STRIP", "mini"], ["P", "PARSEC", "WHO IS CONNECTED", "parsec"], ["?", "KEYS", "EVERY SHORTCUT", "keys"]]],
+];
+const MENU_SIDE = { bloat: '[data-bloat-open=""]', startup: "[data-startup-open]", svc: '[data-bloat-open="svc"]' };
+let menuHits = [], menuAt = 0;
+
+// -= Is the menu open =-
+const menuOpen = () => $("#menu").classList.contains("open");
+
+// -= Screens and settings that match the find text =-
+function menuFind(q) {
+  const hits = [];
+  for (const [, rows] of MENU) for (const [, name, what, go] of rows) if (name.includes(q) || what.includes(q)) hits.push([name, `SCREEN // ${what}`, go]);
+  if (typeof SETTINGS !== "undefined") for (const [tab, rows] of SETTINGS) for (const [, label] of rows) if (label.toUpperCase().includes(q)) hits.push([label.toUpperCase(), `SETTING // ${tab}`, "set", label]);
+  return hits.slice(0, 14);
+}
+
+// -= Draw the tiles, or the matches while finding =-
+function renderMenu() {
+  const q = $("#m-find").value.trim().toUpperCase();
+  menuHits = q ? menuFind(q) : [];
+  menuAt = Math.min(menuAt, Math.max(menuHits.length - 1, 0));
+  if (!q) return setHTML($("#menu-body"), MENU.map(([title, rows]) => `<section><h4>&gt; ${title}</h4><div class="m-tiles">${rows.map(([k, name, what, go]) => `<div class="m-tile" data-go="${go}"><b>${name}<kbd>${k ? `[ ${k} ]` : ""}</kbd></b><small>${what}</small></div>`).join("")}</div></section>`).join(""));
+  setHTML($("#menu-body"), menuHits.length ? menuHits.map(([name, what], i) => `<div class="m-hit${i === menuAt ? " on" : ""}" data-hit="${i}"><span>${esc(name)}</span><small>${esc(what)}</small></div>`).join("") + `<div class="m-foot">UP / DOWN // ENTER TO OPEN</div>` : `<div class="m-foot">NOTHING FOUND</div>`);
+}
+
+// -= Show or hide the menu =-
+function toggleMenu(on = !menuOpen()) {
+  if (onPhone()) return;
+  if (!on) { $("#m-find").blur(); return shut($("#menu")); }
+  $("#m-find").value = "";
+  menuAt = 0;
+  renderMenu();
+  unshut($("#menu"));
+  $("#m-find").focus();
+  pressFlash($("#menu-btn"));
+  if (typeof uiLog === "function") uiLog("event", "MENU");
+}
+
+// -= Open what was picked in the menu =-
+async function menuGo(go, label) {
+  toggleMenu(false);
+  if (go === "settings") return openSettings();
+  if (go === "keys") return toggleKeys(true);
+  if (go === "mini") return openMini();
+  if (go === "set") {
+    await openSettings();
+    if (typeof settingsOpen === "function" && settingsOpen()) findSettings(label);
+    return;
+  }
+  if (typeof openDetail !== "function") return;
+  if (go === "specs") { openDetail("cpu"); return openSpecs(); }
+  if (!MENU_SIDE[go]) return openDetail(go);
+  openDetail("ram");
+  setTimeout(() => $(`#d-procs ${MENU_SIDE[go]}:not(.on)`)?.click(), 0);
+}
+
+// -= Keys while the menu is open =-
+function menuKey(e) {
+  if (e.key === "Escape" || e.key === "Tab") {
+    e.preventDefault();
+    if (e.key === "Escape" && $("#m-find").value) { $("#m-find").value = ""; return renderMenu(); }
+    return toggleMenu(false);
+  }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (menuHits.length) menuAt = (menuAt + (e.key === "ArrowDown" ? 1 : menuHits.length - 1)) % menuHits.length;
+    return renderMenu();
+  }
+  if (e.key === "Enter" && menuHits[menuAt]) return menuGo(menuHits[menuAt][2], menuHits[menuAt][3]);
+}
+
 // -= Shrink Sysmon down to the thin strip =-
 async function openMini() {
   if (onPhone()) return;
@@ -1616,6 +1693,7 @@ async function openMini() {
 // -= Esc closes, M moves to the next monitor =-
 async function onKey(e) {
   if (onPhone()) return;
+  if (menuOpen()) return menuKey(e);
   if (e.target.id === "d-find") {
     if (e.key === "Escape") { if (e.target.value) setFind(""); else e.target.blur(); }
     return;
@@ -1645,6 +1723,7 @@ async function onKey(e) {
     return;
   }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === "Tab") { e.preventDefault(); return toggleMenu(true); }
   const label = { s: "#set-btn", a: "#alert-btn", p: "#parsec-btn", v: "#ver", i: "#d-info" }[e.key.toLowerCase()];
   if (label) pressFlash($(label));
   if (e.key === "?") return toggleKeys(true);
@@ -1694,6 +1773,14 @@ for (const el of document.querySelectorAll(".picon")) {
 }
 $(".p-fps").addEventListener("click", onFpsPick);
 $("#keys-btn").addEventListener("click", () => toggleKeys(true));
+$("#menu-btn").addEventListener("click", () => toggleMenu(true));
+$("#m-find").addEventListener("input", () => { menuAt = 0; renderMenu(); });
+$("#menu").addEventListener("click", (e) => {
+  const tile = e.target.closest("[data-go]"), hit = e.target.closest("[data-hit]");
+  if (tile) return menuGo(tile.dataset.go);
+  if (hit) return menuGo(menuHits[hit.dataset.hit][2], menuHits[hit.dataset.hit][3]);
+  if (e.target.closest("#menu-close") || !e.target.closest(".m-panel")) toggleMenu(false);
+});
 $("#keys").addEventListener("click", (e) => { if (e.target.closest("#keys-close") || !e.target.closest(".k-panel")) toggleKeys(false); });
 for (const id of ["#set-btn", "#alert-btn", "#parsec-btn", "#ver"]) $(id).addEventListener("click", (e) => pressFlash(e.currentTarget));
 $("#update").addEventListener("click", onUpdateClick);
