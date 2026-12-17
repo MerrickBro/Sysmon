@@ -872,6 +872,26 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-grid .rk-msg { grid-column: 1 / -1; font-size: 26px; padding: 30px 0; }
 #d-grid .rk-msg small { display: block; font-size: 18px; color: var(--dim); margin-top: 10px; }
 
+/* --== WINDOWS 11 ==-- */
+#d-grid[data-layout="win11"] { grid-template-columns: 1.25fr 1fr; grid-template-rows: minmax(0, 1fr) auto; gap: 24px; }
+#d-grid .w11-col { background: var(--panel); border: 2px solid var(--frame); padding: 14px 26px 16px; overflow-y: auto; min-height: 0; }
+#d-grid .w11-h { font-size: 24px; color: var(--bright); padding-bottom: 6px; }
+#d-grid .w11-g { color: var(--bright); font-size: 18px; padding: 10px 0 5px; border-bottom: 2px solid var(--line); }
+#d-grid .w11-row { display: flex; align-items: center; gap: 16px; padding: 7px 0; border-bottom: 2px dashed var(--line); font-size: 21px; color: var(--dim); cursor: pointer; }
+#d-grid .w11-row:hover { color: var(--bright); }
+#d-grid .w11-row.on { color: var(--text); }
+#d-grid .w11-row.done { cursor: default; }
+#d-grid .w11-row .bx { flex: none; width: 16px; height: 16px; border: 2px solid var(--muted); display: inline-flex; align-items: center; justify-content: center; }
+#d-grid .w11-row.on .bx::after { content: ""; width: 8px; height: 8px; background: var(--ok); }
+#d-grid .w11-row .n { flex: 1; min-width: 0; }
+#d-grid .w11-row .n small { display: block; font-size: 15px; color: var(--dim); }
+#d-grid .w11-row .n small em { font-style: normal; color: var(--warn); }
+#d-grid .w11-row .c { font-size: 16px; color: var(--dim); }
+#d-grid .w11-row.done .c { color: var(--ok); }
+#d-grid .w11-foot { grid-column: 1 / -1; display: flex; gap: 18px; align-items: center; }
+#d-grid .w11-foot .fb { margin-left: 0; font-size: 20px; }
+#d-grid .fb:disabled { opacity: 0.4; cursor: default; }
+
 /* --== WHAT IS THIS ==-- */
 #what { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 32; width: 1100px; max-height: 900px; overflow-y: auto; display: none; flex-direction: column; gap: 8px;
   background: var(--panel); border: 2px solid var(--frame-hi); padding: 30px 44px; font-size: 20px; color: var(--text); }

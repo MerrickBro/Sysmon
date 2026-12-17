@@ -121,6 +121,7 @@ const DETAIL = {
   ranks: () => ({ title: "> RANKINGS", sensors: null, log: true, custom: renderRanks, cards: [] }),
   health: () => ({ title: "> HEALTH", sensors: null, log: true, custom: renderHealth, cards: [] }),
   fans: () => ({ title: "> FANS", sensors: null, log: true, custom: renderFans, cards: [] }),
+  win11: () => ({ title: "> WINDOWS 11", sensors: null, log: true, custom: renderWin11, cards: [] }),
   versions: () => ({ title: "> VERSIONS", sensors: null, log: true, custom: renderVersions, cards: [] }),
   parsec: (s) => ({ title: `> PARSEC${s.parsec?.up?.length ? ` :: ${s.parsec.up.map((u) => u.user.toUpperCase()).join(", ")} ON` : ""}`, sensors: null, log: true, custom: () => renderParsec(s.parsec || {}), cards: [] }),
 };
@@ -334,6 +335,62 @@ async function renderHealth() {
   }
   box.dataset.layout = "ranks";
   if (box._html !== html) { box.innerHTML = html; box._html = html; }
+}
+
+// --== WINDOWS 11 ==--
+let w11Data = null, w11At = 0, w11Poll = 0, w11Sure = false, w11Note = "";
+const w11Sw = new Set(), w11Apps = new Set();
+// -= One tick row: a switch or an app =-
+function w11Row(kind, x, on, done, right, small) {
+  return `<div class="w11-row${on ? " on" : ""}${done ? " done" : ""}" data-w11="${kind}|${x.key}"><span class="bx"></span><span class="n">${x.label}${small ? `<small>${small}</small>` : ""}</span><span class="c">${right}</span></div>`;
+}
+// -= The Windows 11 screen: switches on the left, apps to uninstall on the right =-
+async function renderWin11() {
+  const want = detailKind, box = $("#d-grid");
+  if (!w11Data || Date.now() - w11At > 30000) {
+    w11At = Date.now();
+    try { w11Data = await (await fetch("/api/win11", { cache: "no-store" })).json(); } catch {}
+    if (detailKind !== want) return;
+  }
+  const d = w11Data;
+  let html = `<div class="rk-msg dim">READING...</div>`;
+  if (d) {
+    const sw = d.switches || [], apps = d.apps || [], off = sw.filter((x) => x.off).length, groups = [...new Set(sw.map((x) => x.group))];
+    [...w11Sw].forEach((k) => { if (!sw.some((x) => x.key === k && !x.off)) w11Sw.delete(k); });
+    [...w11Apps].forEach((k) => { if (!apps.some((x) => x.key === k)) w11Apps.delete(k); });
+    const left = groups.map((g) => `<div class="w11-g">${g}</div>` + sw.filter((x) => x.group === g).map((x) => w11Row("sw", x, x.off || w11Sw.has(x.key), x.off, x.off ? "OFF" : "ON", x.what)).join("")).join("");
+    const right = apps.map((x) => w11Row("app", x, w11Apps.has(x.key), false, "", x.warn ? `<em>${x.warn}</em>` : "")).join("") || `<div class="dim">NONE OF THE LISTED APPS IS INSTALLED</div>`;
+    const n = w11Sw.size, m = w11Apps.size, mine = sw.some((x) => x.mine);
+    const go = d.busy ? "[ WORKING... ]" : w11Sure ? `[ SURE? UNINSTALL ${m} APP${m === 1 ? "" : "S"} ]` : `[ APPLY // ${n} SWITCH${n === 1 ? "" : "ES"}, ${m} APP${m === 1 ? "" : "S"} ]`;
+    html = `<div class="w11-col"><div class="w11-h">SWITCHES // ${off} OF ${sw.length} OFF</div>${left}</div><div class="w11-col"><div class="w11-h">UNINSTALL // ${apps.length} INSTALLED</div>${right}</div>`
+      + `<div class="rk-foot w11-foot"><button class="fb${n + m && !d.busy ? " on" : ""}" data-w11-go${n + m && !d.busy ? "" : " disabled"}>${go}</button>${mine && !d.busy ? `<button class="fb" data-w11-undo>[ UNDO SWITCHES ]</button>` : ""}<span>${esc(w11Note || d.last || "APPS COME BACK FROM THE MICROSOFT STORE")}</span></div>`;
+    if (d.busy && !w11Poll) w11Poll = setTimeout(() => { w11Poll = 0; w11At = 0; if (detailKind?.[0] === "win11") renderWin11(); }, 1500);
+  }
+  box.dataset.layout = "win11";
+  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+}
+// -= Clicks on the Windows 11 screen: tick, apply, undo =-
+async function win11Click(e) {
+  const row = e.target.closest("[data-w11]"), post = async (body) => {
+    let r = { ok: false, error: "NO LINK" };
+    try { r = await (await fetch("/api/win11", { method: "POST", headers: { "Content-Type": "application/json", "X-Sysmon-Token": cfg.token || "" }, body: JSON.stringify(body) })).json(); } catch {}
+    w11Note = r.ok ? "" : r.error || "FAILED";
+    w11At = 0; w11Sure = false;
+    renderWin11();
+  };
+  if (row && !row.classList.contains("done")) {
+    const [kind, key] = row.dataset.w11.split("|"), set = kind === "app" ? w11Apps : w11Sw;
+    set.has(key) ? set.delete(key) : set.add(key);
+    w11Sure = false; w11Note = "";
+    return setTimeout(renderWin11, 0);
+  }
+  if (e.target.closest("[data-w11-undo]")) return post({ act: "undo" });
+  if (e.target.closest("[data-w11-go]")) {
+    if (w11Apps.size && !w11Sure) { w11Sure = true; return setTimeout(renderWin11, 0); }
+    const body = { act: "apply", switches: [...w11Sw], apps: [...w11Apps] };
+    w11Sw.clear(); w11Apps.clear();
+    return post(body);
+  }
 }
 
 // -= Game history: totals per game, or one game's sessions =-
@@ -1725,7 +1782,7 @@ $("#detail").addEventListener("click", (e) => {
   const rg = e.target.closest("[data-range]");
   if (rg) return cycleRange(rg.dataset.range);
   if (e.target.closest("#d-procs .bl, #d-procs [data-bloat-open], #d-procs [data-startup-open]")) return onDetailProcClick(e);
-  if (e.target.closest("input, label, button, .p-login, [data-ver], [data-game], [data-games-days]")) return;
+  if (e.target.closest("input, label, button, .p-login, [data-ver], [data-game], [data-games-days], .w11-col")) return;
   return e.target.closest("#d-procs") ? onDetailProcClick(e) : closeDetail();
 });
 $("#alert-btn").addEventListener("click", () => openDetail("alerts"));
@@ -1746,6 +1803,7 @@ $("#d-grid").addEventListener("click", (e) => {
   if (detailKind?.[0] === "readings" && e.target.closest(".p-foot")) return resetTally();
   if (detailKind?.[0] === "ranks") return ranksClick(e);
   if (detailKind?.[0] === "fans") return fanClick(e);
+  if (detailKind?.[0] === "win11") return win11Click(e);
   if (detailKind?.[0] === "games") {
     const tab = e.target.closest("[data-games-days]"), row = e.target.closest("[data-game]");
     if (tab) return gamesGo(Number(tab.dataset.gamesDays));
