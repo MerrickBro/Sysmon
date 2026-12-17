@@ -1305,7 +1305,7 @@ function hoverMark(ctx, w, h, data, max, fmt, stroke, span, mode, first) {
       const clock = `${pad(at.getHours())}:${pad(at.getMinutes())}${step < 60000 ? ":" + pad(at.getSeconds()) : ""}`;
       text += ` // ${ago > 86400000 ? DAYS[at.getDay()] + " " : ""}${clock}`;
     }
-    tagBox(ctx, w, x, y, text, stroke, 20, y < 40);
+    tagBox(ctx, w, x, first && y >= 40 ? Math.min(y, h - 30) : y, text, stroke, 20, y < 40);
   }
   if (first) tagBox(ctx, w, x, h - 40, agoText(ago), stroke, 16, true);
   ctx.restore();
