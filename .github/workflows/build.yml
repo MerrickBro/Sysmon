@@ -90,6 +90,7 @@ jobs:
           python tests/v237.py
           python tests/v238.py
           python tests/v243.py
+          python tests/focus.py
           node tests/panels.js
 
       - name: Stamp version
