@@ -813,6 +813,14 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-procs .bl-btn:hover, #d-procs .bl button:hover:not(:disabled) { color: var(--bright); border-color: var(--frame-hi); }
 #d-procs .bl-btn.on { color: var(--ok); border-style: solid; border-color: var(--ok); }
 #d-procs.bloat-open > :not(.pinfo) { display: none; }
+#d-procs .dc-h { margin-top: 14px; }
+#d-procs .dc .dc-h { margin-top: 0; }
+#d-procs .dc-row { display: grid; grid-template-columns: 170px 1fr 92px 92px; gap: 12px; padding: 7px 0; border-bottom: 1px dashed var(--frame); font-size: 19px; color: var(--muted); }
+#d-procs .dc-row > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#d-procs .dc-row b { font-weight: normal; text-align: right; color: var(--text); }
+#d-procs .dc-row b.on { color: var(--bright); }
+#d-procs .dc-row span:first-child { color: var(--bright); }
+#d-procs .dc-row.dim, #d-procs .dc-row.dim span, #d-procs .dc-row.dim b { color: var(--dim); font-size: 16px; }
 #d-procs.bloat-open .pinfo { flex: 1; min-height: 0; overflow-y: auto; margin-bottom: 0; }
 #d-procs .bl { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
 #d-procs .bl-h { color: var(--text); padding-bottom: 8px; border-bottom: 2px solid var(--line); }

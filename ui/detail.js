@@ -104,7 +104,7 @@ const DETAIL = {
   disk: (s, arg) => ({
     title: `> DRIVE :: ${arg}${healthOf(s, arg)?.model ? `  ${healthOf(s, arg).model.toUpperCase()}` : ""}`,
     sensors: null,
-    procs: { ...diskHealth(healthOf(s, arg)), none: diskHealth(healthOf(s, arg)).empty, ...ioProcs(s) },
+    procs: { ...diskHealth(healthOf(s, arg), arg), none: diskHealth(healthOf(s, arg), arg).empty, ...ioProcs(s), ...driveExtra(arg) },
     cards: [
       { k: "ACTIVE TIME", key: `disk.${arg}.act`, max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "READ", key: `disk.${arg}.read`, fmt: (v) => rate(v).join(" "), c: "--ok" },
@@ -580,15 +580,19 @@ function healthOf(s, arg) {
 }
 
 // -= Health rows for the side panel =-
-function diskHealth(h) {
+function diskHealth(h, arg) {
   const tb = (v) => (v == null ? "-" : v >= 1e12 ? `${fix(v / 1e12, 1)} TB` : `${fix(v / 1e9)} GB`);
   const lvl = (v, warn, hot, up) => (v == null ? "" : up ? (v >= hot ? "hot" : v >= warn ? "warn" : "") : v <= hot ? "hot" : v <= warn ? "warn" : "");
-  if (!h) return { title: "HEALTH", info: [], empty: "NO SMART DATA FROM LHM FOR THIS DRIVE" };
+  const dc = driveCheck?.drive === arg ? driveCheck : null;
+  const top = dc ? [["STATUS", `${dc.status}${dc.life != null ? ` // ${fix(dc.life)}%` : ""}`, dc.cls],
+    ["ERRORS", dc.read_errors == null ? "-" : `${dc.read_errors} READ // ${dc.write_errors ?? 0} WRITE`, dc.read_errors || dc.write_errors ? "warn" : ""]] : [];
+  if (!h) return { title: "HEALTH", info: top, empty: "NO SMART DATA FROM LHM FOR THIS DRIVE" };
   const days = h.hours == null ? "-" : `${fix(h.hours)} H // ${fix(h.hours / 24 / 365, 1)} YR`;
   return {
     title: "HEALTH",
     info: [
-      ["LIFE LEFT", h.life == null ? "N/A (HDD)" : `${fix(h.life)}%`, lvl(h.life, 30, 10)],
+      ...top,
+      ...(dc?.life != null ? [] : [["LIFE LEFT", h.life == null ? "N/A (HDD)" : `${fix(h.life)}%`, lvl(h.life, 30, 10)]]),
       ["TEMPERATURE", h.temp == null ? "-" : `${fix(h.temp)}°C`, lvl(h.temp, 55, 65, true)],
       ["POWERED ON", days, ""],
       ["POWER CYCLES", h.starts == null ? "-" : fix(h.starts), ""],
@@ -596,6 +600,55 @@ function diskHealth(h) {
       ["DATA READ", tb(h.read), ""],
     ],
   };
+}
+
+// --== DRIVE CHECKS ==--
+
+let driveCheck = null, driveFiles = false, driveAsk = 0;
+
+// -= Ask the backend for status, speed test and files of the open drive =-
+async function loadDrive(arg, now) {
+  if (!now && Date.now() - driveAsk < 2000) return;
+  driveAsk = Date.now();
+  try {
+    const r = await (await fetch(`/api/drive?d=${encodeURIComponent(arg)}&files=${driveFiles ? 1 : 0}`, { cache: "no-store" })).json();
+    if (detailKind?.[0] === "disk" && detailKind[1] === arg) { driveCheck = r; if (now) renderDetail(); }
+  } catch {}
+}
+
+// -= Speed test and the PROGRAMS / FILES switch, under the health rows =-
+function driveExtra(arg) {
+  const dc = driveCheck?.drive === arg ? driveCheck : null, t = dc?.test || {}, last = t.last;
+  const kv = (k, v, c = "") => `<div class="kvr"><span>${k}</span><b class="${c}">${v}</b></div>`;
+  const at = last ? new Date(last.at * 1000) : null;
+  const when = at ? `${at.toDateString() === new Date().toDateString() ? "TODAY" : `${pad(at.getDate())}.${pad(at.getMonth() + 1)}`} ${pad(at.getHours())}:${pad(at.getMinutes())} // ${last.mb >= 1024 ? `${fix(last.mb / 1024)} GB` : `${last.mb} MB`} FILE` : "-";
+  const speed = `<div class="ph dc-h"><span class="n">SPEED TEST</span><button class="bl-btn${t.busy ? " on" : ""}" data-drive-test="${arg}">${t.busy ? "TESTING..." : `RUN ON ${arg}`}</button></div>`
+    + (t.error ? kv("LAST TRY", t.error, "warn") : "")
+    + kv("READ", last ? `${fix(last.read)} MB/S` : "-", last ? "ok" : "") + kv("WRITE", last ? `${fix(last.write)} MB/S` : "-", last ? "ok" : "") + kv("LAST RUN", when);
+  const who = `<div class="ph dc-h"><span class="n">WHO IS USING ${arg}</span><button class="bl-btn${driveFiles ? "" : " on"}" data-drive-files="0">PROGRAMS</button><button class="bl-btn${driveFiles ? " on" : ""}" data-drive-files="1">FILES</button></div>`;
+  if (!driveFiles) return { extra: speed + who };
+  const f = dc?.files, rows = f?.rows || [];
+  const short = (v) => (v >= 1 ? rate(v).join(" ").replace("/s", "") : "--");
+  const note = { admin: "NEEDS ADMIN // RESTART SYSMON AS ADMIN", error: "WINDOWS REFUSED THE FILE TRACE", starting: "STARTING...", stopped: "STARTING..." }[f?.status];
+  const list = note ? `<div class="dim">${note}</div>` : !rows.length ? `<div class="dim">NOTHING IS READING OR WRITING ${arg}</div>`
+    : `<div class="dc-row dim"><span>PROGRAM</span><span>FILE</span><b>READ</b><b>WRITE</b></div>` + rows.map((x) => `<div class="dc-row"><span>${esc(prog(x.name))}</span><span title="${esc(x.file)}">${esc(x.file.toUpperCase())}</span><b class="${x.read >= 1 ? "on" : ""}">${short(x.read)}</b><b class="${x.write >= 1 ? "on" : ""}">${short(x.write)}</b></div>`).join("");
+  return { takeover: `<div class="dc">${who}${list}</div>` };
+}
+
+// -= Buttons in the drive side panel =-
+async function driveClick(el) {
+  const arg = detailKind?.[1];
+  if (!arg) return;
+  if ("driveFiles" in el.dataset) {
+    driveFiles = el.dataset.driveFiles === "1";
+    renderDetail();
+    return loadDrive(arg, true);
+  }
+  if ("driveTest" in el.dataset && !driveCheck?.test?.busy) {
+    const r = await sysPost("/api/drive", { drive: arg });
+    if (r && !r.ok) toast(r.error || "TEST FAILED");
+    loadDrive(arg, true);
+  }
 }
 
 // -= Used space card =-
@@ -703,6 +756,8 @@ function closeDetail() {
   graphHover = null;
   bloatOpen = false;
   startupOpen = false;
+  driveFiles = false;
+  driveCheck = null;
   closeWhat();
   onlyProg = null;
   closeProcMenu();
@@ -1144,6 +1199,7 @@ async function renderDetail() {
   const want = detailKind;
   renderSpecButton(kind);
   renderOnlyPick(kind);
+  if (kind === "disk") loadDrive(arg);
   await Promise.all([loadHistory(), specsUp ? loadSpecs() : null]);
   if (detailKind !== want) return;
   renderSpecsPop();
@@ -1356,8 +1412,8 @@ function renderDetailProcs(p) {
     box.innerHTML = `<div class="ph"></div><label class="find"><span>&gt;</span><input id="d-find" type="text" spellcheck="false" autocomplete="off" placeholder="FILTER // CLICK HERE OR PRESS /"></label><div class="rows"></div><div class="kinds">${KINDS.map(([k, t]) => `<span><span class="kd kd-${k}"></span>${t}</span>`).join("")}</div><div class="hint"></div><div class="pinfo"></div>`;
     box._html = "list";
   }
-  const open = (bloatOpen || startupOpen) && !!p.bloat, btn = p.bloat ? `<button class="bl-btn${startupOpen ? " on" : ""}" data-startup-open>STARTUP</button><button class="bl-btn${bloatOpen ? " on" : ""}" data-bloat-open>BYE BYE BLOAT</button>` : "";
-  const side = p.info ? `<div class="ph"><span class="n">${p.title || ""}</span>${btn}</div>` + (open ? (startupOpen ? startupHtml() : bloatHtml(p.bloat)) : p.info.map(([k, v, c]) => `<div class="kvr"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("") || `<div class="dim">${p.none || ""}</div>`) : "";
+  const open = ((bloatOpen || startupOpen) && !!p.bloat) || !!p.takeover, btn = p.bloat ? `<button class="bl-btn${startupOpen ? " on" : ""}" data-startup-open>STARTUP</button><button class="bl-btn${bloatOpen ? " on" : ""}" data-bloat-open>BYE BYE BLOAT</button>` : "";
+  const side = p.takeover || (p.info ? `<div class="ph"><span class="n">${p.title || ""}</span>${btn}</div>` + (open ? (startupOpen ? startupHtml() : bloatHtml(p.bloat)) : (p.info.map(([k, v, c]) => `<div class="kvr"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("") || `<div class="dim">${p.none || ""}</div>`) + (p.extra || "")) : "");
   box.classList.toggle("bloat-open", open);
   const sideEl = box.lastElementChild;
   if (sideEl._html !== side) { sideEl.innerHTML = side; sideEl._html = side; sideEl.classList.toggle("small", !!p.small); }
@@ -1443,6 +1499,8 @@ function paintMap(ctx, cv) {
 async function onDetailProcClick(e) {
   const st = e.target.closest("[data-startup-open], [data-startup-toggle], .st [data-what], [data-startup-close]");
   if (st) { e.stopPropagation(); return onStartupClick(st); }
+  const dv = e.target.closest("[data-drive-test], [data-drive-files]");
+  if (dv || e.target.closest(".dc")) { e.stopPropagation(); return dv && driveClick(dv); }
   const bl = e.target.closest("[data-bloat-open], [data-bloat-pick], [data-bloat-keep], [data-bloat-go], [data-bloat-close], [data-bloat-back], [data-what]");
   if (bl || e.target.closest(".bl")) { e.stopPropagation(); return bl && onBloatClick(bl); }
   const row = e.target.closest("[data-kill]");
@@ -1782,7 +1840,7 @@ $("#detail").addEventListener("click", (e) => {
   if (e.target.closest("#d-info")) return openSpecs();
   const rg = e.target.closest("[data-range]");
   if (rg) return cycleRange(rg.dataset.range);
-  if (e.target.closest("#d-procs .bl, #d-procs [data-bloat-open], #d-procs [data-startup-open]")) return onDetailProcClick(e);
+  if (e.target.closest("#d-procs .bl, #d-procs .dc, #d-procs [data-bloat-open], #d-procs [data-startup-open], #d-procs [data-drive-test], #d-procs [data-drive-files]")) return onDetailProcClick(e);
   if (e.target.closest("input, label, button, .p-login, [data-ver], [data-game], [data-games-days], .w11-col")) return;
   return e.target.closest("#d-procs") ? onDetailProcClick(e) : closeDetail();
 });

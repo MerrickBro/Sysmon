@@ -39,6 +39,7 @@ from parts import bench
 from parts import health
 from parts import win11
 from parts import focus
+from parts import drives
 from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
@@ -2301,6 +2302,36 @@ def win11_post(data):
     return {"ok": False, "error": "UNKNOWN"}
 
 
+# --== DRIVE CHECKS ==--
+
+DRIVE_HEALTH, SPEED, FILES = drives.Health(), drives.SpeedTest(), drives.FileWatch()
+
+
+# -= Status, speed test and busiest files for one drive's pop-out =-
+def drive_view(letter, files=False):
+    demo, letter = bool(STATE.get("demo")), letter.upper()[:2]
+    DRIVE_HEALTH.refresh(demo)
+    disk = next((d for d in (STATE.get("stats") or {}).get("disks") or [] if d.get("mount", "")[:2].upper() == letter), None)
+    lhm = (disk or {}).get("health") or {}
+    win = DRIVE_HEALTH.get(0 if demo and letter == "C:" else 1 if demo else drive_number(letter), demo)
+    status, cls, life = drives.verdict(win, lhm.get("life"))
+    out = {"drive": letter, "status": status, "cls": cls, "life": life, "read_errors": (win or {}).get("re"), "write_errors": (win or {}).get("we"),
+           "windows": (win or {}).get("h"), "test": SPEED.view(letter, demo)}
+    if files:
+        if demo:
+            out["files"] = {"status": "on", "rows": drives.demo_files(letter)}
+        else:
+            FILES.want(is_admin())
+            procs = STATE.get("procs")
+            out["files"] = {"status": FILES.status, "rows": FILES.read(letter, procs.pid_names() if procs else {}) if FILES.status == "on" else []}
+    return out
+
+
+# -= Start a speed test =-
+def drive_post(data):
+    return SPEED.start(str(data.get("drive", "")), demo=bool(STATE.get("demo")))
+
+
 # -= The rankings screen, or off =-
 def ranks_view():
     if not CFG.get("rankings"):
@@ -2455,6 +2486,15 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/api/drive?") or self.path == "/api/drive":
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            body = json.dumps(drive_view((q.get("d") or ["C:"])[0], (q.get("files") or ["0"])[0] == "1")).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.startswith(("/api/ranks", "/api/health", "/api/win11")):
             body = json.dumps(win11.view(demo=bool(STATE.get("demo"))) if self.path.startswith("/api/win11") else health_view() if self.path.startswith("/api/health") else ranks_view()).encode()
             self.send_response(200)
@@ -2548,7 +2588,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=shutdown, daemon=True).start()
             return
-        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/sleep", "/api/phone", "/api/what", "/api/ranks", "/api/look", "/api/win11")):
+        if not self.path.startswith(("/api/kill", "/api/settings", "/api/restart", "/api/fps-pin", "/api/parsec", "/api/log", "/api/profile", "/api/pawnio", "/api/update", "/api/elevate", "/api/uninstall", "/api/versions", "/api/range", "/api/bloat", "/api/mode", "/api/startup", "/api/export", "/api/import-settings", "/api/readings", "/api/fans", "/api/alert-test", "/api/pick-program", "/api/mini", "/api/sleep", "/api/phone", "/api/what", "/api/ranks", "/api/look", "/api/win11", "/api/drive")):
             self.send_error(404)
             return
         if self.headers.get("X-Sysmon-Token") != TOKEN:
@@ -2579,6 +2619,8 @@ class Handler(SimpleHTTPRequestHandler):
                     result = what_post(data)
                 elif self.path.startswith("/api/ranks"):
                     result = ranks_post(data)
+                elif self.path.startswith("/api/drive"):
+                    result = drive_post(data)
                 elif self.path.startswith("/api/win11"):
                     result = win11_post(data)
                 elif self.path.startswith("/api/look"):
@@ -3647,6 +3689,8 @@ def is_video_reader(proc):
 # -= Kill our own nvidia-smi and PresentMon so they never outlive Sysmon =-
 def kill_helpers():
     FANS.release(CFG, "SYSMON IS CLOSING", demo=bool(STATE.get("demo")))
+    if FILES.status in ("starting", "on"):
+        FILES.stop()
     if STATE.get("lhm"):
         STATE["lhm"].stop()
     try:
