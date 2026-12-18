@@ -22,6 +22,12 @@ function stageBox(el) {
   return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k };
 }
 
+// -= Longest gap between drawn frames that still counts as drawing =-
+const fxStale = () => Math.max(500, 2500 / (cfg.anim_fps || 1));
+
+// -= True while the main screen is being drawn =-
+const fxLive = (now) => fx.last > 0 && now - fx.last < fxStale();
+
 // -= Spark a corner when a load climbs over 50 points within 2 s =-
 function watchJump(key, el, v, now) {
   if (v == null || !el) return;
@@ -32,6 +38,7 @@ function watchJump(key, el, v, now) {
   if (v - low > 50 && now - j.at > 4000) {
     j.at = now;
     j.hist = [[now, v]];
+    if (!fxLive(now)) return;
     burst(stageBox(el));
     if (typeof uiLog === "function") uiLog("event", `SPARK ${key} ${Math.round(low)} -> ${Math.round(v)}`);
   }
@@ -89,6 +96,7 @@ function spawn(dt) {
 // -= Bright burst out of a box's top left corner =-
 function burst(b) {
   const x = b.x + 2, y = b.y + 2;
+  if (fx.parts.length >= FX_MAX) return;
   fx.parts.push({ x, y, vx: 0, vy: 0, size: 40, grow: 160, life: 0, max: 0.45, color: "#ffffff", alpha: 1, wob: 0, flash: true });
   for (let i = 0; i < 64 && fx.parts.length < FX_MAX + 60; i++) {
     const a = Math.PI * (-0.6 + Math.random() * 1.1), sp = 150 + Math.random() * 320;
@@ -128,6 +136,7 @@ function drawSmoke(t) {
     fx.ctx = fx.cv.getContext("2d");
   }
   const dt = Math.min(0.1, fx.last ? (t - fx.last) / 1000 : 0);
+  if (fx.last && t - fx.last > fxStale()) fx.parts.length = 0;
   fx.last = t;
   if (!fx.emit.length && !fx.parts.length) {
     if (fx.drawn) fx.ctx.clearRect(0, 0, fx.cv.width, fx.cv.height);

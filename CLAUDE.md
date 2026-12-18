@@ -53,6 +53,7 @@ A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in
 - A new key goes in `onKey` (`app.js`) and in `KEY_LIST` beside it, which fills the `?` key list.
 - A new screen also gets a tile in `MENU` (`app.js`), the screen behind the MENU button and Tab. Its find box lists the tiles and every row of `SETTINGS`; `menuGo` opens the pick (`MENU_SIDE` clicks a side-panel button of the RAM pop-out).
 - Windows notifications (`alert_toast` in `monitor.py`) go out through the pystray tray icon, so they need `tray` on. Pop-out graph hover is `graphHover` and `hoverMark` in `detail.js`.
+- Sparks fire only while the main screen is being drawn (`fxLive` in `fx.js`); particles left from before a gap are dropped.
 - `frame(t)` runs at `anim_fps`. With the pop-out open it draws only the pop-out and hologram; while away only the away hologram and warp; otherwise graphs, packets, LEDs, smoke, liquid, warp, snow and tilt. Keep it free of allocation and DOM writes unless a value changed (`setText`/`setHTML`).
 
 ## Gotchas
@@ -64,7 +65,7 @@ A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in
 
 ## Known issues (Dec 2026 review)
 
-- No motion (`anim_fps` 0): liquid RAM, warp stars, smoke, packet dots and LEDs freeze on screen instead of clearing; fan spin and breathing borders keep animating; sparks queue up and fire together later (`fx.js` `updateJumps`/`burst`).
+- No motion (`anim_fps` 0): liquid RAM, warp stars, smoke, packet dots and LEDs freeze on screen instead of clearing; fan spin and breathing borders keep animating.
 - Fixed colors the theme test misses: `app.js` (blue `--warn` in graphs), `fx.js` top, `detail.js` `MAP_COLORS`.
 - Breathing glow position is measured only when its level changes, so it is off after a resize or a `fill_window` change.
 - Parsec user and host names go into `innerHTML` unescaped (`app.js`, `detail.js`); use `esc()`.
