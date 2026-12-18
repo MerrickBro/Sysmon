@@ -38,6 +38,7 @@ from parts import ranks
 from parts import bench
 from parts import health
 from parts import win11
+from parts import focus
 from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
@@ -3595,6 +3596,7 @@ def open_window(cfg, url):
         if IS_WIN:
             threading.Thread(target=overlay_loop, daemon=True).start()
             threading.Thread(target=SLEEP.loop, daemon=True).start()
+            threading.Thread(target=focus.FocusWatch(log).loop, daemon=True).start()
         if IS_WIN and cfg.get("tray", True):
             threading.Thread(target=tray_loop, args=(api,), daemon=True).start()
             threading.Thread(target=TRAY_TEMPS.loop, daemon=True).start()
