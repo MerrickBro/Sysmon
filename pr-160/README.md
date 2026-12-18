@@ -1,0 +1,45 @@
+# BEFORE v2.42.0 vs AFTER claude/project-thread-fta6vu
+
+| view | pixels changed | |
+|---|---|---|
+| alerts | 3.1% |  |
+| away | 6.2% |  |
+| bloat | 14.5% |  |
+| boot-tube | 12.1% |  |
+| boot | 5.0% |  |
+| crt | 12.3% |  |
+| filter | 7.4% |  |
+| graph-hover | 9.3% |  |
+| keys | 7.9% |  |
+| main | 12.5% |  |
+| mini | 9.6% |  |
+| overlay-all | 0.1% |  |
+| overlay | 0.0% |  |
+| phone | 100.0% |  |
+| pop-cpu | 8.8% |  |
+| pop-disk | 9.3% |  |
+| pop-gpu | 6.6% |  |
+| pop-net | 8.4% |  |
+| pop-ram | 11.9% |  |
+| proc-menu | 9.2% |  |
+| row-hover | 10.6% |  |
+| settings-alerts | 8.4% |  |
+| settings-find | 7.5% |  |
+| settings-overlay | 9.5% |  |
+| settings-phone | 9.0% |  |
+| settings-reset | 8.4% |  |
+| settings | 12.8% |  |
+| small-scrolled | 10.0% |  |
+| small | 10.3% |  |
+| snow-fall | 13.2% |  |
+| snow-hover | 11.1% |  |
+| snow-tilt | 13.7% |  |
+| snow | 12.1% |  |
+| specs-copy | 8.0% |  |
+| specs-cpu | 6.3% |  |
+| specs-disk-d | 5.9% |  |
+| specs-gpu | 6.3% |  |
+| specs-net | 7.3% |  |
+| specs-ram | 5.3% |  |
+| startup | 12.8% |  |
+| tilt | 13.5% |  |
