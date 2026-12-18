@@ -102,7 +102,7 @@ def report(a, b, own, pages, secs):
 
 
 class FocusWatch:
-    WAIT, GAP, STEP = 3.0, 60, 0.3
+    WAIT, GAP, STEP = 8.0, 60, 0.3
 
     def __init__(self, log, front=front_pid, own=own_pids, take=sample, pages=None, sleep=time.sleep, clock=time.time):
         self.log, self.front, self.own, self.take, self.sleep, self.clock = log, front, own, take, sleep, clock

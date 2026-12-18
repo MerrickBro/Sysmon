@@ -24,7 +24,7 @@ lines, now, front, slept = [], [1000.0], [50], []
 watch = focus.FocusWatch(lines.append, front=lambda: front[0], own=lambda: {1, 2}, take=lambda: b, sleep=slept.append, clock=lambda: now[0])
 assert watch.tick() is None and not lines, "already in front at start counts as a click"
 front[0] = 2
-assert watch.tick() and len(lines) == 1 and slept == [3.0], lines
+assert watch.tick() and len(lines) == 1 and slept == [8.0], lines
 assert watch.tick() is None, "measured again while still in front"
 front[0] = 50
 watch.tick()
