@@ -483,6 +483,7 @@ with sync_playwright() as pw:
     page.goto(f"{URL}?theme=blue")
     page.evaluate("cfg.snow = true; cfg.snow_when = 'always'; window._keepSnow = setInterval(() => { cfg.snow = true; cfg.snow_when = 'always'; }, 100)")
     page.wait_for_function("/ALL SYSTEMS|READY/.test(document.querySelector('#boot-text').textContent)", timeout=20000, polling=50)
+    page.wait_for_function("snow.cv && !snow.cv.hidden && snow.piles.length", timeout=5000, polling=50)
     lines = page.evaluate("""(() => {
       if (!snow.cv || snow.cv.hidden) return -1;
       const c = snow.ctx, w = snow.cv.width;
