@@ -43,7 +43,7 @@ class Games:
                 break
         return {"name": o["name"], "title": o.get("title"), "start": round(o["start"]), "end": round(o["seen"]), "secs": round(o["secs"]),
                 "fps_secs": round(o["fps_secs"]), "avg": round(o["fps_sum"] / o["fps_secs"], 1) if o["fps_secs"] else None,
-                "low1": low, "under30": round(o["under30"]), "gpu": o["gpu"]}
+                "low1": low, "throttleSecs": round(o.get("throttleSecs", 0)), "under30": round(o["under30"]), "gpu": o["gpu"]}
 
     # -= Feed one snapshot: every running game gains the time since the last one =-
     def tick(self, snap, now=None):
@@ -66,6 +66,8 @@ class Games:
                 o["title"] = str(titles.get(name) or o.get("title") or "")[:60] or None
                 f = fps.get(name) or 0
                 if f >= 1 and dt:
+                    if any((snap.get(k) or {}).get("throttle") for k in ("cpu", "gpu")):
+                        o["throttleSecs"] = o.get("throttleSecs", 0) + dt
                     o["fps_secs"] += dt
                     o["fps_sum"] += f * dt
                     o["under30"] += dt if f < 30 else 0

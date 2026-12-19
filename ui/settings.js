@@ -55,6 +55,9 @@ const SETTINGS = [
     ["panels", "PANELS ON THE MAIN SCREEN", "ticks"],
   ]],
   ["SPEED", [
+    ["net_every", "NETWORK EVERY N SCANS", "num", 1, 20, 1],
+    ["storage_every", "DRIVES EVERY N SCANS", "num", 1, 20, 1],
+    ["gpu_every", "GPU APPS EVERY N SCANS (1 = AUTO)", "num", 1, 20, 1],
     ["refresh_ms", "READINGS EVERY (MS)", "num", 250, 5000, 250],
     ["anim_fps", "ANIMATION FPS (0 = OFF)", "num", 0, 60, 5],
     ["fps_ms", "FPS COUNTER EVERY (MS)", "num", 50, 2000, 25],

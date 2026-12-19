@@ -185,6 +185,7 @@ function sweepGauges(delay = 0) {
 const gauges = new Set();
 function animGauges() {
   for (const panel of gauges) {
+    if (panel.classList.contains("panel-off")) continue;
     const diff = panel._gTarget - panel._gCur;
     if (panel._sweepAt) {
       const e = performance.now() - panel._sweepAt;
@@ -480,6 +481,12 @@ function peakLabel(ctx, w, h, data, max, fmt, stroke, span = HISTORY, px = 16) {
 
 // -= Redraw all graphs =-
 function drawGraphs(hz) {
+  if (!$(".p-fps").classList.contains("panel-off")) drawFpsHistory(hz);
+  drawLoadHistory();
+  if (!$(".p-net").classList.contains("panel-off")) drawNetHistory();
+}
+
+function drawFpsHistory(hz) {
   const fcv = $("#fps-graph"), fctx = fitCanvas(fcv);
   const fmax = Math.max(60, hz || 0, ...hist.fps.map((v) => v || 0)) * 1.1;
   setText($("#fps-max"), Math.round(fmax));
@@ -496,7 +503,11 @@ function drawGraphs(hz) {
   peakLabel(fctx, fcv.width, fcv.height, hist.fps, fmax, (v) => `${fix(v)} FPS`, color("--ok"));
   sweep(fctx, fcv.width, fcv.height, performance.now(), 5000);
 
+}
+
+function drawLoadHistory() {
   for (const id of ["cpu", "gpu"]) {
+    if ($("#" + id).classList.contains("panel-off")) continue;
     const cv = $(`#${id} .spark canvas`), ctx = fitCanvas(cv);
     ctx.clearRect(0, 0, cv.width, cv.height);
     grid(ctx, cv.width, cv.height, 16);
@@ -507,6 +518,9 @@ function drawGraphs(hz) {
     setText($(`#${id} .pk`), `PEAK ${fix(pk)}%`);
   }
 
+}
+
+function drawNetHistory() {
   const ncv = $("#net-graph"), nctx = fitCanvas(ncv);
   const pmax = Math.max(50, ...hist.ping.map((v) => v || 0)) * 1.2;
   const nmax = Math.max(131072, ...hist.down, ...hist.up) * 1.1;
@@ -1071,8 +1085,8 @@ async function onFpsPick(e) {
 // --== LOOP ==--
 
 // -= Readings pushed over one socket; a request per reading makes WebView2 keep a copy of each =-
-let live = null, liveAt = 0;
-const liveOn = () => live?.readyState === 1 && performance.now() - liveAt < 5000;
+let live = null, liveAt = 0, fpsAt = 0, sampleAt = 0, sampleTick = 0;
+const liveOn = () => live?.readyState === 1 && liveAt && performance.now() - liveAt < Math.max(5000, cfg.refresh_ms * 2.5);
 function openLive() {
   try {
     live = new WebSocket(`ws://${location.host}/api/live`);
@@ -1081,11 +1095,10 @@ function openLive() {
   }
   live.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    liveAt = performance.now();
-    if (m.stats) gotStats(m.stats);
-    if (m.fps) gotFps(m.fps);
+    if (m.stats) { liveAt = performance.now(); gotStats(m.stats); }
+    if (m.fps) { fpsAt = performance.now(); gotFps(m.fps); }
   };
-  live.onclose = () => setTimeout(openLive, 3000);
+  live.onclose = () => { liveAt = fpsAt = 0; setTimeout(openLive, 3000); };
 }
 
 // -= One fast FPS reading =-
@@ -1097,14 +1110,20 @@ function gotFps(f) {
 
 // -= One full reading =-
 function gotStats(s) {
-  if (s.ok) render(s);
+  if (s.sampleAt && s.sampleAt === sampleAt) return;
+  sampleAt = s.sampleAt;
+  sampleTick = performance.now();
+  if (s.ok) {
+    if (s.layoutProfile !== lastStats?.layoutProfile) applyPanels(s.layoutProfile);
+    render(s);
+  }
   else $("#link").textContent = "[ COLLECTOR ERROR ]";
 }
 
 // -= Fast FPS poll, only while the socket is down =-
 async function pollFps() {
   try {
-    if (!liveOn() && !document.hidden && cfg.fps_ms < cfg.refresh_ms) gotFps(await (await fetch("/api/fps", { cache: "no-store" })).json());
+    if ((!live || live.readyState !== 1 || !fpsAt || performance.now() - fpsAt > Math.max(2000, cfg.fps_ms * 3)) && !document.hidden && cfg.fps_ms < cfg.refresh_ms) gotFps(await (await fetch("/api/fps", { cache: "no-store" })).json());
   } catch {}
   setTimeout(pollFps, Math.max(50, cfg.fps_ms));
 }
@@ -1389,10 +1408,10 @@ function panelGrid(shown) {
 }
 
 // -= Hide the panels the user turned off; the small-screen and phone layouts always show all =-
-function applyPanels() {
+function applyPanels(profile = lastStats?.layoutProfile) {
   const screen = $("#screen"), midEl = $(".mid"), free = !screen.dataset.lay;
   const all = Object.keys(PANELS), want = Array.isArray(cfg.panels) && cfg.panels.some((k) => PANELS[k]) ? cfg.panels : all;
-  const g = panelGrid(free ? want : all), key = `${free}|${g.on.join()}`;
+  const g = panelGrid(free ? want : all), key = `${free}|${g.on.join()}|${profile}|${JSON.stringify(cfg.panel_layouts)}`;
   if (applyPanels.key === key) return;
   applyPanels.key = key;
   for (const k of all) $(PANELS[k][1]).classList.toggle("panel-off", !g.on.includes(k));
@@ -1401,6 +1420,7 @@ function applyPanels() {
   screen.style.gridTemplateRows = free && !whole ? g.rows : "";
   midEl.style.gridTemplateColumns = free && !whole ? g.mid : "";
   midEl.classList.toggle("panel-off", free && !g.on.some((k) => PANELS[k][2] === 1));
+  window.applyPanelLayout?.(free && cfg.panel_layouts?.[profile], g.on);
   sizeEpoch++;
   requestAnimationFrame(() => { redrawNow(); placeGlows(); });
 }
@@ -1583,7 +1603,7 @@ function toast(text, sub = "") {
 // -= Every key Sysmon answers to, by where it works =-
 const KEY_LIST = [
   ["ANYWHERE", [["hotkey", "MOVE SYSMON TO THE NEXT MONITOR"], ["profile_hotkey", "NEXT PROFILE"]]],
-  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["T", "ALL READINGS: LOW, AVERAGE, HIGH"], ["G", "GAMES: TIME PLAYED AND FPS"], ["K", "RANKINGS: YOUR PARTS AGAINST OTHERS"], ["H", "HEALTH: TRENDS OVER 12 WEEKS"], ["F", "FANS: SPEEDS AND CONTROL"], ["B", "WINDOWS 11: SWITCHES AND APPS"], ["M", "NEXT MONITOR"], ["TAB", "MENU: EVERY SCREEN, FIND A SETTING"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
+  ["MAIN SCREEN", [["S", "SETTINGS"], ["A", "ALERTS"], ["P", "PARSEC"], ["V", "VERSIONS"], ["T", "ALL READINGS: LOW, AVERAGE, HIGH"], ["G", "GAMES: TIME PLAYED AND FPS"], ["J", "INCIDENT RECORDER AND LAYOUT"], ["K", "RANKINGS: YOUR PARTS AGAINST OTHERS"], ["H", "HEALTH: TRENDS OVER 12 WEEKS"], ["F", "FANS: SPEEDS AND CONTROL"], ["B", "WINDOWS 11: SWITCHES AND APPS"], ["M", "NEXT MONITOR"], ["TAB", "MENU: EVERY SCREEN, FIND A SETTING"], ["W", "MINI WINDOW"], ["I", "WHICH DISPLAY THIS IS"], ["?", "THIS LIST"], ["ESC", "CLOSE SYSMON"]]],
   ["IN A POP-OUT", [["R", "NEXT GRAPH RANGE"], ["/", "FIND A PROGRAM"], ["I", "SPECS"], ["X", "RESET (IN ALL READINGS)"], ["C", "COPY ALL SPECS (IN SPECS)"], ["ESC", "BACK"]]],
   ["IN SETTINGS", [["/", "FIND A SETTING"], ["UP / DOWN", "SWITCH TABS"], ["ENTER", "SAVE"], ["ESC", "CLEAR THE FIND, THEN CLOSE"]]],
 ];
@@ -1609,7 +1629,7 @@ function toggleKeys(on = !keysOpen()) {
 // --== MENU ==--
 
 const MENU = [
-  ["WATCH", [["T", "ALL READINGS", "LOW, AVERAGE AND HIGH OF EVERY SENSOR", "readings"], ["G", "GAMES", "TIME PLAYED AND FPS PER GAME", "games"], ["H", "HEALTH", "TRENDS OVER 12 WEEKS", "health"], ["K", "RANKINGS", "YOUR PARTS AGAINST OTHERS", "ranks"], ["", "SPECS", "EVERY PART IN THIS PC", "specs"]]],
+  ["WATCH", [["J", "RECORDER", "INCIDENTS, HISTORY, PERFORMANCE AND LAYOUT", "recorder"], ["T", "ALL READINGS", "LOW, AVERAGE AND HIGH OF EVERY SENSOR", "readings"], ["G", "GAMES", "TIME PLAYED AND FPS PER GAME", "games"], ["H", "HEALTH", "TRENDS OVER 12 WEEKS", "health"], ["K", "RANKINGS", "YOUR PARTS AGAINST OTHERS", "ranks"], ["", "SPECS", "EVERY PART IN THIS PC", "specs"]]],
   ["CONTROL", [["F", "FANS", "SPEEDS AND FAN CONTROL", "fans"], ["B", "WINDOWS 11", "SWITCHES AND APPS TO REMOVE", "win11"], ["", "BYE BYE BLOAT", "END BLOAT AND KEEP IT AWAY", "bloat"], ["", "STARTUP", "WHAT STARTS WITH WINDOWS", "startup"], ["", "SERVICES", "STOP EXTRA WINDOWS SERVICES", "svc"]]],
   ["SYSMON", [["S", "SETTINGS", "LOOK, SPEED, ALERTS, LABELS", "settings"], ["A", "ALERTS", "WHAT HAPPENED AND WHEN", "alerts"], ["V", "VERSIONS", "WHAT CHANGED, GO BACK A VERSION", "versions"], ["W", "MINI WINDOW", "SHRINK TO A THIN STRIP", "mini"], ["P", "PARSEC", "WHO IS CONNECTED", "parsec"], ["?", "KEYS", "EVERY SHORTCUT", "keys"]]],
 ];
@@ -1652,6 +1672,7 @@ function toggleMenu(on = !menuOpen()) {
 // -= Open what was picked in the menu =-
 async function menuGo(go, label) {
   toggleMenu(false);
+  if (go === "recorder") return openRecorder();
   if (go === "settings") return openSettings();
   if (go === "keys") return toggleKeys(true);
   if (go === "mini") return openMini();
@@ -1692,7 +1713,7 @@ async function openMini() {
 
 // -= Esc closes, M moves to the next monitor =-
 async function onKey(e) {
-  if (onPhone()) return;
+  if (onPhone() || document.querySelector("#recorder[open]")) return;
   if (menuOpen()) return menuKey(e);
   if (e.target.id === "d-find") {
     if (e.key === "Escape") { if (e.target.value) setFind(""); else e.target.blur(); }
@@ -1737,6 +1758,7 @@ async function onKey(e) {
   if (e.key === "p" || e.key === "P") return openDetail("parsec");
   if (e.key === "v" || e.key === "V") return openDetail("versions");
   if (e.key === "t" || e.key === "T") return openDetail("readings");
+  if (e.key.toLowerCase() === "j" && !detailOpen()) return openRecorder();
   if (e.key === "g" || e.key === "G") return openDetail("games");
   if (e.key === "k" || e.key === "K") return openDetail("ranks");
   if (e.key === "h" || e.key === "H") return openDetail("health");

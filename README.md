@@ -14,9 +14,18 @@ Click a panel for its detail view:
 | ![Drive detail](previews/drive.png) | ![Alert log](previews/alerts.png) |
 | ![Settings profiles](previews/profiles.png) | |
 
+## --== Recorder (J) ==--
+
+Press **J** on the desktop dashboard or choose **Recorder** in the Tab menu.
+
+- **Incidents** keeps the latest 20 clips in memory. Each covers up to 15 seconds before and 15 seconds after a frame of at least 70 ms, throttling starting, or a drop of at least half from 45 FPS or higher in the same app. Overlapping triggers share a clip. Frame spikes need Frame Time on. Select a clip, drag on a graph, or play the samples. The red line marks the trigger. Export JSON writes the current clip to Downloads, including program names. Closing Sysmon clears the in-memory clips.
+- **History** plays back averaged samples from 10 minutes through 7 days. Throttle percentages show the share of samples flagged in each interval. Old history has gaps for new metrics. **G** also shows seconds with system throttling while a game was presenting frames.
+- **Performance** shows the last 120 collector timings, frame-time percentiles for the followed app, sensor availability and sustained memory growth. A busy CPU thread or GPU is a hint, not proof of a bottleneck. The rough power estimate adds 40 W to CPU and GPU sensor readings for other components. It excludes PSU losses and may double count integrated graphics. Windows process allocations span adapters and may count memory more than once. GPU usage comes from the selected card.
+- **Layout** saves panel order and relative widths per performance preset, with a separate custom slot. Drag within rows or use arrows. Widths share spare space after minimums. Scrolling and phone layouts keep their automatic sizing. Use Restore Default to clear the current preset.
+
 ## --== How it works ==--
 
-- `monitor.py` collects stats once a second and serves the page in `ui/` on `http://127.0.0.1:8790`.
+- `monitor.py` collects stats every 500 ms by default and serves the page in `ui/` on `http://127.0.0.1:8790`.
 - The readers live in `parts/`: `core` (settings, paths, version), `hardware` (LibreHardwareMonitor, disk and GPU counters), `network`, `programs` (process table, names, per-program CPU, IO and RAM), `fps` and `apps` (OBS, Parsec). `monitor.py` keeps the collector, history, settings, server and window.
 - CPU load, RAM, network and drives come from `psutil` and always work.
 - Temperatures, clocks, fans, power and GPU stats come from **LibreHardwareMonitor**'s built-in web server (bundled in the release zip).
@@ -200,6 +209,8 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `cores_card` | A CORES card at the bottom of the CPU pop-out: load per thread, and temperature per core on CPUs that report one (Intel does; most Ryzen chips report a single temperature) (default on). |
 | `game_history` | Keeps a record of every game session on this PC only (`games.json` in the data folder): time played, average FPS, 1% low, time under 30 FPS and GPU peak. Press `G` for the GAMES screen, with 7 day, 30 day and 1 year totals; click a game for its sessions (default on). |
 | `batteries` | Shows the laptop battery and Bluetooth devices that report a battery level, in the NET pop-out and as a title bar tag when one is at 30% or less. Bluetooth levels are read every 5 minutes (default on). `alerts.battery_low` raises BATTERY LOW at that % (default 15, `0` = off). |
+| `net_every`, `storage_every`, `gpu_every` | Settings > Speed. Sample network traffic, drives and GPU processes every 1–20 scans. At 1, GPU processes use the regular 3-second cache. Hidden panels may update less often. |
+| `panel_layouts` | Desktop panel order and width weights by preset. Edit in J > Layout. |
 | `panels` | Which panels the main screen shows: `clock`, `fps`, `procs`, `cpu`, `gpu`, `ram`, `net`, `storage`. The ones left grow to fill their row, and an empty row gives its space to the others. Settings > LAYOUT has a small map to click and four presets. The small-screen and phone layouts always show every panel. |
 | `alert_fan` | Raises a FAN STOPPED alert when a fan that was spinning reads 0 RPM for 20 seconds while the CPU or GPU is at 70°C or more, so fans that rest at idle do not set it off. Every fan LibreHardwareMonitor reports is listed on the FANS screen (key `F`, or click a FAN row on the main screen) and in the CPU pop-out. The alert only reads fans (default off). Fan control is separate and locked: UNLOCK FAN CONTROL asks first, and once you agree each fan gets `-`, `+` and AUTO buttons. Case fans also get OFF; CPU, pump and GPU fans never go under 30%. Sysmon gives every fan back to the board when it closes, when you lock it again, or when the CPU or GPU reaches 85°C (75°C while a fan is off). Some fans keep turning slowly at 0%. If Sysmon is killed, a fan keeps its last speed until Sysmon next starts (it undoes it then) or the PC restarts. What you set is your responsibility. |
 | `alert_offline` | Raises a CONNECTION LOST alert when no internet ping target has answered for 4 seconds; the alert log shows how long it lasted (default on). The router is left out, so a dead modem still counts. |

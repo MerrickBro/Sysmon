@@ -96,6 +96,10 @@ CONFIG_PATH = DATA_DIR / "config.json"
 
 DEFAULT_CONFIG = {
     "port": 8790,
+    "net_every": 1,
+    "storage_every": 1,
+    "gpu_every": 1,
+    "panel_layouts": {},
     "refresh_ms": 500,
     "theme": "blue",
     "theme_main": "#b0e0ff",
