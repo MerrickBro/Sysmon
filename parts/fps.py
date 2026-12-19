@@ -34,24 +34,38 @@ class FrameTrace:
     SPAN, COLS = 60.0, 240
 
     def __init__(self):
+        self.lock = threading.Lock()
+        self.peak = 0
         self.q, self.app, self.last = deque(), None, 0.0
 
+    def peakFor(self, app):
+        with self.lock:
+            peak, self.peak = self.peak, 0
+            return round(peak, 2) if peak and self.app == app else None
+
     def take(self, app, frames):
+        with self.lock:
+            self.extend(app, frames)
+
+    def extend(self, app, frames):
         if app != self.app:
             self.q.clear()
+            self.peak = 0
             self.app, self.last = app, 0.0
         for t, ms in frames:
             if t > self.last:
                 self.q.append((t, ms))
+                self.peak = max(self.peak, ms)
                 self.last = t
         while self.q and self.last - self.q[0][0] > self.SPAN:
             self.q.popleft()
 
     def view(self):
-        frames = list(self.q)
+        with self.lock:
+            frames, app, end = list(self.q), self.app, self.last
         if len(frames) < 2:
-            return {"app": self.app, "cols": [], "stutters": []}
-        end, step = self.last, self.SPAN / self.COLS
+            return {"app": app, "cols": [], "stutters": []}
+        step = self.SPAN / self.COLS
         cols = [None] * self.COLS
         for t, ms in frames:
             i = self.COLS - 1 - int((end - t) / step)
@@ -60,7 +74,8 @@ class FrameTrace:
         times = sorted(ms for _, ms in frames)
         pick = lambda f: times[min(len(times) - 1, int(len(times) * f))]
         hits = find_stutters(frames)
-        return {"app": self.app, "cols": cols, "now": round(frames[-1][1], 1), "worst": round(times[-1], 1),
+        percentiles = [round(pick(p), 2) for p in (.5, .9, .95, .99, .999)]
+        return {"percentiles": percentiles, "app": app, "cols": cols, "now": round(frames[-1][1], 1), "worst": round(times[-1], 1),
                 "avg": round(len(times) * 1000 / sum(times), 1), "low1": round(1000 / pick(0.99), 1), "low01": round(1000 / pick(0.999), 1),
                 "secs": round(end - frames[0][0], 1), "stutters": [{"ago": round(end - t, 2), "ms": round(ms, 1)} for t, ms in hits]}
 

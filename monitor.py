@@ -44,6 +44,10 @@ from parts.fps import *
 from parts.apps import *
 from parts.specs import Specs
 from parts.games import Games
+from parts.recorder import Recorder
+from parts.history import HistoryStore, Tally, flatten
+
+RECORDER = Recorder()
 from parts.fans import FanControl
 from parts.battery import Batteries
 from parts.phone import Phones, cookie_token, COOKIE
@@ -78,7 +82,18 @@ def slow_panels(cfg, now=None):
 
 
 # -= Hand a new snapshot to everything that shows it =-
+def live_body(snap):
+    if not snap:
+        return None
+    if STATE.get("encoded_for") is not snap:
+        STATE["encoded"] = json.dumps({"stats": snap}).encode()
+        STATE["encoded_for"] = snap
+    return STATE["encoded"]
+
+
 def publish(snap):
+    snap["sampleAt"] = time.time()
+    snap["layoutProfile"] = profile_index(CFG)
     with STATE["lock"]:
         STATE["stats"] = snap
     with WATCH["tick"]:
@@ -335,8 +350,14 @@ class Collector:
         own = {"cpu": next((u["pct"] for u in cpu_users if u["name"] == ProcTable.SELF), 0.0),
                "mem": sum(self.table.rows[p][1] for p in self.table.own if p in self.table.rows)}
         self.turn = getattr(self, "turn", 0) + 1
-        slow = slow_panels(cfg) if self.turn % SLOW_EVERY else set()
-        gpu_users = self.seldom("gpu", slow, lambda: self.gpu_users.read(self.procs.pid_names())) if gpu else None
+        hidden = slow_panels(cfg)
+        slow = set()
+        for key in ("net", "storage", "gpu"):
+            interval = cfg.get(key + "_every", 1)
+            interval = max(1, min(20, interval)) if isinstance(interval, int) else 1
+            if (self.turn - 1) % max(interval, SLOW_EVERY if key in hidden else 1):
+                slow.add(key)
+        gpu_users = self.seldom("gpu", slow, lambda: self.gpu_users.read(self.procs.pid_names(), every=0 if cfg.get("gpu_every", 1) != 1 else 3)) if gpu else None
         mark("procs")
         net = {**self.seldom("net", slow, lambda: {**self.network(), "users": self.net_users.read(self.procs.pid_names())}), "ping": self.pinger.read(), "users_status": self.net_users.status}
         mark("net")
@@ -344,14 +365,14 @@ class Collector:
         mark("disks")
         self.lap = lap
 
-        return {
+        snap = {
             "ok": True,
             "lhm": bool(lhm),
             "host": {"board": cfg["board_label"] or (board_hw["name"] if board_hw else self.names["board"]),
                      "board_temp": board_temp, "hostname": socket.gethostname(), "uptime": uptime},
             "fps": {"fps": fps, "app": fps_app, "hz": hz, "status": self.fps.status, "pin": self.fps.pin, "apps": self.fps.apps()},
             "cpu": {**cpu, "threads": psutil.cpu_percent(None, percpu=True), "users": cpu_users},
-            "gpu": {**gpu, "users": gpu_users} if gpu else None,
+            "gpu": {**gpu, "users": gpu_users, "processMiB": getattr(self.gpu_users, "processMiB", None)} if gpu else None,
             "ram": {"load": mem.percent, "used": mem.used, "free": mem.available,
                     "total": mem.total, "label": cfg["ram_label"], **self.swap()},
             "procs": procs,
@@ -369,6 +390,9 @@ class Collector:
             "fans": [{**f, "manual": FANS.set.get(f["ctl"]), "stop": bool(f["ctl"]) and FANS.can_stop(f["name"], (cpu.get("src") or {}).get("fan"))} for f in all_fans(hw)],
             "fan_control": bool(cfg.get("fan_control")),
         }
+
+        mark("extras")
+        return snap
 
     # -= Kind of each program: game, app with a window, Windows itself, or background =-
     def kinds(self):
@@ -515,7 +539,15 @@ class Collector:
                     diag.tick(self, snap, ms)
                 except Exception as err:
                     diag.error("HISTORY/DIAG", err)
-            rest(self.cfg, ms / 1000)
+            if snap.get("ok"):
+                try:
+                    trace = self.fps.trace
+                    peak = trace.peakFor(snap["fps"]["app"])
+                    RECORDER.tick(snap, {**self.lap, **{"hw." + k: v for k, v in self.hw_lap.items()}, "total": ms},
+                                  peak if self.cfg.get("frame_time", True) else None)
+                except Exception as err:
+                    diag.error("RECORDER", err)
+            rest(self.cfg, time.perf_counter() - t0)
 
 
 # --== DEMO DATA ==--
@@ -543,7 +575,7 @@ class DemoCollector(Collector):
                     "users": [{"name": "game.exe", "pct": w(14, 4)}, {"name": "chrome.exe", "pct": w(5, 3)}, {"name": "Discord.exe", "pct": 2.1}, {"name": "Spotify.exe", "pct": 1.2}, {"name": "explorer.exe", "pct": 0.4}, {"name": "svc:dps", "pct": 0.3}]},
             "gpu": {"name": "RX 6900 XT", "load": w(96, 4), "temp": w(79, 2), "hotspot": w(92, 2), "clock": w(2255, 30), "power": w(254, 8), "fan": 1074, "fan_pct": w(62, 4), "mem_clock": 2000,
                     "src": {"temp": "GPU CORE", "clock": "GPU CORE", "fan": "GPU FAN"},
-                    "limits": ["POWER"] if self.t % 40 >= 12 else ["POWER", "THERMAL"], "throttle": self.t % 40 < 12, "vram_used": 5943, "vram_total": 16368, "enc": max(0, round(w(34, 16))), "dec": max(0, round(w(6, 8))),
+                    "limits": ["POWER"] if self.t % 40 >= 12 else ["POWER", "THERMAL"], "throttle": self.t % 40 < 12, "processMiB": 5110, "vram_used": 5943, "vram_total": 16368, "enc": max(0, round(w(34, 16))), "dec": max(0, round(w(6, 8))),
                     "users": [{"name": "game.exe", "pct": w(88, 6), "vram": 4.1 * 2**30}, {"name": "dwm.exe", "pct": 3.2, "vram": 310 * 2**20}, {"name": "chrome.exe", "pct": 1.4, "vram": 520 * 2**20}, {"name": "Discord.exe", "pct": 0.6, "vram": 140 * 2**20}]},
             "ram": {"load": 39, "used": 12707 * 2**20, "free": 19972 * 2**20, "total": 32679 * 2**20, "label": "DDR4-3800", "swap_used": w(2.1, 0.2) * 2**30, "swap_total": 8 * 2**30, "procs": 214,
                     "commit_used": w(27.5, 0.4) * 2**30, "commit_total": 40 * 2**30, "commit_pct": 68.8},
@@ -601,6 +633,7 @@ class DemoCollector(Collector):
             add_app(snap)
             publish(snap)
             HISTORY.add(snap, self.cfg)
+            RECORDER.tick(snap, {"demo": snap["self"]["ms"]}, 85 if self.t % 40 == 15 else 8.4)
             rest(self.cfg)
 
 
@@ -783,58 +816,6 @@ def add_cooling(snap):
 
 # --== LONG HISTORY + ALERT LOG ==--
 
-# -= Snapshot to flat metric keys, same names as the UI =-
-def flatten(s):
-    c, g, r, n = s.get("cpu") or {}, s.get("gpu") or {}, s.get("ram") or {}, s.get("net") or {}
-    out = {"cpu.load": c.get("load"), "cpu.temp": c.get("temp"), "cpu.clock": c.get("clock"), "cpu.power": c.get("power"),
-           "gpu.load": g.get("load"), "gpu.temp": g.get("temp"), "gpu.clock": g.get("clock"), "gpu.power": g.get("power"),
-           "gpu.hot": g.get("hotspot"), "gpu.fan": g.get("fan_pct"), "gpu.mem": g.get("mem_clock"), "gpu.enc": g.get("enc"), "gpu.dec": g.get("dec"), "cpu.cool": c.get("cool"), "gpu.cool": g.get("cool"),
-           "net.down": n.get("down"), "net.up": n.get("up"),
-           "ram.load": r.get("load"), "ram.used": r.get("used"), "ram.swap": r.get("swap_used"), "ram.commit": r.get("commit_used"),
-           "fps": (s.get("fps") or {}).get("fps")}
-    for a in ((s.get("fps") or {}).get("apps") or [])[:8]:
-        if a.get("fps", 0) >= 1:
-            out[f"fpsapp.{a['name']}"] = a["fps"]
-    for p in n.get("ping") or []:
-        out[f"ping.{p['name']}"] = p.get("ms")
-    o = s.get("obs") or {}
-    if o.get("status") == "on":
-        out.update({"obs.render": o.get("render_ps"), "obs.encode": o.get("encode_ps"), "obs.drop": o.get("drop_ps"),
-                    "obs.kbps": o.get("kbps"), "obs.cpu": o.get("cpu"), "obs.frame": o.get("frame_ms")})
-    for d in s.get("disks") or []:
-        k = d["mount"][:2]
-        out.update({f"disk.{k}.act": d.get("active"), f"disk.{k}.read": d.get("read"),
-                    f"disk.{k}.write": d.get("write"), f"disk.{k}.used": d.get("used")})
-    return {k: v for k, v in out.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
-
-
-# -= Lowest, average and highest of every reading since the last reset =-
-class Tally:
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.reset()
-
-    def reset(self, now=None):
-        with self.lock:
-            self.since, self.rows = now or time.time(), {}
-        return {"ok": True}
-
-    def add(self, flat):
-        with self.lock:
-            for k, v in flat.items():
-                r = self.rows.get(k)
-                if r is None:
-                    self.rows[k] = [v, v, v, 1, v]
-                else:
-                    r[0], r[1], r[2], r[3], r[4] = min(r[0], v), max(r[1], v), r[2] + v, r[3] + 1, v
-            for k in set(self.rows) - set(flat):
-                self.rows[k][4] = None
-
-    def view(self):
-        with self.lock:
-            return {"since": self.since, "rows": [{"key": k, "min": r[0], "max": r[1], "avg": r[2] / r[3], "now": r[4]} for k, r in self.rows.items()]}
-
-
 TALLY = Tally()
 GAMES = Games()
 BATTERIES = Batteries()
@@ -906,7 +887,7 @@ def battery_watch(snap, cfg, now, hist=None):
     return out
 
 
-class History:
+class History(HistoryStore):
     TIERS = {"1h": (5, 720), "24h": (30, 2880), "7d": (300, 2016)}
     FILE = DATA_DIR / "history.json"
 
@@ -921,66 +902,6 @@ class History:
         self.cool = (0, {})
         self.load()
 
-    # -= Read history.json =-
-    def load(self):
-        try:
-            data = json.loads(self.FILE.read_text())
-        except (OSError, ValueError):
-            return
-        for name, t in (data.get("tiers") or {}).items():
-            if name in self.tiers:
-                self.tiers[name]["cur"] = t.get("cur")
-                self.tiers[name]["series"] = {k: list(v) for k, v in (t.get("series") or {}).items()}
-                self.tiers[name]["acc"] = {k: [avg] * min(int(cnt), 60) for k, (avg, cnt) in (t.get("acc") or {}).items()}
-        self.alerts = data.get("alerts") or []
-        self.days = {d: {k: [avg * n, n] for k, (avg, n) in v.items()} for d, v in (data.get("cooling") or {}).items()}
-        day, hour = self.tiers["24h"], self.tiers["1h"]
-        if hour["cur"] is None and day["cur"] is not None:
-            hour["cur"] = day["cur"] * 6
-            hour["series"] = {k: [x for x in v[-120:] for _ in range(6)] for k, v in day["series"].items()}
-
-    SAVING = threading.Lock()
-
-    # -= Write history.json, one save at a time =-
-    def save(self):
-        if not self.SAVING.acquire(blocking=False):
-            return
-        try:
-            self.write()
-        finally:
-            self.SAVING.release()
-
-    # -= Snapshot under the lock, then write through a temp file =-
-    def write(self):
-        with self.lock:
-            data = {"tiers": {n: {"cur": t["cur"], "series": t["series"],
-                                  "acc": {k: [round(sum(v) / len(v), 2), len(v)] for k, v in t["acc"].items() if v}}
-                              for n, t in self.tiers.items()},
-                    "alerts": self.alerts[-300:],
-                    "cooling": {d: {k: [round(tot / n, 4), n] for k, (tot, n) in v.items() if n} for d, v in sorted(self.days.items())[-400:]}}
-        try:
-            tmp = self.FILE.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, separators=(",", ":")))
-            tmp.replace(self.FILE)
-        except OSError as err:
-            log(f"HISTORY SAVE FAILED: {err}")
-        self.saved = time.time()
-
-    # -= Close the bucket in progress and pad gaps =-
-    def roll(self, t, b, n):
-        if t["cur"] is not None and b > t["cur"]:
-            done = {k: round(sum(v) / len(v), 2) for k, v in t["acc"].items() if v}
-            gap = min(n, b - t["cur"] - 1)
-            for k in set(t["series"]) | set(done):
-                arr = t["series"].setdefault(k, [None] * n)
-                arr.append(done.get(k))
-                arr.extend([None] * gap)
-                del arr[:-n]
-                if k.startswith("fpsapp.") and not any(x is not None for x in arr):
-                    del t["series"][k]
-            t["acc"] = {}
-        t["cur"] = b
-
     # -= Add one snapshot =-
     def add(self, snap, cfg, now=None):
         now = now or time.time()
@@ -991,7 +912,9 @@ class History:
                 t = self.tiers[name]
                 self.roll(t, int(now // step), n)
                 for k, v in flat.items():
-                    t["acc"].setdefault(k, []).append(v)
+                    acc = t["acc"].setdefault(k, [0, 0])
+                    acc[0] += v
+                    acc[1] += 1
             self.check(snap, cfg, now)
             today = time.strftime("%Y-%m-%d", time.localtime(now))
             for part in COOL_MIN_W:
@@ -1000,7 +923,7 @@ class History:
                     acc = self.days.setdefault(today, {}).setdefault(part, [0.0, 0])
                     acc[0] += v
                     acc[1] += 1
-        if now - self.saved > 300:
+        if now - self.saved > 300 and not self.SAVING.locked():
             threading.Thread(target=self.save, daemon=True).start()
 
     # -= Average cooling figure for today, the 7 days before and the 30 days before, refreshed once a minute =-
@@ -1035,7 +958,7 @@ class History:
             out = {}
             for k, arr in t["series"].items():
                 acc = t["acc"].get(k)
-                out[k] = arr[1:] + [round(sum(acc) / len(acc), 2) if acc else None]
+                out[k] = arr[1:] + [round(acc[0] / acc[1], 2) if acc else None]
             cur = t["cur"]
         return {"step": step, "n": n, "end": (cur + 1) * step, "series": out}
 
@@ -1066,7 +989,7 @@ class History:
             if hit:
                 if ev is None:
                     last = next((x for x in reversed(self.alerts) if x["name"] == name), None)
-                    if last and last.get("end") and now - last["end"] < 30:
+                    if last and not last.get("interrupted") and last.get("end") and now - last["end"] < 30:
                         ev = last
                         ev["end"] = None
                         self.closing.pop(name, None)
@@ -1525,20 +1448,20 @@ def export_csv(span):
 
 LOCAL_KEYS = {"monitor", "port", "obs_url", "obs_password", "parsec_watch", "alert_run", "alert_discord", "phone_view", "phone_port", "lhm_url", "presentmon", "nic", "drives", "cpu_fan"}
 
-EDITABLE = ["monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
+EDITABLE = ["net_every", "gpu_every", "storage_every", "panel_layouts", "monitor", "theme", "theme_main", "theme_accent", "fullscreen", "fill_window", "on_top", "tray", "hotkey", "profile_hotkey", "auto_profile", "auto_profile_to", "auto_profile_on", "refresh_ms", "anim_fps", "fps_ms", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "typewriter", "debug_log", "memory_trace", "auto_update", "update_check", "cpu_limit",
             "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "group_helpers", "split_services", "service_min_mb",
             "hover_card", "hover_ms", "about_web", "rankings", "health_log", "alert_health", "rest_unwatched", "rest_hidden", "detail_range", "graph_scale", "graph_style", "parsec_s", "fps_source", "fps_switch_s", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "sleep_hidden", "sleep_after_s", "alert_toasts", "alert_offline", "alert_fan", "alert_ip", "alert_new_net", "alert_run", "alert_discord", "tray_temps", "small_screen", "phone_view", "phone_port",
             "overlay", "overlay_show", "overlay_hotkey", "overlay_corner", "overlay_size", "overlay_items",
             "temp_warn", "temp_hot", "alerts", "lhm_url", "lhm_auto", "presentmon", "ping_hosts",
             "cpu_fan", "nic", "drives", "board_label", "ram_label", "port", "obs_url", "obs_password", "parsec_watch"]
 RESTART_KEYS = {"fullscreen", "tray", "hotkey", "profile_hotkey", "overlay_hotkey", "presentmon", "ping_hosts", "port"}
-LIMITS = {"refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16),
+LIMITS = {"net_every": (1, 20), "storage_every": (1, 20), "gpu_every": (1, 20), "refresh_ms": (250, 5000), "anim_fps": (0, 60), "fps_ms": (50, 2000), "cpu_limit": (0, 115), "port": (1024, 65535), "monitor": (1, 16),
           "service_min_mb": (1, 500), "hover_ms": (0, 3000), "parsec_s": (10, 600), "fps_switch_s": (0, 30), "ping_loss": (0, 100), "battery_low": (0, 100),
           "crt_strength": (10, 100), "away_min": (1, 120), "phone_port": (1024, 65535), "overlay_size": (75, 150), "sleep_after_s": (10, 600)}
 CHOICES = {"theme": ("blue", "amber", "green", "white", "red", "purple", "pink", "cyan", "custom"), "detail_range": ("1m", "10m", "30m", "1h", "6h", "12h", "24h", "7d"), "fps_source": ("games", "focus"), "warp_style": ("soft", "dust", "edge"), "snow_when": ("december", "always"), "graph_scale": ("full", "zoom"), "graph_style": ("line", "bars", "blocks"),
            "auto_profile_to": ("minimal", "low", "light"), "auto_profile_on": ("both", "game", "throttle"), "small_screen": ("scroll", "shrink"),
            "overlay_show": ("game", "hotkey"), "overlay_corner": ov.CORNERS}
-UI_KEYS = ("theme", "hotkey", "profile_hotkey", "theme_main", "theme_accent", "fill_window", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "refresh_ms", "anim_fps", "fps_ms", "auto_update", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
+UI_KEYS = ("panel_layouts", "theme", "hotkey", "profile_hotkey", "theme_main", "theme_accent", "fill_window", "peak_ticks", "dial_sweep", "power_on", "pop_open", "draw_in", "key_flash", "theme_fade", "refresh_ms", "anim_fps", "fps_ms", "auto_update", "smoke", "sparks", "roll_numbers", "breathe", "spring_gauges", "typewriter", "debug_log", "temp_warn", "temp_hot", "alerts",
            "haze", "packet_flow", "drive_leds", "fan_spin", "grid_drift", "icons", "kind_symbols", "hover_card", "hover_ms", "detail_range", "graph_scale", "graph_style", "frame_time", "cores_card", "game_history", "batteries", "panels", "show_throttle", "show_specs", "hologram", "holo_heat", "neon_bloom", "liquid_ram", "warp_stars", "warp_style", "snow", "snow_when", "tilt", "crt_tube", "crt_strength", "away_mode", "away_min", "show_frozen", "small_screen",
            "overlay", "overlay_corner", "overlay_size", "overlay_items")
 
@@ -1565,6 +1488,14 @@ def clean_value(key, value, default):
         return str(value).strip()[:200]
     if key == "overlay_items":
         return ov.clean_items(value)
+    if key == "panel_layouts":
+        result = {}
+        for profile in map(str, range(-1, len(PROFILES))):
+            layout = value.get(profile)
+            if isinstance(layout, dict):
+                result[profile] = {k: [max(0, min(7, int(v[0]))), max(1, min(12, int(v[1])))]
+                                   for k, v in layout.items() if k in DEFAULT_CONFIG["panels"] and isinstance(v, list) and len(v) == 2}
+        return result
     if key == "panels":
         want = {str(x).strip().lower() for x in (value.split(",") if isinstance(value, str) else list(value))}
         return [p for p in default if p in want] or list(default)
@@ -1586,7 +1517,8 @@ def settings_view():
 
 # -= Validate, apply live and write config.json =-
 def save_settings(data):
-    AUTO.release(quiet=True)
+    if set(data) != {"panel_layouts"}:
+        AUTO.release(quiet=True)
     changed = {}
     for key in EDITABLE:
         if key in data:
@@ -2473,6 +2405,16 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/api/recorder"):
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            key = query.get("id", ["0"])[0]
+            body = json.dumps(RECORDER.view(int(key) if re.fullmatch(r"[0-9]{1,10}", key) else 0)).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.startswith("/api/games"):
             q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             try:
@@ -2640,6 +2582,18 @@ class Handler(SimpleHTTPRequestHandler):
                     result = TALLY.reset()
                 elif self.path.startswith("/api/fans"):
                     result = fans_post(data)
+                elif self.path == "/api/export-incident":
+                    key = int(data.get("id", 0))
+                    clip = RECORDER.view(key)
+                    if clip["rows"]:
+                        folder = downloads_dir()
+                        folder.mkdir(parents=True, exist_ok=True)
+                        dest = folder / f"Sysmon incident {time.time_ns()}.json"
+                        event = next(c for c in clip["clips"] if c["id"] == key)
+                        dest.write_text(json.dumps({**event, "rows": clip["rows"]}, indent=2), encoding="utf-8")
+                        result = {"ok": True, "path": str(dest)}
+                    else:
+                        result = {"ok": False, "error": "INCIDENT EXPIRED"}
                 elif self.path.startswith("/api/export-settings"):
                     result = export_settings()
                 elif self.path.startswith("/api/import-settings"):
@@ -2731,7 +2685,7 @@ class Handler(SimpleHTTPRequestHandler):
                         break
                 with STATE["lock"]:
                     snap = STATE["stats"]
-                    body = json.dumps({"stats": snap}).encode() if snap is not sent and snap else None
+                    body = live_body(snap) if snap is not sent else None
                 if body:
                     sent = snap
                     self.wfile.write(ws_frame(body))

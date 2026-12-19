@@ -841,7 +841,9 @@ class GpuWatch:
             if m:
                 key = (int(m.group(1)), m.group(2).strip())
                 engines[key] = engines.get(key, 0) + val
-        for inst, val in self.array(self.mem):
+        allocations = self.array(self.mem)
+        self.processMiB = sum(v for _, v in allocations) / 1048576 if allocations else None
+        for inst, val in allocations:
             m = re.search(r"pid_(\d+)", inst, re.I)
             if m:
                 pid = int(m.group(1))

@@ -1,0 +1,25 @@
+#recorder {
+  width: min(94vw, 1450px); max-width: 96vw; max-height: 92vh; margin: auto; padding: clamp(12px, 2vw, 32px);
+  color: var(--text); background: var(--panel); border: 2px solid var(--text);
+  font: clamp(16px, 1.3vw, 24px)/1.3 "3270", monospace; overflow: auto;
+}
+#recorder::backdrop { background: rgb(0 0 0 / 80%); }
+#recorder :is(header,nav,.r-line) { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+#recorder header { justify-content: space-between; color: var(--bright); font-size: 1.25em; }
+#recorder nav { border-block: 1px solid var(--frame); padding: 14px 0; margin: 16px 0; }
+#recorder :is(button,select) { background: var(--bg); color: var(--text); font: inherit; border: 1px solid var(--frame); padding: 5px 10px; cursor: pointer; }
+#recorder button:is(:hover,.selected), #recorder select:hover { color: var(--ok); border-color: currentColor; }
+#recorder input { accent-color: var(--ok); width: 100%; cursor: pointer; }
+#recorder canvas { width: 100%; height: clamp(150px, 30vh, 340px); display: block; touch-action: none; cursor: crosshair; background: var(--bg); margin: 16px 0 4px; }
+#recorder .r-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 12px; margin: 14px 0; }
+#recorder article { padding: 12px; border: 1px solid var(--frame); background: var(--bg); color: var(--muted); overflow-wrap: anywhere; }
+#recorder b { display: block; font-weight: normal; color: var(--bright); font-size: 1.25em; }
+#recorder small, #recorder p { color: var(--muted); margin: 12px 0; }
+#recorder table { border-collapse: collapse; width: 100%; font: inherit; }
+#recorder td { border-bottom: 1px solid var(--frame); padding: 4px; text-align: right; }
+#recorder td:first-child { text-align: left; }
+#recorder .r-row { display: flex; gap: 10px; margin: 12px 0; }
+#recorder .r-row article { min-width: 0; cursor: grab; }
+#recorder .r-row article:hover { border-color: var(--ok); }
+#screen.arranged .mid { display: contents; }
+#screen.arranged .titlebar { grid-area: 1 / 1 / 2 / -1; }
