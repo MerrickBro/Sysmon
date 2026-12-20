@@ -525,9 +525,9 @@ class NameBook:
 
 # --== CPU USERS ==--
 
-# -= Top 80 programs, then every service row =-
-def top_rows(ranked):
-    return [kv for kv in ranked if not kv[0].startswith("svc:")][:80] + [kv for kv in ranked if kv[0].startswith("svc:")][:60]
+# -= Top programs (80, or all with cap None), then up to 60 service rows =-
+def top_rows(ranked, cap=80):
+    return [kv for kv in ranked if not kv[0].startswith("svc:")][:cap] + [kv for kv in ranked if kv[0].startswith("svc:")][:60]
 
 
 class CpuWatch:
@@ -818,7 +818,7 @@ class ProcWatch:
         return {"top": top[0], "top_bytes": top[1], "rise": rise[0], "rise_bytes": rise[1],
                 "rise_total": cur.get(rise[0], 0) if rise[0] else 0,
                 "list": [{"name": n, "bytes": b} for n, b in ranked],
-                "all": [{"name": n, "bytes": b, "delta": deltas.get(n, 0), "count": len(self.pids.get(n, []))} for n, b in top_rows(full)],
+                "all": [{"name": n, "bytes": b, "delta": deltas.get(n, 0), "count": len(self.pids.get(n, []))} for n, b in top_rows(full, None)],
                 "growers": self.growth.read(cur, now), "growers_mins": self.growth.mins(now),
                 "suspended": frozen, "bloat": {**bloat.view(cur), "svc": services.view(table.rows)}, "modes": MODES.keep(self.pids)}
 

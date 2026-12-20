@@ -62,7 +62,7 @@ const DETAIL = {
     title: `> CPU :: ${(s.cpu?.name || "-").toUpperCase()}${s.cpu?.throttle && cfg.show_throttle !== false ? "  // THROTTLING" : ""}`,
     sensors: "cpu",
     layout: "six",
-    procs: { list: (s.cpu?.users || []).map((x) => ({ ...x, cols: [[`${fix(x.pct, 1)}%`, "on"], [memOf(s)[x.name] ? bytes(memOf(s)[x.name]) : "-"]] })), head: ["CPU", "MEMORY"], counts: countOf(s), ...fansBlock(s) },
+    procs: { list: cpuList(s).map((x) => ({ ...x, cols: [[`${fix(x.pct, 1)}%`, "on"], [memOf(s)[x.name] ? bytes(memOf(s)[x.name]) : "-"]] })), head: ["CPU", "MEMORY"], counts: countOf(s), ...fansBlock(s) },
     cards: [
       { k: "LOAD", key: "cpu.load", max: 100, fmt: (v) => `${fix(v)}%`, c: "--text" },
       { k: "TEMPERATURE", key: "cpu.temp", max: 100, fmt: (v) => `${fix(v)}°C`, c: "--warn" },
@@ -125,6 +125,12 @@ const DETAIL = {
   versions: () => ({ title: "> VERSIONS", sensors: null, log: true, custom: renderVersions, cards: [] }),
   parsec: (s) => ({ title: `> PARSEC${s.parsec?.up?.length ? ` :: ${s.parsec.up.map((u) => u.user.toUpperCase()).join(", ")} ON` : ""}`, sensors: null, log: true, custom: () => renderParsec(s.parsec || {}), cards: [] }),
 };
+
+// -= CPU users, then every other running program at 0% so the find box reaches all of them =-
+function cpuList(s) {
+  const users = s.cpu?.users || [], seen = new Set(users.map((x) => x.name));
+  return users.concat((s.procs?.all || []).filter((x) => !seen.has(x.name)).map((x) => ({ name: x.name, pct: 0 })));
+}
 
 // -= Program name -> memory and process count from the RAM list =-
 const memOf = (s) => (s._mem || (s._mem = Object.fromEntries((s.procs?.all || []).map((x) => [x.name, x.bytes]))));
