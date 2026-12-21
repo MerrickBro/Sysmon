@@ -429,6 +429,44 @@ async function renderGames() {
   renderTable("games", `<div class="gm lh"><span>GAME</span><span>PLAYED</span><span>SESSIONS</span><span>AVG FPS</span><span>1% LOW</span><span>UNDER 30 FPS</span><span>GPU PEAK</span><span>${tabs}</span></div>`, rows, "NO GAMES PLAYED IN THIS RANGE YET // SESSIONS UNDER A MINUTE ARE NOT KEPT", foot);
 }
 
+// -= Sessions of the followed game, else of the last one played, for the FPS pop-out =-
+let sessData = null, sessAt = 0, sessFor = null;
+async function loadSessions(app) {
+  if (onPhone() || cfg.game_history === false || (sessFor === app && Date.now() - sessAt < 10000)) return;
+  sessAt = Date.now();
+  sessFor = app;
+  const ask = async (name) => (await fetch(`/api/games?days=365${name ? `&name=${encodeURIComponent(name)}` : ""}`, { cache: "no-store" })).json();
+  try {
+    let d = await ask(app);
+    if (!d.sessions.length && d.games.length) d = await ask(d.games.reduce((a, b) => (b.last > a.last ? b : a)).name);
+    if (sessFor !== app) return;
+    sessData = d;
+    if (detailKind?.[0] === "fps") renderDetail();
+  } catch {}
+}
+
+// -= Newest session against the average of up to five before it, null when there is nothing fair to compare =-
+function sessionGain(list) {
+  const ok = list.filter((g) => g.avg && g.fps_secs >= 60), now = ok[0], old = ok.slice(1, 6);
+  if (!now || now !== list[0] || !old.length) return null;
+  const gain = (k) => { const v = old.map((g) => g[k]).filter((x) => x); return v.length && now[k] ? Math.round((now[k] / (v.reduce((a, b) => a + b, 0) / v.length) - 1) * 100) : null; };
+  return { n: old.length, avg: gain("avg"), low1: gain("low1") };
+}
+
+// -= LAST SESSIONS block under the list of apps drawing frames =-
+function sessionsHtml() {
+  const d = sessData, list = (d?.sessions || []).slice(0, 6);
+  if (onPhone() || cfg.game_history === false || !list.length) return "";
+  const name = d.games.find((g) => g.name === d.name)?.title || title(d.name), top = Math.max(1, ...list.map((g) => g.avg || 0)) * 1.1;
+  const when = (t) => { const x = new Date(t * 1000), day = new Date(), at = `${pad(x.getHours())}:${pad(x.getMinutes())}`; if (x.toDateString() === day.toDateString()) return `TODAY ${at}`; day.setDate(day.getDate() - 1); return x.toDateString() === day.toDateString() ? `YESTERDAY ${at}` : `${pad(x.getDate())}.${pad(x.getMonth() + 1)} ${at}`; };
+  const low = (v) => (v == null ? "dim" : v <= 30 ? "hot" : v <= 45 ? "warn" : ""), num = (v) => (v == null ? "-" : fix(v));
+  const g = sessionGain(list), diff = (v) => `<b class="${v == null || !v ? "" : v > 0 ? "ok" : "warn"}">${v == null ? "" : `${v > 0 ? "+" : ""}${v}%`}</b>`;
+  return `<div class="ph fs-h"><span class="n">${esc(name.toUpperCase())} // LAST SESSIONS</span><button class="bl-btn" data-fps-all="${esc(d.name)}">ALL</button></div>`
+    + (g ? `<div class="fs-row dim"><span>LATEST VS THE ${g.n} BEFORE</span><b></b>${diff(g.avg)}${diff(g.low1)}</div>` : "")
+    + `<div class="fs-row dim"><span>STARTED</span><b>PLAYED</b><b>AVG</b><b>1% LOW</b></div>`
+    + list.map((x) => `<div class="fs-row"><span>${when(x.start)}</span><b>${playTime(x.secs)}</b><b>${num(x.avg)}</b><b class="${low(x.low1)}">${num(x.low1)}</b></div><div class="fs-bar"><i style="width:${((x.avg || 0) / top) * 100}%"></i><u style="width:${((x.low1 || 0) / top) * 100}%"></u></div>`).join("");
+}
+
 // -= Change the range or step in and out of one game =-
 function gamesGo(days, name) {
   gamesDays = days ?? gamesDays;
@@ -502,6 +540,7 @@ function drawFrames(ctx, cv) {
 }
 
 function fpsSpec(s) {
+  loadSessions(s.fps?.app);
   const f = s.fps || {}, live = f.apps || [];
   const traced = cfg.frame_time !== false && !onPhone();
   if (traced) loadFrames();
@@ -526,6 +565,7 @@ function fpsSpec(s) {
       title: "APPS DRAWING FRAMES",
       empty: { missing: "PRESENTMON NOT FOUND", admin: "RUN SYSMON AS ADMIN FOR FPS", error: "PRESENTMON FAILED" }[f.status] || "NO APPS DRAWING FRAMES",
       info: live.map((a) => [prog(a.name), `${fix(a.fps)} FPS`, a.name === f.app ? "ok" : ""]),
+      extra: sessionsHtml(),
     },
     cards: traceCards(apps.map((name) => ({ name, k: prog(name), key: `fpsapp.${name}`, fmt, c: fpsTint[name], mm: stats(`fpsapp.${name}`), now: now[name] != null ? fmt(now[name]) : "IDLE", idle: true })), tr),
   };
@@ -1402,7 +1442,7 @@ function renderDetailProcs(p) {
   if (!p) { box.innerHTML = ""; box._html = ""; return; }
   if (p.info && !p.list) {
     const rows = p.info.map(([k, v, c]) => `<div class="kvr"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("");
-    const html = `<div class="ph"><span class="n">${p.title || ""}</span></div>` + (rows || `<div class="dim">${p.empty}</div>`);
+    const html = `<div class="ph"><span class="n">${p.title || ""}</span></div>` + (rows || `<div class="dim">${p.empty}</div>`) + (p.extra || "");
     if (box._html !== html) { box.innerHTML = html; box._html = html; }
     return;
   }
@@ -1856,6 +1896,8 @@ $("#detail").addEventListener("click", (e) => {
     return;
   }
   if (fanClick(e)) return;
+  const all = e.target.closest("[data-fps-all]");
+  if (all) { gamesName = all.dataset.fpsAll; gamesAt = 0; return openDetail("games"); }
   if (e.target.closest("#d-info")) return openSpecs();
   const rg = e.target.closest("[data-range]");
   if (rg) return cycleRange(rg.dataset.range);

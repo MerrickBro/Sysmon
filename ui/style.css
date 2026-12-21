@@ -821,6 +821,16 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-procs .dc-row b { font-weight: normal; text-align: right; color: var(--text); }
 #d-procs .dc-row b.on { color: var(--bright); }
 #d-procs .dc-row span:first-child { color: var(--bright); }
+#d-procs .fs-h { margin-top: 30px; }
+#d-procs .fs-row { display: grid; grid-template-columns: 1fr 76px 60px 72px; gap: 10px; padding: 9px 0 6px; font-size: 19px; color: var(--text); white-space: nowrap; }
+#d-procs .fs-row b { font-weight: normal; text-align: right; color: var(--bright); }
+#d-procs .fs-row.dim, #d-procs .fs-row.dim b { color: var(--muted); font-size: 16px; }
+#d-procs .fs-row b.ok, #d-procs .fs-row.dim b.ok { color: var(--ok); }
+#d-procs .fs-row b.warn, #d-procs .fs-row.dim b.warn { color: var(--warn); }
+#d-procs .fs-row b.hot { color: var(--hot); }
+#d-procs .fs-bar { height: 8px; position: relative; margin-bottom: 6px; background: rgba(var(--glow-rgb), 0.08); }
+#d-procs .fs-bar i, #d-procs .fs-bar u { position: absolute; left: 0; top: 0; bottom: 0; background: var(--text); opacity: 0.45; }
+#d-procs .fs-bar u { background: var(--ok); opacity: 1; }
 #d-procs .dc-row.dim, #d-procs .dc-row.dim span, #d-procs .dc-row.dim b { color: var(--dim); font-size: 16px; }
 #d-procs.bloat-open .pinfo { flex: 1; min-height: 0; overflow-y: auto; margin-bottom: 0; }
 #d-procs .bl { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
