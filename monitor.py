@@ -387,7 +387,7 @@ class Collector:
             "kinds": self.kinds(),
             "admin": is_admin(),
             "batteries": BATTERIES.read() if cfg.get("batteries", True) else [],
-            "fans": [{**f, "manual": FANS.set.get(f["ctl"]), "stop": bool(f["ctl"]) and FANS.can_stop(f["name"], (cpu.get("src") or {}).get("fan"))} for f in all_fans(hw)],
+            "fans": [{**f, "manual": FANS.set.get(f["ctl"]), "curve": curves.get(f["ctl"]), "stop": bool(f["ctl"]) and FANS.can_stop(f["name"], (cpu.get("src") or {}).get("fan"))} for curves in [FANS.curves(cfg)] for f in all_fans(hw)],
             "fan_control": bool(cfg.get("fan_control")),
         }
 
@@ -533,7 +533,7 @@ class Collector:
                     NET_SEEN.tick((snap.get("net") or {}).get("users"), self.cfg, time.time())
                     battery_watch(snap, self.cfg, time.time())
                     fan_watch(snap, self.cfg, time.time())
-                    FANS.tick(snap, self.cfg, HISTORY)
+                    FANS.tick(snap, self.cfg, HISTORY, demo=bool(STATE.get("demo")))
                     if self.cfg.get("game_history", True):
                         GAMES.tick(snap)
                     diag.tick(self, snap, ms)
@@ -593,7 +593,7 @@ class DemoCollector(Collector):
             "hung": [{"name": "Discord.exe", "secs": int(self.t % 60 / 2)}] if self.t % 120 < 60 else [],
             "titles": {"chrome.exe": "Google Chrome", "explorer.exe": "Windows Explorer", "steamwebhelper.exe": "Steam Client WebHelper", "dwm.exe": "Desktop Window Manager", "MerSysmon.exe": "MerSysmon", "svc:dps": "Diagnostic Policy Service", "svc:wuauserv": "Windows Update",
                        "svc:audiosrv": "Windows Audio", "svc:other": "Other small services"},
-            "fans": [{"name": n, "ctl": c, "manual": FANS.set.get(c), "pct": FANS.set.get(c, p), "rpm": round(r * FANS.set.get(c, p) / p) if p else r, "stop": bool(c) and FANS.can_stop(n, "CPU FAN")}
+            "fans": [{"name": n, "ctl": c, "manual": FANS.set.get(c), "curve": FANS.curves(self.cfg).get(c), "pct": FANS.set.get(c, p), "rpm": round(r * FANS.set.get(c, p) / p) if p else r, "stop": bool(c) and FANS.can_stop(n, "CPU FAN")}
                      for n, r, p, c in (("CPU Fan", 1000, 42, "/demo/control/0"), ("Fan #2", 870, 40, "/demo/control/1"), ("Fan #3", 0, 0, None), ("Pump", 2650, 100, None), ("GPU Fan", 1074, 62, "/demo/control/2"))],
             "fan_control": bool(self.cfg.get("fan_control")),
             "batteries": [{"name": "Xbox Wireless Controller", "pct": 80}, {"name": "Headset", "pct": 30}, {"name": "MX Master 3", "pct": 9}] if self.cfg.get("batteries", True) else [],
@@ -627,8 +627,10 @@ class DemoCollector(Collector):
         HEALTH.save = lambda: None
         HEALTH.fake()
         GAMES.fake()
+        FANS.checked = True
         while True:
             snap = self.collect()
+            FANS.tick(snap, self.cfg, HISTORY, demo=True)
             add_cooling(snap)
             add_app(snap)
             publish(snap)
@@ -828,6 +830,14 @@ FAN_HOT = 70
 FAN_WAIT = 20
 
 
+# -= Store the fan curves; demo mode keeps them in memory =-
+def keep_curves(curves, demo=False):
+    if demo:
+        CFG["fan_curves"] = curves
+    else:
+        save_key("fan_curves", curves)
+
+
 # -= Unlock, lock or set a fan from the page. Unlock needs the page to send the words the user agreed to =-
 def fans_post(data):
     demo = bool(STATE.get("demo"))
@@ -839,13 +849,26 @@ def fans_post(data):
         log("FAN CONTROL UNLOCKED BY THE USER")
         return {"ok": True, "on": True}
     if act == "lock":
-        FANS.release(CFG, "LOCKED", demo=demo)
         save_key("fan_control", False)
+        FANS.release(CFG, "LOCKED", demo=demo)
         return {"ok": True, "on": False}
+    with STATE["lock"]:
+        fans = {f.get("ctl"): f for f in (STATE.get("stats") or {}).get("fans") or [] if f.get("ctl")}
+    if act == "curve":
+        ids, curve = data.get("ids"), FanControl.clean_curve(data)
+        if not CFG.get("fan_control"):
+            return {"ok": False, "error": "FAN CONTROL IS LOCKED"}
+        if not curve or not isinstance(ids, list) or not ids or any(str(i) not in fans for i in ids):
+            return {"ok": False, "error": "THIS CURVE CANNOT BE USED"}
+        keep_curves({**FANS.curves(CFG), **{str(i): curve for i in ids}}, demo)
+        FANS.renew([str(i) for i in ids])
+        log(f"FAN CURVE SAVED FOR {', '.join(map(str, ids))}: {curve['src']} {curve['points']}")
+        return {"ok": True, "curve": curve}
     if act == "set":
-        with STATE["lock"]:
-            fans = {f.get("ctl"): f for f in (STATE.get("stats") or {}).get("fans") or [] if f.get("ctl")}
         pct, sid = data.get("pct"), str(data.get("id", ""))
+        if CFG.get("fan_control") and sid in fans and sid in FANS.curves(CFG):
+            keep_curves({k: v for k, v in FANS.curves(CFG).items() if k != sid}, demo)
+            FANS.renew([sid])
         return FANS.apply(sid, None if pct is None else int(pct), CFG, set(fans), demo=demo, stop=bool((fans.get(sid) or {}).get("stop")))
     return {"ok": False, "error": "UNKNOWN"}
 
@@ -3642,6 +3665,7 @@ def is_video_reader(proc):
 
 # -= Kill our own nvidia-smi and PresentMon so they never outlive Sysmon =-
 def kill_helpers():
+    FANS.closed = True
     FANS.release(CFG, "SYSMON IS CLOSING", demo=bool(STATE.get("demo")))
     if FILES.status in ("starting", "on"):
         FILES.stop()

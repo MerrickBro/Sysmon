@@ -181,6 +181,7 @@ DEFAULT_CONFIG = {
     "lhm_auto": True,
     "pawnio_skip": False,
     "fan_control": False,
+    "fan_curves": {},
     "monitor": 2,
     "fullscreen": True,
     "on_top": False,
