@@ -22,16 +22,140 @@ function fanButtons(f) {
   return btn(Math.max(30, at - 10), "-") + btn(Math.min(100, Math.max(30, at + 10)), "+") + btn("", "AUTO", f.manual == null) + (f.stop ? btn(0, "OFF", f.manual === 0) : "");
 }
 
-// -= The fans screen: every fan with its speed, and the control buttons once unlocked =-
+// -= Speed of every fan over the last two minutes =-
+const fanHist = {};
+function pushFans(s) {
+  for (const f of s.fans || []) {
+    const list = fanHist[f.name] || (fanHist[f.name] = []);
+    list.push(f.rpm || 0);
+    while (list.length > HISTORY) list.shift();
+  }
+}
+
+const FAN_PRESETS = { quiet: [[30, 30], [50, 30], [65, 45], [75, 70], [85, 100]], balanced: [[30, 30], [50, 40], [65, 55], [75, 80], [85, 100]], cool: [[30, 40], [45, 55], [60, 75], [70, 90], [80, 100]] };
+const FAN_SRC = [["cpu", "CPU"], ["gpu", "GPU"], ["max", "HOTTER OF THE TWO"]];
+const FC = { x: (t) => 70 + ((t - 20) / 80) * 1110, y: (p) => 20 + ((100 - p) / 100) * 450, t: (x) => 20 + ((x - 70) / 1110) * 80, p: (y) => 100 - ((y - 20) / 450) * 100 };
+let fanSel = null, fanDraft = null, fanDrag = -1;
+
+// -= The curve being edited for the picked fan: its own, or BALANCED until one is saved =-
+function draftOf(f) {
+  if (fanDraft?.id === f.ctl && fanDraft.dirty) return fanDraft;
+  const c = f.curve || { src: /gpu/i.test(f.name) ? "gpu" : "cpu", points: FAN_PRESETS.balanced };
+  return (fanDraft = { id: f.ctl, src: c.src, points: c.points.map((p) => [...p]), use: new Set([f.ctl]), dirty: false });
+}
+
+// -= Percent a curve asks for at a temperature =-
+function curveAt(points, temp) {
+  if (temp <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [a, p] = points[i - 1], [b, q] = points[i];
+    if (temp <= b) return Math.round(p + ((q - p) * (temp - a)) / (b - a));
+  }
+  return points.at(-1)[1];
+}
+
+// -= Move one point, kept between its neighbours and over the 30% floor =-
+function movePoint(points, i, t, p) {
+  const prev = points[i - 1], next = points[i + 1], clamp = (v, lo, hi) => Math.round(Math.max(lo, Math.min(hi, v)));
+  points[i] = [clamp(t, prev ? prev[0] + 2 : 20, next ? next[0] - 2 : 100), clamp(p, prev ? prev[1] : 30, next ? next[1] : 100)];
+}
+
+// -= One fan as a card with its speed graph =-
+function fanCard(f, open) {
+  const list = fanHist[f.name] || [], top = Math.max(1, ...list) * 1.15, n = Math.max(2, HISTORY);
+  const pts = list.map((v, i) => `${(((n - list.length + i) / (n - 1)) * 300).toFixed(1)},${(96 - (v / top) * 92).toFixed(1)}`);
+  const line = pts.length > 1 ? `<polygon points="${pts[0].split(",")[0]},96 ${pts.join(" ")} 300,96"/><polyline points="${pts.join(" ")}"/>` : "";
+  const mode = f.curve && open ? (f.manual == null ? "BOARD UNTIL COOLER" : "CURVE") : f.manual != null ? "SET HERE" : f.ctl ? "BOARD" : "READ ONLY";
+  return `<div class="fc-card${f.ctl && f.ctl === fanSel ? " on" : ""}${f.ctl ? " pick" : ""}${f.rpm || f.manual === 0 ? "" : " warn"}"${f.ctl ? ` data-fan-pick="${esc(f.ctl)}"` : ""}><div><span>${esc(f.name.toUpperCase())}</span><b>${f.manual === 0 ? "OFF" : f.rpm ? `${fix(f.rpm)} RPM` : "STOPPED"}</b></div><svg viewBox="0 0 300 96" preserveAspectRatio="none">${line}</svg><div class="dim"><span>${f.pct != null ? `${fix(f.pct)}%` : "-"}</span><span>${mode}</span></div></div>`;
+}
+
+// -= The curve with its points, the 30% floor and where the PC is now =-
+function curveSvg(d) {
+  const { x, y } = FC, s = lastStats || {}, line = [[20, d.points[0][1]], ...d.points, [100, d.points.at(-1)[1]]].map(([t, p]) => `${x(t)},${y(p)}`).join(" ");
+  let g = "";
+  for (let t = 20; t <= 100; t += 10) g += `<line class="gl" x1="${x(t)}" x2="${x(t)}" y1="20" y2="470"/><text x="${x(t)}" y="498" text-anchor="middle">${t}°C</text>`;
+  for (let p = 0; p <= 100; p += 20) g += `<line class="gl" x1="70" x2="1180" y1="${y(p)}" y2="${y(p)}"/><text x="58" y="${y(p) + 6}" text-anchor="end">${p}%</text>`;
+  g += `<rect class="floor" x="70" y="${y(30)}" width="1110" height="${470 - y(30)}"/><text x="1170" y="${y(30) + 26}" text-anchor="end">30% MINIMUM</text><polygon class="fill" points="70,470 ${line} 1180,470"/><polyline class="line" points="${line}"/>`;
+  const temps = (d.src === "max" ? ["cpu", "gpu"] : [d.src]).map((k) => s[k]?.temp).filter((v) => v != null), now = temps.length ? Math.max(...temps) : null;
+  if (now != null) {
+    const at = Math.max(20, Math.min(100, now)), pct = curveAt(d.points, now), left = at > 45;
+    g += `<line class="now" x1="${x(at)}" x2="${x(at)}" y1="20" y2="470"/><circle class="now" cx="${x(at)}" cy="${y(pct)}" r="8"/><text class="now" x="${x(at) + (left ? -14 : 14)}" y="${y(pct) - 18}" text-anchor="${left ? "end" : "start"}">NOW ${fix(now)}°C // ${pct}%</text>`;
+  }
+  return g + d.points.map(([t, p], i) => `<rect class="pt${i === fanDrag ? " on" : ""}" x="${x(t) - 9}" y="${y(p) - 9}" width="18" height="18"/>` + (i === fanDrag ? `<text class="pt" x="${Math.min(1080, x(t) + 18)}" y="${y(p) + 30}">${t}°C // ${p}%</text>` : "")).join("");
+}
+
+// -= Buttons beside the curve =-
+function curveSide(d, f, fans, open) {
+  if (!open) return `<button class="fb" data-fan-unlock>[ UNLOCK FAN CONTROL ]</button>`;
+  const btn = (attr, text, on, cls = "") => `<button class="fc-b${on ? " on" : ""}${cls}" ${attr}>${text}</button>`, row = (label, html) => `<div class="fc-l">${label}</div><div class="fc-r">${html}</div>`;
+  const same = (p) => JSON.stringify(p) === JSON.stringify(d.points), at = f.manual ?? f.pct ?? 50;
+  const set = (pct, text, on) => `<button class="fb${on ? " on" : ""}" data-fan="${esc(f.ctl)}" data-pct="${pct}">${text}</button>`;
+  return row("FOLLOWS", FAN_SRC.map(([k, t]) => btn(`data-fc-src="${k}"`, t, d.src === k)).join(""))
+    + row("START FROM", Object.entries(FAN_PRESETS).map(([k, p]) => btn(`data-fc-preset="${k}"`, k.toUpperCase(), same(p))).join(""))
+    + row("USE FOR", fans.filter((x) => x.ctl).map((x) => btn(`data-fc-use="${esc(x.ctl)}"`, esc(x.name.toUpperCase()), d.use.has(x.ctl))).join(""))
+    + row("CURVE", btn("data-fc-save", f.curve && !d.dirty ? "SAVED" : "SAVE", d.dirty || !f.curve) + set("", "BACK TO BOARD", f.manual == null && !f.curve))
+    + row("FIXED SPEED", set(Math.max(30, at - 10), "-") + set(Math.min(100, Math.max(30, at + 10)), "+") + (f.stop ? set(0, "OFF", f.manual === 0) : ""))
+    + `<div class="fc-l">ALL FANS RETURN TO THE BOARD AT 85°C, OR 75°C WITH ONE OFF</div><div class="fc-r"><button class="fb" data-fan-lock>LOCK FAN CONTROL</button></div>`;
+}
+
+// -= The fans screen: a card per fan, and the curve of the picked one =-
 function renderFans() {
-  const s = lastStats || {}, fans = s.fans || [], open = !!s.fan_control, can = fans.some((f) => f.ctl), box = $("#d-grid");
-  const rows = fans.map((f) => `<div class="fn-row${f.rpm ? "" : f.manual === 0 ? " off" : " warn"}"><span class="fn-name">${esc(f.name.toUpperCase())}</span>`
-    + `<span class="fn-now">${f.manual === 0 ? "OFF" : f.rpm ? `${fix(f.rpm)} RPM` : "STOPPED"}</span><span class="fn-pct">${f.pct != null ? `${fix(f.pct)}%` : ""}</span>`
-    + `<span class="fn-mode">${f.manual != null ? "SET HERE" : f.ctl ? "BOARD" : "READ ONLY"}</span><span class="fn-set">${open && f.ctl ? fanButtons(f) : ""}</span></div>`).join("");
-  const foot = !can ? "NO FAN ON THIS PC TAKES ORDERS" : open ? `<button class="fb" data-fan-lock>[ LOCK FAN CONTROL ]</button><span>CPU, PUMP AND GPU FANS STAY AT 30% OR MORE</span>` : `<button class="fb" data-fan-unlock>[ UNLOCK FAN CONTROL ]</button>`;
-  const html = (fans.length ? `<div class="fn-list">${rows}</div>` : `<div class="rk-msg">NO FANS FOUND<small>FANS COME FROM LIBREHARDWAREMONITOR</small></div>`) + `<div class="rk-foot fn-foot">${foot}</div>`;
+  const s = lastStats || {}, fans = s.fans || [], open = !!s.fan_control, box = $("#d-grid"), can = fans.filter((f) => f.ctl);
+  if (!can.some((f) => f.ctl === fanSel)) fanSel = can[0]?.ctl ?? null;
+  const f = can.find((x) => x.ctl === fanSel);
   box.dataset.layout = "fans";
-  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+  if (box._html !== "fans") {
+    box.innerHTML = `<div class="fc-cards"></div><div class="fc-box"><div class="fc-chart"><div class="fc-t"></div><svg viewBox="0 0 1225 510"></svg></div><div class="fc-side"></div></div><div class="fc-none"></div>`;
+    box._html = "fans";
+  }
+  const [cards, panel, none] = box.children, [chart, side] = panel.children;
+  cards.style.gridTemplateColumns = `repeat(${Math.max(3, Math.min(6, fans.length))}, minmax(0, 1fr))`;
+  cards.classList.toggle("many", fans.length > 6);
+  setHTML(cards, fans.map((x) => fanCard(x, open)).join(""));
+  panel.hidden = !f;
+  setHTML(none, f ? "" : fans.length ? "NO FAN ON THIS PC TAKES ORDERS" : "NO FANS FOUND<small>FANS COME FROM LIBREHARDWAREMONITOR</small>");
+  if (!f) return;
+  const d = draftOf(f);
+  panel.classList.toggle("locked", !open);
+  setText(chart.children[0], `> CURVE :: ${f.name.toUpperCase()}${!open ? "" : d.dirty ? " // NOT SAVED" : f.curve ? "" : " // NOT IN USE"}`);
+  setHTML(chart.children[1], curveSvg(d));
+  setHTML(side, curveSide(d, f, fans, open));
+}
+
+// -= Picks, presets and SAVE on the fans screen =-
+async function curveClick(e) {
+  const b = e.target.closest("[data-fan-pick], [data-fc-src], [data-fc-preset], [data-fc-use], [data-fc-save]");
+  if (!b) return;
+  const d = fanDraft, k = b.dataset;
+  if (k.fanPick) { fanSel = k.fanPick; if (d?.id !== fanSel) fanDraft = null; }
+  else if (!d) return;
+  else if (k.fcSrc) { d.src = k.fcSrc; d.dirty = true; }
+  else if (k.fcPreset) { d.points = FAN_PRESETS[k.fcPreset].map((p) => [...p]); d.dirty = true; }
+  else if (k.fcUse) { if (k.fcUse !== d.id) d.use.has(k.fcUse) ? d.use.delete(k.fcUse) : d.use.add(k.fcUse); d.dirty = true; }
+  else {
+    const r = await fanPost({ act: "curve", ids: [...d.use], src: d.src, points: d.points });
+    if (!r.ok) return;
+    for (const x of lastStats?.fans || []) if (d.use.has(x.ctl)) x.curve = r.curve;
+    d.dirty = false;
+    toast("FAN CURVE SAVED", `${d.use.size} FAN${d.use.size === 1 ? "" : "S"}`);
+  }
+  if (detailKind?.[0] === "fans") renderFans();
+}
+
+// -= Drag a point of the curve =-
+function curveDrag(e) {
+  const svg = $("#d-grid .fc-chart svg"), d = fanDraft;
+  if (detailKind?.[0] !== "fans" || !svg || !d || !lastStats?.fan_control) return;
+  const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  if (e.type === "pointerdown") {
+    const far = d.points.map(([t, p]) => Math.hypot(FC.x(t) - at.x, FC.y(p) - at.y)), near = Math.min(...far);
+    if (!e.target.closest(".fc-chart") || near > 34) return;
+    fanDrag = far.indexOf(near);
+    e.preventDefault();
+  } else if (fanDrag < 0) return;
+  else if (e.type === "pointermove") { movePoint(d.points, fanDrag, FC.t(at.x), FC.p(at.y)); d.dirty = true; }
+  else fanDrag = -1;
+  renderFans();
 }
 
 // -= Every fan LHM reports, as a block above the program list, with speed buttons once the user has unlocked fan control =-
@@ -804,6 +928,8 @@ function closeDetail() {
   startupOpen = false;
   driveFiles = false;
   driveCheck = null;
+  fanDraft = null;
+  fanDrag = -1;
   closeWhat();
   onlyProg = null;
   closeProcMenu();
@@ -1902,7 +2028,7 @@ $("#detail").addEventListener("click", (e) => {
   const rg = e.target.closest("[data-range]");
   if (rg) return cycleRange(rg.dataset.range);
   if (e.target.closest("#d-procs .bl, #d-procs .dc, #d-procs [data-bloat-open], #d-procs [data-startup-open], #d-procs [data-drive-test], #d-procs [data-drive-files]")) return onDetailProcClick(e);
-  if (e.target.closest("input, label, button, .p-login, [data-ver], [data-game], [data-games-days], .w11-col")) return;
+  if (e.target.closest("input, label, button, .p-login, [data-ver], [data-game], [data-games-days], .w11-col, .fc-cards, .fc-card, .fc-box")) return;
   return e.target.closest("#d-procs") ? onDetailProcClick(e) : closeDetail();
 });
 $("#alert-btn").addEventListener("click", () => openDetail("alerts"));
@@ -1915,6 +2041,8 @@ $("#d-grid").addEventListener("mousemove", (e) => {
   hoverAt(Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1));
 });
 $("#d-grid").addEventListener("mouseleave", () => hoverAt(null));
+$("#d-grid").addEventListener("pointerdown", curveDrag);
+for (const ev of ["pointermove", "pointerup", "pointercancel"]) addEventListener(ev, curveDrag);
 $("#d-grid").addEventListener("click", (e) => {
   const sw = e.target.closest("[data-switch]");
   if (sw) return versionAct(sw.dataset.switch);
@@ -1922,7 +2050,7 @@ $("#d-grid").addEventListener("click", (e) => {
   if (vr) return versionOpen(vr.dataset.ver);
   if (detailKind?.[0] === "readings" && e.target.closest(".p-foot")) return resetTally();
   if (detailKind?.[0] === "ranks") return ranksClick(e);
-  if (detailKind?.[0] === "fans") return fanClick(e);
+  if (detailKind?.[0] === "fans") return curveClick(e);
   if (detailKind?.[0] === "win11") return win11Click(e);
   if (detailKind?.[0] === "games") {
     const tab = e.target.closest("[data-games-days]"), row = e.target.closest("[data-game]");

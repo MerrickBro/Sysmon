@@ -916,6 +916,7 @@ function recordLong(s) {
   pushLong("cpu.load", c.load); pushLong("cpu.temp", c.temp); pushLong("cpu.clock", c.clock); pushLong("cpu.power", c.power); pushLong("cpu.cool", c.cool); pushLong("gpu.cool", g.cool);
   pushLong("gpu.load", g.load); pushLong("gpu.temp", g.temp); pushLong("gpu.clock", g.clock); pushLong("gpu.power", g.power);
   pushLong("cpu.rpm", c.fan); pushLong("gpu.rpm", g.fan);
+  if (typeof pushFans === "function") pushFans(s);
   pushLong("gpu.hot", g.hotspot); pushLong("gpu.fan", g.fan_pct); pushLong("gpu.mem", g.mem_clock); pushLong("gpu.enc", g.enc); pushLong("gpu.dec", g.dec);
   pushLong("net.down", n.down); pushLong("net.up", n.up);
   pushLong("fps", s.fps?.status === "on" ? s.fps.fps ?? 0 : null);
@@ -1247,7 +1248,7 @@ let askMode = "pawnio";
 function askFans() {
   askMode = "fans";
   setText($("#ask-text"), "> UNLOCK FAN CONTROL?");
-  setText($("#ask-sub"), "SYSMON WILL BE ABLE TO SET FAN SPEEDS ON THIS PC THROUGH LIBREHARDWAREMONITOR. A FAN SET TOO LOW CAN LET PARTS OVERHEAT, AND WHAT YOU SET IS YOUR RESPONSIBILITY. CASE FANS CAN BE SWITCHED OFF; CPU, PUMP AND GPU FANS NEVER GO UNDER 30%. SYSMON HANDS THE FANS BACK TO THE BOARD WHEN IT CLOSES, WHEN YOU LOCK THIS AGAIN, OR WHEN THE CPU OR GPU REACHES 75°C WITH A FAN OFF OR 85°C. IF SYSMON IS KILLED OR CRASHES, A FAN KEEPS ITS LAST SPEED UNTIL SYSMON STARTS AGAIN OR THE PC RESTARTS.");
+  setText($("#ask-sub"), "SYSMON WILL BE ABLE TO SET FAN SPEEDS ON THIS PC THROUGH LIBREHARDWAREMONITOR. A FAN SET TOO LOW CAN LET PARTS OVERHEAT, AND WHAT YOU SET IS YOUR RESPONSIBILITY. CASE FANS CAN BE SWITCHED OFF; CPU, PUMP AND GPU FANS NEVER GO UNDER 30%. SYSMON HANDS THE FANS BACK TO THE BOARD WHEN IT CLOSES, WHEN YOU LOCK THIS AGAIN, OR WHEN THE CPU OR GPU REACHES 75°C WITH A FAN OFF OR 85°C. IF SYSMON IS KILLED OR CRASHES, A FAN KEEPS ITS LAST SPEED UNTIL SYSMON STARTS AGAIN OR THE PC RESTARTS. A SAVED FAN CURVE STARTS AGAIN WITH SYSMON.");
   setText($("#ask-yes"), "[ I UNDERSTAND, UNLOCK ]");
   setText($("#ask-no"), "[ KEEP LOCKED ]");
   $("#ask").classList.add("open");

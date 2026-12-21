@@ -901,18 +901,50 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-grid .rk-foot button { font-size: 18px; border-style: solid; color: var(--text); padding: 6px 16px; }
 #d-grid .rk-foot button:disabled { opacity: 0.4; cursor: default; }
 /* --== FANS ==-- */
-#d-grid[data-layout="fans"] { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: start; }
-#d-grid .fn-list { background: var(--panel); border: 2px solid var(--frame); padding: 10px 26px; }
-#d-grid .fn-row { display: grid; grid-template-columns: 2fr 1.2fr 0.6fr 1fr 2.4fr; gap: 20px; align-items: center; padding: 14px 0; border-bottom: 2px dashed var(--line); font-size: 24px; color: var(--text); }
-#d-grid .fn-row:last-child { border-bottom: 0; }
-#d-grid .fn-row.warn .fn-now { color: var(--warn); }
-#d-grid .fn-row.off .fn-now, #d-grid .fn-mode { color: var(--dim); }
-#d-grid .fn-name { color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#d-grid .fn-set { text-align: right; white-space: nowrap; }
+#d-grid[data-layout="fans"] { display: flex; flex-direction: column; gap: 22px; }
+.fc-cards { display: grid; gap: 22px; flex: none; }
+.fc-card, .fc-box { background: var(--panel); border: 2px solid var(--frame); padding: 16px 20px; color: var(--muted); min-width: 0; }
+.fc-card.pick { cursor: pointer; }
+.fc-card.pick:hover { border-color: var(--frame-hi); }
+.fc-card.on { border-color: var(--ok); }
+.fc-card > div { display: flex; justify-content: space-between; gap: 12px; font-size: 22px; white-space: nowrap; }
+.fc-card > div span { overflow: hidden; text-overflow: ellipsis; }
+.fc-card > div.dim { font-size: 17px; color: var(--dim); }
+.fc-card b { font-weight: normal; color: var(--bright); }
+.fc-card.warn b { color: var(--warn); }
+.fc-card svg { display: block; width: 100%; height: 100px; margin: 10px 0; }
+.fc-cards.many .fc-card svg { height: 44px; margin: 6px 0; }
+.fc-card polygon, .fc-chart .fill { fill: rgba(var(--glow-rgb), 0.08); }
+.fc-card polyline { fill: none; stroke: var(--ok); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.fc-box { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 450px; gap: 34px; }
+.fc-box[hidden] { display: none; }
+.fc-chart { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.fc-t { font-size: 24px; color: var(--bright); margin-bottom: 8px; }
+.fc-chart svg { flex: 1; min-height: 0; width: 100%; touch-action: none; }
+.fc-chart text { fill: var(--dim); font-size: 18px; font-family: inherit; pointer-events: none; }
+.fc-chart .gl { stroke: rgba(var(--glow-rgb), 0.12); }
+.fc-chart .floor { fill: var(--hot); opacity: 0.07; }
+.fc-chart .line { fill: none; stroke: var(--text); stroke-width: 3; }
+.fc-chart line.now { stroke: var(--ok); stroke-width: 2; stroke-dasharray: 6 6; }
+.fc-chart circle.now, .fc-chart text.now { fill: var(--ok); }
+.fc-chart rect.pt { fill: var(--panel); stroke: var(--bright); stroke-width: 3; cursor: grab; }
+.fc-chart rect.pt.on { fill: var(--bright); }
+.fc-chart text.pt { fill: var(--bright); }
+.fc-box.locked svg { opacity: 0.35; }
+.fc-box.locked .fc-side { align-self: center; }
+.fc-side { min-width: 0; overflow-y: auto; }
+.fc-l { color: var(--dim); font-size: 17px; margin: 16px 0 8px; }
+.fc-l:first-child { margin-top: 0; }
+.fc-r { display: flex; flex-wrap: wrap; gap: 8px; }
+#d-grid .fc-side button { font: inherit; font-size: 20px; margin: 0; color: var(--text); background: none; border: 2px solid var(--frame); padding: 4px 13px; cursor: pointer; }
+#d-grid .fc-side button:hover { color: var(--bright); border-color: var(--frame-hi); }
+#d-grid .fc-side button.on { color: var(--ok); border-color: var(--ok); }
+.fc-none { font-size: 26px; color: var(--muted); }
+.fc-none:empty { display: none; }
+.fc-none small { display: block; font-size: 18px; color: var(--dim); margin-top: 8px; }
 #d-grid .fb { font: inherit; color: var(--text); background: none; border: 2px solid var(--frame); padding: 4px 16px; margin-left: 8px; cursor: pointer; }
 #d-grid .fb:hover { color: var(--bright); border-color: var(--frame-hi); }
 #d-grid .fb.on { color: var(--ok); border-color: var(--ok); }
-#d-grid .fn-foot .fb { font-size: 20px; margin-left: 0; }
 #d-grid .hl-line { width: 100%; height: 90px; margin-top: 14px; }
 #d-grid .hl-line polyline { fill: none; stroke: var(--ok); stroke-width: 3; vector-effect: non-scaling-stroke; }
 #d-grid .hl-line.warn polyline { stroke: var(--warn); }

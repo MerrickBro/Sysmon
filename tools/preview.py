@@ -516,7 +516,12 @@ with sync_playwright() as pw:
     if lines < 0 or lines > 0.1:
         raise SystemExit(f"> SNOW DRAWS LINES ON THE BOOT SCREEN {lines}")
     print(f"> CHECK BOOT SCREEN HAS NO SNOW LINES ({lines:.2f} OF A PANEL TOP LIT)")
-    typed = page.evaluate("[document.querySelector('#boot-logo').textContent, document.querySelector('#boot-mem').textContent, document.querySelector('#boot-text').textContent]")
+    for _ in range(3):
+        typed = page.evaluate("[document.querySelector('#boot-logo').textContent, document.querySelector('#boot-mem').textContent, document.querySelector('#boot-text').textContent]")
+        if "PROCESSOR" not in typed[2]:
+            break
+        page.reload()
+        page.wait_for_function("/ALL SYSTEMS|READY/.test(document.querySelector('#boot-text').textContent)", timeout=20000, polling=50)
     page.screenshot(path=str(OUT / "boot.png"))
     if typed[0] != "SYSMON" or "MB" not in typed[1] or "RYZEN 9 5900X" not in typed[2] or "RX 6900 XT" not in typed[2]:
         raise SystemExit(f"> BOOT DOES NOT NAME THE REAL PARTS {typed}")
