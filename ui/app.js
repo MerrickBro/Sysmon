@@ -511,7 +511,10 @@ function drawLoadHistory() {
     const cv = $(`#${id} .spark canvas`), ctx = fitCanvas(cv);
     ctx.clearRect(0, 0, cv.width, cv.height);
     grid(ctx, cv.width, cv.height, 16);
-    series(ctx, cv.width, cv.height, hist[id], 100, color("--text"), tint("--glow-rgb", 0.08));
+    const full = 100 * (cv.height - 8) / (cv.height - 30);
+    ctx.fillStyle = tint("--glow-rgb", 0.18);
+    ctx.fillRect(0, 26, cv.width, 1);
+    series(ctx, cv.width, cv.height, hist[id], full, color("--text"), tint("--glow-rgb", 0.08));
     scaleText(ctx, "100% // 120S", 14, 2);
     sweep(ctx, cv.width, cv.height, performance.now() + (id === "gpu" ? 1500 : 0), 5000);
     const pk = Math.max(0, ...hist[id].filter((v) => v != null));
@@ -1013,7 +1016,7 @@ function render(s) {
     setBar($(".bar", el), d.pct, d.pct >= 90 ? "hot" : d.pct >= 75 ? "warn" : "");
     setText($(".v", el), `${fix(d.pct)}%`);
     const cap = $(".cap", el);
-    setText(cap, `${bytes(d.used)} / ${bytes(d.total)}${d.full_in != null ? ` // FULL IN ${fullIn(d.full_in)}` : ""}`);
+    setText(cap, d.full_in != null ? `${bytes(d.total - d.used)} LEFT // ${fullIn(d.full_in)}` : `${bytes(d.used)} / ${bytes(d.total)}`);
     cap.className = `cap ${d.full_in == null ? "" : d.full_in < 86400 ? "hot" : d.full_in < 3 * 86400 ? "warn" : ""}`;
     const act = $(".act", el);
     setText(act, d.active == null ? "--" : `${fix(d.active)}%`);

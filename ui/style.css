@@ -472,6 +472,7 @@ body:not(.no-pop) #d-specs.closing :is(.sp-panel, .sp-box) { animation: popClose
 /* --== NETWORK ==-- */
 .p-net { display: flex; flex-direction: column; }
 .p-net h2 { margin-bottom: 12px; }
+.p-net h2 .dim.small { font-size: 18px; }
 .net-rates { display: flex; flex-direction: column; gap: 0; }
 .rate { display: grid; grid-template-columns: 30px 130px 110px 90px 1fr; align-items: baseline; gap: 10px; font-size: 28px; }
 .rate .big2 { text-align: right; font-size: 46px; }
