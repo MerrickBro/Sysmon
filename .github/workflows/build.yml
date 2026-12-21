@@ -94,6 +94,7 @@ jobs:
           python tests/drives.py
           python tests/proc_list.py
           node tests/panels.js
+          node tests/sessions.js
 
       - name: Stamp version
         shell: pwsh

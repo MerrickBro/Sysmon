@@ -121,8 +121,8 @@ class Games:
     def fake(self, now=None):
         now = now or time.time()
         self.loaded, self.sessions = True, []
-        for i, (name, shown, n, hours, avg, low, under, gpu) in enumerate((("RobloxPlayerBeta.exe", "Roblox", 38, 1.1, 142, 88, 0, 71), ("javaw.exe", "Minecraft", 14, 1.6, 96, 41, 2, 78), ("Cyberpunk2077.exe", "Cyberpunk 2077", 6, 1.8, 52, 24, 11, 84), ("RocketLeague.exe", "Rocket League", 5, 0.7, 165, 121, 0, 69))):
+        for i, (name, shown, n, hours, avg, low, under, gpu) in enumerate((("RobloxPlayerBeta.exe", "Roblox", 38, 1.1, 142, 88, 0, 71), ("javaw.exe", "Minecraft", 14, 1.6, 96, 41, 2, 78), ("Cyberpunk2077.exe", "Cyberpunk 2077", 6, 1.8, 52, 24, 11, 84), ("RocketLeague.exe", "Rocket League", 5, 0.7, 165, 121, 0, 69), ("game.exe", "Game", 7, 1.3, 114, 86, 0, 76))):
             for k in range(n):
                 secs = round(hours * 3600 * (0.6 + 0.8 * abs(math.sin(k * 1.7 + i))))
                 start = now - (k * 28 / n + i * 0.4 + 0.2) * 86400
-                self.sessions.append({"name": name, "title": shown, "start": round(start), "end": round(start + secs), "secs": secs, "fps_secs": secs, "avg": avg + round(6 * math.sin(k)), "low1": low, "under30": round(secs * under / 100), "gpu": gpu})
+                self.sessions.append({"name": name, "title": shown, "start": round(start), "end": round(start + secs), "secs": secs, "fps_secs": secs, "avg": avg + round(6 * math.sin(k)), "low1": low + round(5 * math.cos(k * 1.3)), "under30": round(secs * under / 100), "gpu": gpu})
