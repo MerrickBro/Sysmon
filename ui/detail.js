@@ -1187,12 +1187,23 @@ function closeSpecs(now = false) {
   shut(box);
 }
 
+// -= Pop-out title, stepped down in size until it fits =-
+function fitTitle(text) {
+  const el = $("#d-title"), pick = $("#d-only"), key = `${text}|${pick.hidden}|${pick.textContent}|${$("#d-info").hidden}|${$("#d-range").textContent.length}`;
+  if (el._fit === key) return;
+  el._fit = key;
+  setText(el, text);
+  for (const px of [44, 38, 32, 28]) {
+    el.style.fontSize = `${px}px`;
+    if (el.scrollWidth <= el.clientWidth) break;
+  }
+}
+
 // -= Draw the open detail view =-
 async function renderDetail() {
   if (!detailKind || !lastStats) return;
   const [kind, arg] = detailKind;
   const spec = DETAIL[kind](lastStats, arg);
-  setText($("#d-title"), spec.title);
   renderRangeBar(spec.log);
   if (spec.log) {
     detailSpec = spec;
@@ -1200,11 +1211,13 @@ async function renderDetail() {
     renderOnlyPick(kind);
     $("#d-sens").innerHTML = ""; $("#d-sens")._html = "";
     renderSpecButton(kind);
+    fitTitle(spec.title);
     return spec.custom ? spec.custom() : renderLog();
   }
   const want = detailKind;
   renderSpecButton(kind);
   renderOnlyPick(kind);
+  fitTitle(spec.title);
   if (kind === "disk") loadDrive(arg);
   await Promise.all([loadHistory(), specsUp ? loadSpecs() : null]);
   if (detailKind !== want) return;
