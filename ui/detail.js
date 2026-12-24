@@ -1728,9 +1728,10 @@ function bloatHtml(b) {
   const sv = b.svc || { running: [], kept: [] }, run = bloatOnly === "svc" ? [] : b.running || [], srun = sv.running || [];
   const picked = run.filter((x) => bloatPick.has(x.key)).concat(srun.filter((x) => svcPick.has(x.key)));
   const total = picked.reduce((n, x) => n + x.bytes, 0), warns = bloatKeep ? picked.filter((x) => x.warn) : [];
-  const rowOf = (x, kind, on) => `<div class="bl-row${on ? " on" : ""}" data-bloat-pick="${x.key}"${kind === "svc" ? " data-svc" : ""}><span class="bx"></span><span class="n">${x.label}<small>${x.what || ""}${x.warn ? ` // <em class="w">${x.warn}</em>` : x.note ? ` // ${x.note}` : ""}</small></span><span class="c">${x.bytes ? bytes(x.bytes) : "SHARED"}</span><button class="bl-q" data-what="${kind}|${x.key}">?</button></div>`;
-  const rows = run.map((x) => rowOf(x, "bloat", bloatPick.has(x.key))).join(""), srows = srun.map((x) => rowOf(x, "svc", svcPick.has(x.key))).join("");
-  const backOf = (k, kind) => `<div class="bl-row kept"><span class="n">${k.label}</span>${k.warn ? `<span class="w">${k.warn}</span>` : ""}<button data-bloat-back="${k.key}"${kind === "svc" ? " data-svc" : ""}>LET BACK</button></div>`;
+  const rowOf = (x, kind, on) => `<div class="bl-row${on ? " on" : ""}" data-bloat-pick="${esc(x.key)}"${kind === "svc" ? " data-svc" : ""}><span class="bx"></span><span class="n">${esc(x.label)}<small>${esc(x.what || "")}${x.warn ? ` // <em class="w">${x.warn}</em>` : x.note ? ` // ${x.note}` : ""}</small></span><span class="c">${x.bytes ? bytes(x.bytes) : "SHARED"}</span><button class="bl-q" data-what="${kind}|${esc(x.key)}">?</button></div>`;
+  const rows = run.map((x) => rowOf(x, "bloat", bloatPick.has(x.key))).join(""), svcRows = (list) => list.map((x) => rowOf(x, "svc", svcPick.has(x.key))).join("");
+  const apps = srun.filter((x) => x.app), srows = svcRows(srun.filter((x) => !x.app)) + (apps.length ? `<div class="bl-g">FROM YOUR PROGRAMS // ${apps.length}<small>THE PROGRAM MAY NOT WORK FULLY WITHOUT IT</small></div>${svcRows(apps)}` : "");
+  const backOf = (k, kind) => `<div class="bl-row kept"><span class="n">${esc(k.label)}</span>${k.warn ? `<span class="w">${k.warn}</span>` : ""}<button data-bloat-back="${esc(k.key)}"${kind === "svc" ? " data-svc" : ""}>LET BACK</button></div>`;
   const back = (bloatOnly === "svc" ? [] : b.kept || []).map((k) => backOf(k, "bloat")).join("") + (sv.kept || []).map((k) => backOf(k, "svc")).join("");
   const any = run.length + srun.length;
   return `<div class="bl">`
@@ -1738,7 +1739,7 @@ function bloatHtml(b) {
     + `<div class="bl-h${bloatOnly === "svc" ? "" : " bl-kept"}">EXTRA SERVICES // ${srun.length} RUNNING${srun.length ? ` // ${bytes(srun.reduce((n, x) => n + x.bytes, 0))}` : ""}</div>${srows || `<div class="dim">NONE OF THEM IS RUNNING</div>`}`
     + (any ? `<div class="bl-row bl-keep${bloatKeep ? " on" : ""}" data-bloat-keep><span class="bx"></span><span class="n">KEEP THEM FROM COMING BACK</span></div>`
     + `<div class="bl-sub in">STOPS THEM STARTING WITH WINDOWS // LET BACK ANY TIME</div>`
-    + warns.map((x) => `<div class="bl-warn">${x.label} WILL STAY OFF // ${x.warn}</div>`).join("")
+    + warns.map((x) => `<div class="bl-warn">${esc(x.label)} WILL STAY OFF // ${x.warn}</div>`).join("")
     + `<div class="bl-go"><button data-bloat-go${picked.length && !bloatBusy ? "" : " disabled"}>${bloatOnly === "svc" ? `STOP ${picked.length} // ${bytes(total)}` : `BYE BYE ${bytes(total)}`}</button><button data-bloat-close>CANCEL</button></div>` : `<div class="bl-go"><button data-bloat-close>CLOSE</button></div>`)
     + (back ? `<div class="bl-h bl-kept">KEPT AWAY</div>${back}` : "") + "</div>";
 }
