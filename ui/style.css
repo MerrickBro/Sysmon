@@ -835,6 +835,8 @@ body:not(.bloom) .gauge g.tips { display: none; }
 #d-procs.bloat-open .pinfo { flex: 1; min-height: 0; overflow-y: auto; margin-bottom: 0; }
 #d-procs .bl { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
 #d-procs .bl-h { color: var(--text); padding-bottom: 8px; border-bottom: 2px solid var(--line); }
+#d-procs .bl-g { color: var(--muted); margin-top: 8px; padding-bottom: 6px; border-bottom: 2px dashed var(--line); }
+#d-procs .bl-g small { display: block; font-size: 14px; color: var(--dim); }
 #d-procs .bl-row { display: flex; align-items: center; gap: 14px; color: var(--dim); cursor: pointer; }
 #d-procs .bl-row.on, #d-procs .bl-row.on .c { color: var(--text); }
 #d-procs .bl-row:hover { color: var(--bright); }

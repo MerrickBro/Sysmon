@@ -59,13 +59,13 @@ def path_of(pids):
 # -= Facts for the card: title, rows, the pids to measure, what to search for =-
 def what(kind, key, watch=None, demo=False):
     if kind == "svc":
-        e = services.BY_KEY.get(key)
+        e = services.entry(key, demo)
         if not e:
             return {"ok": False, "error": "NOT ON THE LIST"}
         out = {"ok": True, "title": e["label"], "q": f"{e['names'][0]} Windows service", "term": e.get("term", e["label"].title()), "url": "", "rows": [], "pids": [], "note": ""}
         if demo:
-            mb = dict(services.DEMO_RUNNING).get(key)
-            out["rows"] = [["FULL NAME", f"{e['names'][0]}"], ["MADE BY", "MICROSOFT CORPORATION // SIGNED"], ["FILE", rf"C:\Windows\System32\{e['names'][0].lower()}.dll"],
+            mb, maker = dict(services.DEMO_RUNNING).get(key), e.get("maker", "MICROSOFT CORPORATION")
+            out["rows"] = [["FULL NAME", f"{e['names'][0]}"], ["MADE BY", f"{maker} // SIGNED" if maker else ""], ["FILE", "" if "maker" in e else rf"C:\Windows\System32\{e['names'][0].lower()}.dll"],
                            ["STARTS", "WITH WINDOWS"], ["SERVICES", ", ".join(e["names"]) if len(e["names"]) > 1 else ""]]
             out["demo_mb"] = mb
             return out

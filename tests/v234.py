@@ -13,6 +13,9 @@ from parts import about, bloat, services
 
 # --== EXTRA SERVICES ==--
 
+APPS = {}
+
+
 class FakeScm:
     def __init__(self):
         self.starts = {"sysmain": (2, True), "diagtrack": (2, False), "dmwappushservice": (3, False), "spooler": (2, False)}
@@ -20,6 +23,10 @@ class FakeScm:
 
     def start(self, name):
         return self.starts.get(name.lower(), "NOT INSTALLED")
+
+    def config(self, name):
+        self.asked = getattr(self, "asked", []) + [name]
+        return {"path": APPS[name], "display": name} if name in APPS else "NOT INSTALLED"
 
     def set_start(self, name, kind, late=False):
         if name.lower() in self.refuse:
@@ -78,12 +85,52 @@ assert services.let_back("fax")["error"] == "NOT KEPT AWAY" and services.bye([],
 services.SCM[0].refuse = set()
 assert services.let_back("diagtrack")["ok"] and saved["svc_kept"] == {}
 
+# --== SERVICES FROM INSTALLED PROGRAMS ==--
+
+APPS.update({"Steam Client Service": r'"C:\Program Files (x86)\Common Files\Steam\steamservice.exe" /RunAsService', "Themes": r"C:\Windows\system32\svchost.exe -k netsvcs",
+             "SomeAV": r'"C:\Program Files\Malwarebytes\Anti-Malware\MBAMService.exe"', "edgeupdate": r'"C:\Program Files (x86)\Microsoft\EdgeUpdate\MicrosoftEdgeUpdate.exe" /svc',
+             "BEService": r'"C:\Program Files (x86)\Common Files\BattlEye\BEService.exe"', "Plain": r"C:\Program Files\Plain App\plain.exe -x", "Early": r"system32\early.exe"})
+real = services.MAP[0].by_pid
+services.MAP[0].by_pid = {20 + i: [(n, n, n)] for i, n in enumerate(APPS)} | {40: [("PerUser", "PerUser", "PerUser_1a2b3")]}
+services.SCM[0].starts.update({"steam client service": (3, False)})
+got = {r["key"]: r for r in services.view(rows)["running"]}
+assert set(got) == {"app:Steam Client Service", "app:BEService", "app:Plain"}, got
+assert not any(r["on"] for r in got.values()) and got["app:Steam Client Service"]["what"] == "PART OF STEAM" and got["app:BEService"]["warn"] and got["app:Plain"]["what"] == "PART OF PLAIN APP"
+services.view(rows)
+assert services.SCM[0].asked.count("Plain") == 1 and "PerUser" not in services.SCM[0].asked, "each service is looked up once"
+assert services.bye(["app:Themes", "app:SomeAV", "app:edgeupdate", "app:Dhcp"], True, rows)["error"] == "NOTHING PICKED", "only what is on the page can be stopped"
+r = services.bye(["app:Steam Client Service"], True, rows)
+assert r["ok"] and saved["svc_kept"] == {"app:Steam Client Service": [["Steam Client Service", 3, False]]} and services.SCM[0].starts["steam client service"][0] == 4, r
+services.MAP[0].by_pid = {}
+assert services.view(rows)["kept"] == [{"key": "app:Steam Client Service", "label": "STEAM CLIENT SERVICE", "warn": ""}]
+assert services.let_back("app:Steam Client Service")["ok"] and services.SCM[0].starts["steam client service"] == (3, False) and saved["svc_kept"] == {}
+services.MAP[0].by_pid = real
+APPS.clear()
+assert services.BY_KEY["nvapp"]["names"][0] == "NvContainerLocalSystem" and not services.BY_KEY["nvapp"]["on"] and not services.BY_KEY["nvscreen"]["on"]
+assert all(not e["on"] for e in services.EXTRA if e.get("warn")), "nothing with a warning starts ticked"
+assert len(services.LISTED) == sum(len(e["names"]) for e in services.EXTRA), "no service is listed twice"
+
 demo = services.view(demo=True)
-assert len(demo["running"]) == 7 and demo["kept"][0]["key"] == "fax"
+assert len(demo["running"]) == 16 and demo["kept"][0]["key"] == "fax"
 r = services.bye(["sysmain"], True, demo=True)
 assert r["freed"] == 96 * 2**20 and "sysmain" in services.DEMO["kept"] and services.let_back("sysmain", demo=True)["ok"]
 services.DEMO["gone"].clear()
 print("EXTRA SERVICES OK")
+
+
+# --== LIVE LIST ON WINDOWS, READ ONLY ==--
+
+if monitor.IS_WIN:
+    man, kept_map, kept_scm = services.Scm(), services.MAP[0], services.SCM[0]
+    known = {n: man.config(n) for e in services.EXTRA for n in e["names"]}
+    print("LIVE SERVICES KNOWN HERE", sorted(n for n, c in known.items() if isinstance(c, dict)))
+    print("LIVE SERVICES NOT HERE", sorted(n for n, c in known.items() if not isinstance(c, dict)))
+    live = monitor.ServiceMap()
+    live.by_pid = live.scan()
+    services.MAP[0], services.SCM[0] = live, man
+    services.SEEN.clear()
+    print("LIVE EXTRA SERVICES", [(r["key"], r["what"]) for r in services.view({})["running"]])
+    services.MAP[0], services.SCM[0] = kept_map, kept_scm
 
 
 # --== BYE BYE BLOAT AND SERVICES TOGETHER ==--
