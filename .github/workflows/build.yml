@@ -96,6 +96,8 @@ jobs:
           node tests/panels.js
           node tests/sessions.js
           python tests/fan_curve.py
+          python tests/http_guard.py
+          node tests/escape.js
 
       - name: Stamp version
         shell: pwsh

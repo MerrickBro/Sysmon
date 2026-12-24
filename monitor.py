@@ -2373,12 +2373,29 @@ def demo_info(name):
             "fileversion": "1.2.3", "user": "user"}
 
 
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(UI_DIR), **kwargs)
 
+    # -= Asked for by this PC's own address, not by a web page's name pointed at it =-
+    def host_ok(self):
+        return (self.headers.get("Host") or "").rsplit(":", 1)[0].lower() in LOCAL_HOSTS
+
+    # -= The JSON object a request carries; ValueError for anything else =-
+    def read_body(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        data = json.loads(self.rfile.read(length) or b"{}") if length >= 0 else None
+        if not isinstance(data, dict):
+            raise ValueError("BAD REQUEST")
+        return data
+
     # -= Serve stats or files =-
     def do_GET(self):
+        if not self.host_ok():
+            return self.send_error(403)
         if self.path.startswith("/api/stats"):
             now_watching(asked=True)
             with STATE["lock"]:
@@ -2523,6 +2540,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path.startswith("/api/next-monitor"):
+            if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
+                return self.send_error(403)
             where = WINDOW_API["api"].next_monitor() if WINDOW_API.get("api") else None
             body = json.dumps({"display": where}).encode()
             self.send_response(200)
@@ -2548,6 +2567,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     # -= Kill a program, token required =-
     def do_POST(self):
+        if not self.host_ok():
+            return self.send_error(403)
         if self.path.startswith("/api/quit") and self.headers.get("X-Sysmon-Quit") == "1":
             self.send_response(200)
             self.end_headers()
@@ -2561,8 +2582,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if not self.path.startswith("/api/kill"):
             try:
-                length = int(self.headers.get("Content-Length") or 0)
-                data = json.loads(self.rfile.read(length) or b"{}")
+                data = self.read_body()
                 if self.path.startswith("/api/log"):
                     result = ui_log(data)
                 elif self.path.startswith("/api/pawnio"):
@@ -2665,6 +2685,9 @@ class Handler(SimpleHTTPRequestHandler):
                     result = save_settings(data)
             except (ValueError, TypeError, OSError) as err:
                 result = {"ok": False, "error": str(err)}
+            except Exception:
+                log(f"HTTP ERROR: {traceback.format_exc().rstrip()}")
+                result = {"ok": False, "error": "SEE SYSMON.LOG"}
             body = json.dumps(result).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -2672,9 +2695,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         try:
-            length = int(self.headers.get("Content-Length") or 0)
-            name = json.loads(self.rfile.read(length) or b"{}").get("name")
-        except ValueError:
+            name = str(self.read_body().get("name") or "")
+        except (ValueError, RecursionError):
             name = None
         watch = STATE.get("procs")
         result = watch.kill(name) if watch else {"ok": False, "error": "DEMO MODE"}
@@ -2764,6 +2786,10 @@ def phone_list():
 
 
 class PhoneHandler(Handler):
+    # -= Phones come in by this PC's network address or name; the cookie decides =-
+    def host_ok(self):
+        return True
+
     # -= A phone that logged in with the code, from its cookie =-
     def phone_ok(self):
         return phone_list().check(cookie_token(self.headers.get("Cookie")), self.client_address[0])

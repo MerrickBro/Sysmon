@@ -47,8 +47,8 @@ A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in
 - `parts/programs.py`: process table, CPU/IO/RAM users, program names, frozen apps, icons, kill.
 - `parts/network.py`: ping and per-program network (ETW, needs admin). `parts/fps.py`: PresentMon FPS (needs admin). `parts/apps.py`: OBS and Parsec. `parts/specs.py`: component specs via PowerShell.
 - `monitor.py`: `Collector.collect()` builds one snapshot (`cpu`, `gpu`, `ram`, `procs`, `net`, `disks`, `kinds`, `titles`, `fps`...) into `STATE["stats"]`; `DemoCollector` fakes it. Then settings, profiles, history and alert log, auto update, versions, the HTTP server and the window.
-- HTTP: `/api/live` is a WebSocket push (polling takes over after 5 s of silence). GETs: stats, fps, icon, info, history, alerts, specs, sensors, versions, settings, config. POSTs need the `X-Sysmon-Token` header. `POST /api/range` saves only `detail_range`; the rest go through `/api/settings`, which also releases the auto profile.
-- `ui/index.html` loads classic scripts in order app, detail, holo, fx, fun, settings; they share globals, and cross-file calls are guarded with `typeof fn === "function"`.
+- HTTP: `/api/live` is a WebSocket push (polling takes over after 5 s of silence). GETs: stats, fps, icon, info, history, alerts, specs, sensors, versions, settings, config. `Handler` answers only to the Host names in `LOCAL_HOSTS` (`host_ok`; the phone server takes any, its cookie decides). POSTs need the `X-Sysmon-Token` header and a JSON object (`read_body`). `GET /api/next-monitor` needs no token, for `move.bat`, but refuses other websites. `POST /api/range` saves only `detail_range`; the rest go through `/api/settings`, which also releases the auto profile.
+- `ui/index.html` loads classic scripts in order app, detail, holo, fx, fun, settings; they share globals, and cross-file calls are guarded with `typeof fn === "function"`. Names from outside (Parsec, programs, settings, errors) go through `esc()` before `innerHTML`; `toast` escapes its own text.
 - `ui/app.js`: config and colors (`color()`, `tint()`), gauges, graphs, `render(s)`, the socket, the `frame(t)` loop, themes, boot, keys. `ui/detail.js`: the pop-out and specs screen. `ui/fx.js`: smoke, sparks, haze, liquid RAM, warp stars. `ui/fun.js`: snow, tilt, CRT tube (`applyFun` from `applyCfg`) and away mode (`awayTick` each second, `awayFrame` takes over `frame` while away; uses `idle_s`, the PC-wide idle seconds that `add_app` adds on Windows outside demo). `ui/holo.js`: WebGL part hologram. `ui/settings.js`: settings page, profiles, the find box (`findSettings`) and reset a tab (`resetTab`, defaults from `settings_view()["defaults"]`).
 - A new key goes in `onKey` (`app.js`) and in `KEY_LIST` beside it, which fills the `?` key list.
 - A new screen also gets a tile in `MENU` (`app.js`), the screen behind the MENU button and Tab. Its find box lists the tiles and every row of `SETTINGS`; `menuGo` opens the pick (`MENU_SIDE` clicks a side-panel button of the RAM pop-out).
@@ -68,12 +68,9 @@ A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in
 - No motion (`anim_fps` 0): liquid RAM, warp stars, smoke, packet dots and LEDs freeze on screen instead of clearing; fan spin and breathing borders keep animating.
 - Fixed colors the theme test misses: `app.js` (blue `--warn` in graphs), `fx.js` top, `detail.js` `MAP_COLORS`.
 - Breathing glow position is measured only when its level changes, so it is off after a resize or a `fill_window` change.
-- Parsec user and host names go into `innerHTML` unescaped (`app.js`, `detail.js`); use `esc()`.
-- No Host header check: `GET /api/config` returns the token, and `GET /api/next-monitor` moves the window with no token.
 - `lhm_url` changes reach readings at once but the LHM host keeps the old URL until restart; it is not in `RESTART_KEYS`.
 - An `installer.iss`-only push builds but reuses the last tag, since the file is not in `SHIPPED`.
 - Auto update skips the SHA-256 check when GitHub gives no digest, and swallows per-file install errors.
-- POST handlers catch only ValueError, TypeError and OSError, so a malformed JSON body drops the connection.
 - `cpu_limit` and `port` have no settings row.
 
 ## Testing

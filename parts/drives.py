@@ -101,7 +101,7 @@ class Health:
                                   capture_output=True, timeout=60, creationflags=0x08000000)
             self.disks = parse_health(done.stdout.decode("utf-8", "replace"))
             self.error = None if self.disks else "NO ANSWER FROM WINDOWS"
-            log(f"DRIVE HEALTH // " + ", ".join(f"DISK {k} {v['h']} errors {v['re']}/{v['we']} wear {v['w']}" for k, v in self.disks.items()))
+            log("DRIVE HEALTH // " + ", ".join(f"DISK {k} {v['h']} errors {v['re']}/{v['we']} wear {v['w']}" for k, v in self.disks.items()))
         except Exception as err:
             self.error = "COULD NOT READ DRIVE HEALTH"
             log(f"DRIVE HEALTH FAILED: {err!r}")

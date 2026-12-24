@@ -76,7 +76,7 @@ class Phones:
             count, until = self.fails.get(ip, (0, 0))
             if until > now:
                 return None, f"LOCKED // TRY AGAIN IN {int((until - now) // 60) + 1} MIN"
-            if not secrets.compare_digest(str(code or "").strip(), self.code):
+            if not secrets.compare_digest(str(code or "").strip().encode("utf-8", "replace"), self.code.encode()):
                 count += 1
                 self.wrong.append(now)
                 self.fails[ip] = (0, now + LOCK_S) if count >= TRIES else (count, 0)
