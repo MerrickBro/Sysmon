@@ -1095,12 +1095,12 @@ function renderParsec(p) {
       <div class="p-sub">THE PASSWORD GOES TO PARSEC ONCE AND IS NOT SAVED. ONLY THE SESSION IS KEPT, IN PARSEC_SESSION.JSON.</div></div>`;
   } else {
     const ago = p.checked ? `${Math.max(0, Math.round(Date.now() / 1000 - p.checked))} S AGO` : "-";
-    const rows = (p.hosts || []).map((h) => `<div class="pk${h.watch ? " watch" : ""}"><span>${h.user.toUpperCase()}${h.watch ? " *" : ""}</span><span>${h.host.toUpperCase()}</span><span>${h.players}/${h.max || "-"}</span><span class="${h.online ? "ok" : ""}">${h.online ? "AVAILABLE" : "OFFLINE"}</span></div>`).join("");
+    const rows = (p.hosts || []).map((h) => `<div class="pk${h.watch ? " watch" : ""}"><span>${esc(h.user.toUpperCase())}${h.watch ? " *" : ""}</span><span>${esc(h.host.toUpperCase())}</span><span>${esc(h.players)}/${esc(h.max || "-")}</span><span class="${h.online ? "ok" : ""}">${h.online ? "AVAILABLE" : "OFFLINE"}</span></div>`).join("");
     const when = (t) => new Date(t * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }).toUpperCase();
-    const ev = [...(p.events || [])].reverse().slice(0, 6).map((e) => `<div class="pk"><span>${when(e.t)}</span><span>${e.user.toUpperCase()}</span><span></span><span class="${e.up ? "ok" : ""}">${e.up ? "CAME ON" : "WENT OFF"}</span></div>`).join("");
+    const ev = [...(p.events || [])].reverse().slice(0, 6).map((e) => `<div class="pk"><span>${when(e.t)}</span><span>${esc(e.user.toUpperCase())}</span><span></span><span class="${e.up ? "ok" : ""}">${e.up ? "CAME ON" : "WENT OFF"}</span></div>`).join("");
     html = `<div class="pk lh"><span>WHO</span><span>COMPUTER</span><span>IN USE</span><span>STATUS</span></div>${rows || '<div class="dim">NO COMPUTERS SHARED WITH YOU ARE ONLINE</div>'}
       ${ev ? `<div class="p-sub">RECENT</div>${ev}` : ""}
-      <div class="p-foot"><span>WATCHING: ${(p.watch || []).join(", ").toUpperCase() || "NOBODY // SET PARSEC WATCH IN SETTINGS > SOURCES"}</span><span class="spacer"></span><span>${p.status === "error" ? "CAN'T REACH PARSEC // " : ""}CHECKED ${ago}</span><button data-act="logout">[ LOG OUT ]</button></div>`;
+      <div class="p-foot"><span>WATCHING: ${esc((p.watch || []).join(", ").toUpperCase()) || "NOBODY // SET PARSEC WATCH IN SETTINGS > SOURCES"}</span><span class="spacer"></span><span>${p.status === "error" ? "CAN'T REACH PARSEC // " : ""}CHECKED ${ago}</span><button data-act="logout">[ LOG OUT ]</button></div>`;
   }
   if (box._html !== html) { box.innerHTML = html; box._html = html; }
 }

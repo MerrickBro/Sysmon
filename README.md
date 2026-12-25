@@ -175,7 +175,7 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `update_check` | A while after start and then every 6 hours, asks GitHub for the newest release. The title bar shows the running version, and `[ UPDATE vX.Y.Z ]` when a newer one is out (click it for how to get it). Nothing is downloaded. Default on. |
 | `auto_update` | Release build only (`Sysmon.exe` from the Releases page): a minute after start and then every 6 hours, checks GitHub for a newer release, downloads it, checks its SHA-256 against the release, swaps the exe and restarts. `config.json`, history and logs are never touched. Default off. When running from source, use `git pull`. |
 | `typewriter` | TOP USER, FASTEST RISE and the FPS app name type themselves out when they change (default on). |
-| `haze`, `packet_flow`, `drive_leds`, `fan_spin`, `grid_drift` | Separate switches for the heat haze over hot panels, the packets streaming past the NET arrows, the drive R/W lights, the spinning fan icons and the drifting background grid (all default on). |
+| `haze`, `packet_flow`, `drive_leds`, `fan_spin`, `grid_drift` | Separate switches for the heat haze over hot panels, the packets streaming past the NET arrows, the drive R/W lights, the spinning fan icons and the drifting background grid (default on, except `haze` and `grid_drift`). |
 | `icons` | Program icons beside TOP USER and FASTEST RISE and in the hover card (default on). |
 | `kind_symbols` | The type symbol in front of each program in the popout lists, and its legend (default on). |
 | `group_helpers` | Count helper processes under the app that launched them, as Task Manager does (default on). Off lists every exe under its own name. |
@@ -194,10 +194,10 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `hologram` | A rotating point cloud hologram of the part in a framed box left of the specs popout, drawn on the GPU (default on). |
 | `holo_heat` | The hologram's color follows the part's temperature, ice blue to orange, easing smoothly (default on). |
 | `liquid_ram` | The RAM panel fills like a sloshing tank to the memory load (default on). Off when animation FPS is 0. |
-| `warp_stars` | Stars streaming behind the panels, faster with higher FPS (default on). Off when animation FPS is 0. |
+| `warp_stars` | Stars streaming behind the panels, faster with higher FPS (default off). Off when animation FPS is 0. |
 | `warp_style` | `soft` (short dim streaks), `dust` (drifting dots) or `edge` (streaks only near the edges). Default `dust`. |
 | `snow`, `snow_when` | Snowflakes fall over the screen and pile up on the panel tops; panels over 50 °C melt their pile and drip, faster as they near the hot mark (default on). `snow_when` is `december` (default) or `always`. Off when animation FPS is 0. |
-| `tilt` | Panels lean up to 6° toward the mouse with a soft sheen where it points, and settle flat when the mouse rests (default on). Off when animation FPS is 0. |
+| `tilt` | Panels lean up to 6° toward the mouse with a soft sheen where it points, and settle flat when the mouse rests (default off). Off when animation FPS is 0. |
 | `crt_tube`, `crt_strength` | An old CRT tube over the whole screen: rounded dark glass edges, a red and blue color fringe on text, deeper scanlines and a faint flicker. `crt_strength` is 10 to 100 (default 60). Off by default in every profile, as it costs some GPU. |
 | `away_mode`, `away_min` | When the PC has had no key or mouse input for `away_min` minutes (default 10), the panels fade into a big clock with a slowly turning graphics card hologram. Any mouse move or key wakes it. Never while a game is running (default on). |
 | `neon_bloom` | The leading lit segments of any bar or dial over 50% glow, more as it nears 100%. Off when animation FPS is 0 (default on). |
@@ -225,7 +225,7 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `tray_temps` | Two more tray icons that show the CPU and GPU temps as numbers, warmer colours as they heat (default off). Needs `tray` on. |
 | `sleep_hidden` | Frees the screen's memory while nobody can see it. When the Sysmon window has been minimized or fully covered by other windows for `sleep_after_s` seconds (default 30), its page is swapped for a tiny black one; it comes back within about 2 seconds of being seen again, without the start sequence. Readings, history, alerts, game history, the tray icon and the in-game overlay carry on. The short graphs on the main screen start empty after a wake (default off). |
 | `small_screen` | How Sysmon fits a window smaller than its normal layout. `scroll` (default) puts two panels a row and the screen scrolls. `shrink` scales the whole screen down to fit. |
-| `phone_view` | Look at Sysmon from a phone or another device on your own Wi-Fi (default off). Settings > DISPLAY shows a QR code, the address and a 4-digit code; only devices that type the code can see it. The phone can look, not change anything, and nothing goes to the internet. NEW CODE logs out every phone; DISCONNECT drops one. Windows may ask once to let Sysmon through its firewall. |
+| `phone_view` | Look at Sysmon from a phone or another device on your own Wi-Fi (default off). Settings > DISPLAY shows a QR code, the address and a 4-digit code; only devices that type the code can see it. The phone can look, not change anything, and nothing goes to the internet. NEW CODE changes the code but phones already in stay in; DISCONNECT drops one. Windows may ask once to let Sysmon through its firewall. |
 | `phone_port` | Port for the phone view (default 8791). |
 | `overlay` | In-game overlay: a few lines of readings in a corner of the game's screen, with a soft shadow and no box (default off on every profile). It never takes clicks or focus. Works in borderless and windowed games; games in exclusive fullscreen draw over it. It draws on your PC only and uses no network. |
 | `overlay_show` | `game` shows it while a game is in front (the hotkey hides it for that game), `hotkey` shows it only when you press the hotkey. |
@@ -240,6 +240,15 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `nic` | Network adapter name. Blank picks the busiest one. |
 | `drives` | Drives to show, like `["C:\\", "D:\\"]`. Blank shows up to 4. |
 | `temp_warn`, `temp_hot` | Where temperature bars turn amber and pink. |
+| `theme`, `theme_main`, `theme_accent` | Color theme: `blue` (default), `amber`, `green`, `white`, `red`, `purple`, `pink`, `cyan` or `custom`. The other two are the hex colors `custom` is built from. |
+| `fill_window` | Stretch the layout over the whole window (default on). Off keeps 16:9 with bars. |
+| `peak_ticks`, `dial_sweep`, `power_on`, `pop_open`, `draw_in`, `key_flash`, `theme_fade` | Separate switches for the peak mark on the dials, the dial sweep and panel power-on at start, pop-outs opening from a line, graphs drawing in, the title bar label flash and the theme crossfade (all default on). |
+| `lhm_url` | Address of LibreHardwareMonitor's web server (default `http://localhost:8085/data.json`). |
+| `presentmon` | File name of the PresentMon exe (default `PresentMon.exe`). Needs a restart. |
+| `ping_hosts` | Addresses the NET panel pings (default `gateway` and `1.1.1.1`). `gateway` is the `.1` address of your own network. Needs a restart. |
+| `obs_url`, `obs_password` | OBS WebSocket address (default `ws://127.0.0.1:4455`) and its password. |
+| `parsec_watch` | Parsec friends to announce when their computer comes on, as `name` or `name#id`. |
+| `port` | Port the page is served on (default 8790). Needs a restart, and `move.bat` expects 8790. |
 
 Drives show used space plus live activity (`ACT`, like Task Manager's active time) and read/write speed.
 

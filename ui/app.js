@@ -774,7 +774,7 @@ function renderPing(list) {
     const cls = p.ms == null ? "down" : p.ms >= 80 ? "bad" : "";
     const lvl = !p.loss ? "" : p.loss >= 10 ? "hot" : "warn";
     const loss = p.loss == null ? "" : `<i class="${lvl}" title="lost in the last minute">${fix(p.loss)}%</i>`;
-    return `<span>PING ${p.name} <b class="${cls}">${p.ms == null ? "LOST" : p.ms < 0.1 ? "<1 ms" : `${fix(p.ms, p.ms < 10 ? 1 : 0)} ms`}</b>${loss}</span>`;
+    return `<span>PING ${esc(p.name)} <b class="${cls}">${p.ms == null ? "LOST" : p.ms < 0.1 ? "<1 ms" : `${fix(p.ms, p.ms < 10 ? 1 : 0)} ms`}</b>${loss}</span>`;
   }).join("");
   const last = list[list.length - 1];
   push(hist.ping, last ? last.ms : null);
@@ -1598,7 +1598,7 @@ let toastTimer;
 // -= Show a centered message =-
 function toast(text, sub = "") {
   const el = $("#toast");
-  el.innerHTML = `&gt; ${text}${sub ? `<small>${sub}</small>` : ""}`;
+  el.innerHTML = `&gt; ${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ""}`;
   el.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove("show"), 2500);
