@@ -3463,7 +3463,9 @@ def tray_loop(api):
         pystray.MenuItem("Settings", lambda *_: open_settings()),
         pystray.MenuItem("Quit", quit_app),
     )
-    icon = pystray.Icon("MerrickBroSysmon", Image.open(ICON_PATH), TITLE, menu)
+    image = Image.open(ICON_PATH)
+    image.size = (32, 32)
+    icon = pystray.Icon("MerrickBroSysmon", image, TITLE, menu)
     log("TRAY ICON ON")
     TRAY["icon"] = icon
     icon.run()
