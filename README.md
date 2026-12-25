@@ -240,6 +240,15 @@ Settings live in `config.json` in one shared folder, `%LOCALAPPDATA%\MerrickBro\
 | `nic` | Network adapter name. Blank picks the busiest one. |
 | `drives` | Drives to show, like `["C:\\", "D:\\"]`. Blank shows up to 4. |
 | `temp_warn`, `temp_hot` | Where temperature bars turn amber and pink. |
+| `theme`, `theme_main`, `theme_accent` | Color theme: `blue` (default), `amber`, `green`, `white`, `red`, `purple`, `pink`, `cyan` or `custom`. The other two are the hex colors `custom` is built from. |
+| `fill_window` | Stretch the layout over the whole window (default on). Off keeps 16:9 with bars. |
+| `peak_ticks`, `dial_sweep`, `power_on`, `pop_open`, `draw_in`, `key_flash`, `theme_fade` | Separate switches for the peak mark on the dials, the dial sweep and panel power-on at start, pop-outs opening from a line, graphs drawing in, the title bar label flash and the theme crossfade (all default on). |
+| `lhm_url` | Address of LibreHardwareMonitor's web server (default `http://localhost:8085/data.json`). |
+| `presentmon` | File name of the PresentMon exe (default `PresentMon.exe`). Needs a restart. |
+| `ping_hosts` | Addresses the NET panel pings (default `gateway` and `1.1.1.1`). `gateway` is the `.1` address of your own network. Needs a restart. |
+| `obs_url`, `obs_password` | OBS WebSocket address (default `ws://127.0.0.1:4455`) and its password. |
+| `parsec_watch` | Parsec friends to announce when their computer comes on, as `name` or `name#id`. |
+| `port` | Port the page is served on (default 8790). Needs a restart, and `move.bat` expects 8790. |
 
 Drives show used space plus live activity (`ACT`, like Task Manager's active time) and read/write speed.
 

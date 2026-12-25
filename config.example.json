@@ -52,7 +52,8 @@
     "ram": 90,
     "commit": 90,
     "disk_full": 97,
-    "ping_loss": 25
+    "ping_loss": 25,
+    "battery_low": 15
   },
   "temp_warn": {
     "cpu": 70,

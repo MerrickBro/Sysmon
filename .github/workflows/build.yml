@@ -63,6 +63,7 @@ jobs:
         run: node tests/motion.js
       - name: Specs test
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           python tests/specs.py
           node tests/specs.js
       - name: Quality of life test
@@ -73,6 +74,7 @@ jobs:
         run: python tests/v225.py
       - name: Phone view, mini window and filter test
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           node tests/qr.js
           node tests/only_prog.js
           python tests/v226.py
@@ -84,6 +86,7 @@ jobs:
 
       - name: Frame time, readings, cores, games and batteries test
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           python tests/v229.py
           python tests/v234.py
           python tests/v235.py
@@ -98,6 +101,7 @@ jobs:
           python tests/fan_curve.py
           python tests/http_guard.py
           node tests/escape.js
+          python tests/recorder.py
 
       - name: Stamp version
         shell: pwsh

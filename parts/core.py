@@ -283,11 +283,4 @@ def num(text):
     return float(m.group().replace(",", ".")) if m else None
 
 
-# -= Round or None =-
-def rnd(value, digits=0):
-    if value is None:
-        return None
-    return round(value, digits) if digits else int(round(value))
-
-
 CFG = load_config()

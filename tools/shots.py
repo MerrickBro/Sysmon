@@ -11,12 +11,6 @@ from playwright.sync_api import sync_playwright
 
 URL = "http://127.0.0.1:8790/"
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "shots-out")
-# -= Switch a set of visuals off and keep them off past the config load =-
-def visuals_off(*keys):
-    sets = "; ".join(f"cfg.{k} = false" for k in keys)
-    return f"setInterval(() => {{ if (cfg.{keys[0]} !== false) {{ {sets}; applyCfg(); }} }}, 200)"
-
-
 VIEWS = [
     ("main", None),
     ("pop-cpu", "openDetail('cpu', null)"),
