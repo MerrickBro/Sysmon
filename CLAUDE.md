@@ -62,6 +62,7 @@ A new setting needs: a default in `DEFAULT_CONFIG` (`parts/core.py`), the key in
 - Demo data throttles CPU and GPU when `t % 40 < 12`; the TEMPERATURE label then blinks THROTTLING, so it can be missing from a screenshot.
 - `tests/themes.py` only catches two fixed `rgba` values in app, detail, fx and style.css. It misses hex colors and `holo.js`/`settings.js`, so check by eye.
 - The patch number counts commits over the `SHIPPED` paths, listed in both `parts/core.py` and `build.yml`. Keep them in step.
+- The logon task is `Sysmon`; it was `MerrickBro Monitor` up to v2.51.1, so the uninstaller, `installer.iss` and `autostart.bat` also remove that one. The window title stays `MerrickBro Sysmon`, because `FindWindowW` looks it up and a folder window can be called `Sysmon`.
 
 ## Known issues (Dec 2026 review)
 

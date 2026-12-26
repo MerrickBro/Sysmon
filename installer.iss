@@ -42,7 +42,8 @@ Name: "{autoprograms}\Sysmon"; Filename: "{app}\Sysmon.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\Sysmon"; Filename: "{app}\Sysmon.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "schtasks.exe"; Parameters: "/Create /TN ""MerrickBro Monitor"" /TR ""\""{app}\Sysmon.exe\"""" /SC ONLOGON /RL HIGHEST /F"; Flags: runhidden; Tasks: autostart
+Filename: "schtasks.exe"; Parameters: "/Create /TN ""Sysmon"" /TR ""\""{app}\Sysmon.exe\"""" /SC ONLOGON /RL HIGHEST /F"; Flags: runhidden; Tasks: autostart
+Filename: "{cmd}"; Parameters: "/C schtasks /Query /TN Sysmon && schtasks /Delete /TN ""MerrickBro Monitor"" /F"; Flags: runhidden; Tasks: autostart
 Filename: "{app}\Sysmon.exe"; Description: "Start Sysmon"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
