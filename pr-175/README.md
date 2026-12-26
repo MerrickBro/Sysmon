@@ -1,0 +1,45 @@
+# BEFORE v2.51.1 vs AFTER claude/weekly-maintenance
+
+| view | pixels changed | |
+|---|---|---|
+| alerts | 3.1% |  |
+| away | 6.4% |  |
+| bloat | 12.8% |  |
+| boot-tube | 18.4% |  |
+| boot | 3.8% |  |
+| crt | 14.1% |  |
+| filter | 8.1% |  |
+| graph-hover | 10.0% |  |
+| keys | 8.4% |  |
+| main | 12.4% |  |
+| mini | 9.3% |  |
+| overlay-all | 0.1% |  |
+| overlay | 0.0% |  |
+| phone | 100.0% |  |
+| pop-cpu | 9.7% |  |
+| pop-disk | 9.2% |  |
+| pop-gpu | 6.1% |  |
+| pop-net | 8.0% |  |
+| pop-ram | 11.8% |  |
+| proc-menu | 8.7% |  |
+| row-hover | 12.1% |  |
+| settings-alerts | 8.4% |  |
+| settings-find | 7.5% |  |
+| settings-overlay | 9.5% |  |
+| settings-phone | 9.7% |  |
+| settings-reset | 8.4% |  |
+| settings | 13.1% |  |
+| small-scrolled | 10.0% |  |
+| small | 13.7% |  |
+| snow-fall | 11.8% |  |
+| snow-hover | 12.6% |  |
+| snow-tilt | 12.3% |  |
+| snow | 12.1% |  |
+| specs-copy | 6.3% |  |
+| specs-cpu | 7.3% |  |
+| specs-disk-d | 5.9% |  |
+| specs-gpu | 7.3% |  |
+| specs-net | 6.3% |  |
+| specs-ram | 5.3% |  |
+| startup | 11.5% |  |
+| tilt | 12.2% |  |

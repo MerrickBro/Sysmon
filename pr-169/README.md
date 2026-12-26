@@ -1,0 +1,45 @@
+# BEFORE v2.47.1 vs AFTER sysmon-recorder
+
+| view | pixels changed | |
+|---|---|---|
+| alerts | 3.1% |  |
+| away | 5.8% |  |
+| bloat | 12.8% |  |
+| boot-tube | 11.9% |  |
+| boot | 3.8% |  |
+| crt | 13.0% |  |
+| filter | 7.4% |  |
+| graph-hover | 9.3% |  |
+| keys | 7.5% |  |
+| main | 10.4% |  |
+| mini | 9.4% |  |
+| overlay-all | 0.1% |  |
+| overlay | 0.0% |  |
+| phone | 100.0% |  |
+| pop-cpu | 8.9% |  |
+| pop-disk | 9.7% |  |
+| pop-gpu | 6.6% |  |
+| pop-net | 8.1% |  |
+| pop-ram | 12.1% |  |
+| proc-menu | 9.4% |  |
+| row-hover | 12.4% |  |
+| settings-alerts | 8.4% |  |
+| settings-find | 7.5% |  |
+| settings-overlay | 9.5% |  |
+| settings-phone | 9.0% |  |
+| settings-reset | 8.4% |  |
+| settings | 12.8% |  |
+| small-scrolled | 15.3% |  |
+| small | 14.1% |  |
+| snow-fall | 11.9% |  |
+| snow-hover | 11.3% |  |
+| snow-tilt | 12.2% |  |
+| snow | 12.2% |  |
+| specs-copy | 7.5% |  |
+| specs-cpu | 7.5% |  |
+| specs-disk-d | 5.9% |  |
+| specs-gpu | 6.3% |  |
+| specs-net | 7.3% |  |
+| specs-ram | 5.1% |  |
+| startup | 11.4% |  |
+| tilt | 12.8% |  |
