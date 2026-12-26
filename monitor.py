@@ -2932,7 +2932,7 @@ def pick_monitor(monitors, number):
 
 # --== WINDOW ==--
 
-TITLE = "MerrickBro Monitor"
+TITLE, TRAY_NAME = "MerrickBro Sysmon", "Sysmon"
 ICON_PATH = RES_DIR / "assets" / "sysmon.ico"
 
 
@@ -3465,7 +3465,7 @@ def tray_loop(api):
     )
     image = Image.open(ICON_PATH)
     image.size = (32, 32)
-    icon = pystray.Icon("MerrickBroSysmon", image, TITLE, menu)
+    icon = pystray.Icon("MerrickBroSysmon", image, TRAY_NAME, menu)
     log("TRAY ICON ON")
     TRAY["icon"] = icon
     icon.run()
@@ -3809,7 +3809,7 @@ def replace_running():
 
 # -= Takes Sysmon off the PC: logon task, shortcut, network trace, files, and on request settings and PawnIO =-
 class Uninstaller:
-    TASK, SHORTCUT, TITLE = "MerrickBro Monitor", "Sysmon.lnk", "MerrickBro Sysmon"
+    TASKS, SHORTCUT, TITLE = ("Sysmon", "MerrickBro Monitor"), "Sysmon.lnk", TITLE
     FILES = ("Sysmon.exe", "Sysmon.old.exe", "Sysmon.new.exe", "update.zip", "config.example.json", "README.md", "start.bat",
              "autostart.bat", "shortcut.bat", "move.bat", "Uninstall.bat", "sysmon.log", "sysmon.old.log", "sysmon.pid")
     FOLDERS = ("assets", "tools")
@@ -3839,7 +3839,7 @@ class Uninstaller:
 
     # -= What starts Sysmon by itself or points at it =-
     def unhook(self):
-        if self.quiet(["schtasks", "/Delete", "/TN", self.TASK, "/F"]):
+        if any([self.quiet(["schtasks", "/Delete", "/TN", name, "/F"]) for name in self.TASKS]):
             self.note("start-at-logon task removed")
         self.quiet(["logman", "stop", NetWatch.SESSION, "-ets"])
         try:
@@ -4052,7 +4052,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     phone_sync()
     url = f"http://127.0.0.1:{CFG['port']}/" + ("?nolive" if args.poll else "")
-    print(f"> MERRICKBRO MONITOR ONLINE AT {url}")
+    print(f"> SYSMON ONLINE AT {url}")
 
     if args.server:
         threading.Event().wait()

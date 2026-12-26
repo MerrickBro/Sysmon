@@ -127,7 +127,8 @@ def pawnio():
 assert "Uninstall.bat" in names, "Uninstall.bat missing from the zip"
 had = pawnio()
 (app / "my-notes.txt").write_text("not ours")
-subprocess.run(["schtasks", "/Create", "/TN", "MerrickBro Monitor", "/TR", str(app / "start.bat"), "/SC", "ONLOGON", "/RL", "HIGHEST", "/F"], capture_output=True)
+for name in ("Sysmon", "MerrickBro Monitor"):
+    subprocess.run(["schtasks", "/Create", "/TN", name, "/TR", str(app / "start.bat"), "/SC", "ONLOGON", "/RL", "HIGHEST", "/F"], capture_output=True)
 try:
     done = subprocess.run([str(app / "Sysmon.exe"), "--uninstall", "--yes", "--purge", "--pawnio"], cwd=str(work), env=env, timeout=200)
 except subprocess.TimeoutExpired:
@@ -138,7 +139,7 @@ while time.time() < end and (app / "Sysmon.exe").exists():
     time.sleep(2)
 time.sleep(3)
 rest = sorted(str(p.relative_to(app)) for p in app.rglob("*")) if app.exists() else []
-task = subprocess.run(["schtasks", "/Query", "/TN", "MerrickBro Monitor"], capture_output=True).returncode
+task = min(subprocess.run(["schtasks", "/Query", "/TN", name], capture_output=True).returncode for name in ("Sysmon", "MerrickBro Monitor"))
 print("UNINSTALL EXIT", done.returncode, "// LEFT IN FOLDER", rest, "// DATA", (work / "data").exists(), "// PAWNIO", had, "->", pawnio(), "// TASK QUERY", task)
 assert rest == ["my-notes.txt"], f"the uninstaller left or took the wrong files: {rest}"
 assert not (work / "data").exists(), "settings were not deleted"

@@ -29,10 +29,17 @@ def stats():
         return {}
 
 
+# -= Exit code 0 when a logon task exists =-
+def query(name):
+    return subprocess.run(["schtasks", "/Query", "/TN", name], capture_output=True).returncode
+
+
+subprocess.run(["schtasks", "/Create", "/TN", "MerrickBro Monitor", "/TR", "old.exe", "/SC", "ONLOGON", "/F"], capture_output=True)
+assert query("MerrickBro Monitor") == 0, "could not set up the old logon task"
 done = subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={app}", "/TASKS=desktopicon,autostart", f"/LOG={work / 'install.log'}"], timeout=300)
 names = sorted(str(p.relative_to(app)) for p in app.rglob("*") if p.is_file()) if app.exists() else []
 found = entry()
-task = subprocess.run(["schtasks", "/Query", "/TN", "MerrickBro Monitor"], capture_output=True).returncode
+task, old = query("Sysmon"), query("MerrickBro Monitor")
 print("INSTALL EXIT", done.returncode, "// FILES", len(names), "// ENTRY", found, "// START MENU", menu.exists(), "// TASK QUERY", task)
 if done.returncode or not names:
     print((work / "install.log").read_text(encoding="utf-8", errors="replace")[-4000:])
@@ -42,6 +49,7 @@ for need in ("Sysmon.exe", "unins000.exe", "tools\\PresentMon.exe", "tools\\Libr
 assert found and found["DisplayName"] == "Sysmon" and found["DisplayVersion"][0].isdigit(), found
 assert menu.exists(), "no Start menu shortcut"
 assert task == 0, "the start-at-sign-in task was not created"
+assert old != 0, "the old logon task is still there, so Sysmon would start twice"
 
 env = {**os.environ, "SYSMON_DATA": str(data)}
 proc = subprocess.Popen([str(app / "Sysmon.exe"), "--server"], cwd=str(app), env=env)
@@ -59,14 +67,14 @@ while time.time() < end and ((app / "Sysmon.exe").exists() or entry()):
     time.sleep(2)
 time.sleep(3)
 rest = sorted(str(p.relative_to(app)) for p in app.rglob("*")) if app.exists() else []
-task = subprocess.run(["schtasks", "/Query", "/TN", "MerrickBro Monitor"], capture_output=True).returncode
+task, old = query("Sysmon"), query("MerrickBro Monitor")
 left = subprocess.run(["tasklist"], capture_output=True, text=True).stdout
 print("UNINSTALL EXIT", done.returncode, "// LEFT IN FOLDER", rest, "// ENTRY", entry(), "// START MENU", menu.exists(), "// TASK QUERY", task, "// DATA KEPT", data.exists(), "// FIRST COPY", proc.poll())
 assert done.returncode == 0, f"the uninstaller ended with code {done.returncode}"
 assert rest == ["my-notes.txt"], f"the uninstaller left or took the wrong files: {rest}"
 assert entry() is None, "the Windows Apps entry is still there"
 assert not menu.exists(), "the Start menu shortcut is still there"
-assert task != 0, "the start-at-sign-in task is still there"
+assert task != 0 and old != 0, "the start-at-sign-in task is still there"
 assert data.exists(), "settings were deleted without asking"
 assert "Sysmon.exe" not in left and "LibreHardwareMonitor.exe" not in left and "PresentMon.exe" not in left, "something of Sysmon's is still running"
 print("INSTALLER OK")
